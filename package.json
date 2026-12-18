@@ -1,0 +1,32 @@
+{
+  "name": "agent-friendly-kanban",
+  "version": "0.0.0",
+  "description": "Agent-friendly kanban board for the terminal",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "kb": "src/main.ts"
+  },
+  "engines": {
+    "bun": ">=1.4.5"
+  },
+  "scripts": {
+    "kb": "bun run src/main.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "build": "bun build --compile src/main.ts --outfile dist/kb"
+  },
+  "dependencies": {
+    "@effect/platform-bun": "4.2.1",
+    "@effect/sql-sqlite-bun": "4.2.1",
+    "effect": "4.2.1",
+    "ink": "8.0.0",
+    "react": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "@types/react": "19.3.4",
+    "reylo": "0.12.0",
+    "typescript": "7.1.2"
+  }
+}
