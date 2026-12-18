@@ -3,4 +3,6 @@
 import { Database } from "bun:sqlite";
 import { sqliteLibPath } from "../scripts/sqlite-lib.ts";
 
-Database.setCustomSQLite(process.env.KB_SQLITE_LIB ?? sqliteLibPath());
+// macOS only: Bun links SQLite statically on Linux and ignores the call there.
+if (process.platform === "darwin")
+  Database.setCustomSQLite(process.env.KB_SQLITE_LIB ?? sqliteLibPath());

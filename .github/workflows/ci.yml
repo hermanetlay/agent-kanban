@@ -12,7 +12,6 @@ jobs:
         with:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
-      - run: bun run sqlite:build
       - run: bun run typecheck
       - run: bun run lint
       - run: bun test

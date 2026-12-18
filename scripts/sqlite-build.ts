@@ -11,6 +11,13 @@ import {
 import { join, resolve } from "node:path";
 import { sqliteLibPath } from "./sqlite-lib.ts";
 
+if (process.platform !== "darwin") {
+  console.log(
+    "sqlite:build skipped: Bun ignores setCustomSQLite off macOS and uses its built-in SQLite (RFC-0002 §7)",
+  );
+  process.exit(0);
+}
+
 const root = resolve(import.meta.dir, "..");
 const pin = Object.fromEntries(
   readFileSync(join(root, "sqlite.version"), "utf8")
