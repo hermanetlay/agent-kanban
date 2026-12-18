@@ -1119,6 +1119,57 @@ export declare namespace insertDefaultColumns {
 }
 
 /**
+ * The stock relationship types of a new board (FR14, RFC-0002 section 3): one row per pair.
+ * links.type stores the row id; the inverse name is for display and input only.
+ *
+ * ```sql
+ * insert into reltypes (board_id, id, name, inverse, blocking)
+ * select :board_id::text, v.id, v.name, v.inverse, v.blocking
+ * from (
+ *   select 'depends-on' as id, 'depends on' as name, 'blocks' as inverse, 1 as blocking
+ *   union all select 'relates-to', 'relates to', 'relates-to', 0
+ *   union all select 'duplicates', 'duplicates', 'duplicated-by', 0
+ * ) as v
+ * ```
+ */
+export const insertDefaultReltypes = reylo.defineSqliteQuery({
+  sql: "-- The stock relationship types of a new board (FR14, RFC-0002 section 3): one row per pair.\n-- links.type stores the row id; the inverse name is for display and input only.\ninsert into reltypes (board_id, id, name, inverse, blocking)\nselect :board_id::text, v.id, v.name, v.inverse, v.blocking\nfrom (\n  select 'depends-on' as id, 'depends on' as name, 'blocks' as inverse, 1 as blocking\n  union all select 'relates-to', 'relates to', 'relates-to', 0\n  union all select 'duplicates', 'duplicates', 'duplicated-by', 0\n) as v\n",
+  params: ["board_id"],
+  cardinality: "none",
+  text: "-- The stock relationship types of a new board (FR14, RFC-0002 section 3): one row per pair.\n-- links.type stores the row id; the inverse name is for display and input only.\ninsert into reltypes (board_id, id, name, inverse, blocking)\nselect CAST(? AS TEXT), v.id, v.name, v.inverse, v.blocking\nfrom (\n  select 'depends-on' as id, 'depends on' as name, 'blocks' as inverse, 1 as blocking\n  union all select 'relates-to', 'relates to', 'relates-to', 0\n  union all select 'duplicates', 'duplicates', 'duplicated-by', 0\n) as v",
+  order: ["board_id"],
+  marks: [[247,248]],
+  inputs: {"board_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false}},
+  columns: [],
+  valueChecks: { nonFinite: reylo.nonFiniteCheck },
+  source: "src/queries/columns/insert_default_reltypes.sql",
+  sqlcommenter: true,
+  checks: reylo.checks,
+  drivers: [reylo.effectSqliteDriver, reylo.durableObjectDriver, reylo.syncSqliteDriver, reylo.bunSqliteDriver, reylo.d1Driver],
+}) as Query<{ board_id: string }, never, "none", "sqlite", import("reylo").SqliteQueryError<{
+  "SQLITE_CONSTRAINT": { columns: readonly ["blocking"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["rowid"]; table: "reltypes" };
+  "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["blocking"] | readonly ["board_id"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"]; table: "reltypes" };
+  "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["blocking"] | readonly ["board_id"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"]; table: "reltypes" };
+  "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["board_id", "id"]; table: "reltypes" };
+  "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "reltypes" };
+}>> & QueryColumns<insertDefaultReltypes.Row> & {
+  readonly source: string;
+  readonly "~standard": insertDefaultReltypes.StandardQuery;
+};
+export declare namespace insertDefaultReltypes {
+  type Params = { board_id: string };
+  type Row = never;
+  type QueryError = import("reylo").SqliteQueryError<{
+    "SQLITE_CONSTRAINT": { columns: readonly ["blocking"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["rowid"]; table: "reltypes" };
+    "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["blocking"] | readonly ["board_id"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"]; table: "reltypes" };
+    "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["blocking"] | readonly ["board_id"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"]; table: "reltypes" };
+    "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["board_id", "id"]; table: "reltypes" };
+    "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "reltypes" };
+  }>;
+  interface StandardQuery { readonly query: { readonly columns: readonly [] } }
+}
+
+/**
  * ```sql
  * insert into reltypes (board_id, id, name, inverse, blocking)
  * values (:board_id::text, :id::text, :name::text, :inverse::text, :blocking::integer)

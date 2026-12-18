@@ -5,6 +5,7 @@
       "**",
       "!dist",
       "!.dev",
+      "!reylo/.cache",
       "!src/queries/generated.ts",
       "!node_modules",
       "!bun.lock"

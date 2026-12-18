@@ -10,7 +10,7 @@ import {
   createBoard,
   createTicket,
   insertDefaultColumns,
-  insertReltype,
+  insertDefaultReltypes,
   insertTicketBody,
   nextTicketNumber,
 } from "../../src/queries/generated.ts";
@@ -37,20 +37,7 @@ export const seedBoard = (id = "LPF1") =>
   Effect.gen(function* () {
     yield* effect(createBoard, { id, name: `Board ${id}`, created: NOW });
     yield* effect(insertDefaultColumns, { board_id: id });
-    yield* effect(insertReltype, {
-      board_id: id,
-      id: "depends-on",
-      name: "depends on",
-      inverse: "blocks",
-      blocking: 1,
-    });
-    yield* effect(insertReltype, {
-      board_id: id,
-      id: "relates-to",
-      name: "relates to",
-      inverse: "relates-to",
-      blocking: 0,
-    });
+    yield* effect(insertDefaultReltypes, { board_id: id });
   });
 
 /** A ticket with a body, numbered from the board's counter. */

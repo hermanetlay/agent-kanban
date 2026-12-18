@@ -9,6 +9,7 @@ import {
   claimTicket,
   deleteTags,
   listBoardTags,
+  listReltypes,
   listTickets,
   mergeTags,
   moveTicket,
@@ -278,5 +279,21 @@ describe("tags", () => {
     );
     expect(r.blocking).toEqual([{ ticket_id: r.b, holder: "h" }]);
     expect(r.after).toEqual([{ tag: "web", tickets: 2 }]);
+  });
+});
+
+describe("default relationship types", () => {
+  test("a new board gets three rows, one per pair", async () => {
+    const rows = await withStore(() =>
+      Effect.gen(function* () {
+        yield* seedBoard();
+        return yield* effect(listReltypes, { board_id: "LPF1" });
+      }),
+    );
+    expect(rows.map((r) => [r.id, r.inverse, r.blocking])).toEqual([
+      ["depends-on", "blocks", 1],
+      ["duplicates", "duplicated-by", 0],
+      ["relates-to", "relates-to", 0],
+    ]);
   });
 });
