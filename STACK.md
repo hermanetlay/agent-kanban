@@ -2,7 +2,6 @@
 
 Taken from the design docs (PRD-MVP and RFC-0001 to RFC-0007 with Addenda A and B), not from memory.
 Versions are the ones installed and pinned in `package.json` and `bun.lock`, checked with `npm view` on 2026-12-18.
-RFC paths are in `docs/agent-kanban/` of the `herman-center` repo.
 
 ## Runtime and language
 
