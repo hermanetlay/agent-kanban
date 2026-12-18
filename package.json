@@ -11,12 +11,13 @@
     "bun": ">=1.4.5"
   },
   "scripts": {
-    "kb": "bun run src/main.ts",
+    "kb": "KB_SQLITE_LIB=${KB_SQLITE_LIB:-$PWD/.dev/lib/libsqlite3.$([ \"$(uname)\" = Darwin ] && echo dylib || echo so)} bun run src/main.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "build": "bun build --compile src/main.ts --outfile dist/kb",
     "lint": "biome check .",
-    "format": "biome format --write ."
+    "format": "biome format --write .",
+    "sqlite:build": "bun run scripts/sqlite-build.ts"
   },
   "dependencies": {
     "@effect/platform-bun": "4.2.1",
