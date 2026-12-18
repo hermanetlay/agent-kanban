@@ -15,11 +15,13 @@
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "build": "bun build --compile src/main.ts --outfile dist/kb",
-    "lint": "biome check .",
+    "lint": "bun run lint:biome && bun run lint:sql",
     "format": "biome format --write .",
     "sqlite:build": "bun run scripts/sqlite-build.ts",
     "db:schema": "bun run scripts/db-schema.ts",
-    "db:dev": "bun run scripts/db-dev.ts"
+    "db:dev": "bun run scripts/db-dev.ts",
+    "lint:biome": "biome check .",
+    "lint:sql": "bun run db:dev && reylo lint src/queries"
   },
   "dependencies": {
     "@effect/platform-bun": "4.2.1",
