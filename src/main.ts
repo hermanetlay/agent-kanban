@@ -1,4 +1,4 @@
 #!/usr/bin/env bun
-import { versionLine } from "./version.ts"
+import { versionLine } from "./version.ts";
 
-console.log(versionLine())
+console.log(versionLine());
