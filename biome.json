@@ -1,7 +1,14 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
   "files": {
-    "includes": ["**", "!dist", "!.dev", "!node_modules", "!bun.lock"]
+    "includes": [
+      "**",
+      "!dist",
+      "!.dev",
+      "!src/queries/generated.ts",
+      "!node_modules",
+      "!bun.lock"
+    ]
   },
   "formatter": { "indentStyle": "space", "indentWidth": 2 },
   "linter": { "enabled": true }

@@ -17,5 +17,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run lint
+      - name: generated queries are up to date
+        run: bun run db:generate && git diff --exit-code
       - run: bun test
       - run: bun run build
