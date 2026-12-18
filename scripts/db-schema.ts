@@ -2,8 +2,8 @@
 import { Database } from "bun:sqlite";
 import { writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { sqliteLibPath } from "./sqlite-lib.ts";
 import { applyMigrations, dumpSchema } from "./migrations.ts";
+import { sqliteLibPath } from "./sqlite-lib.ts";
 
 if (process.platform === "darwin")
   Database.setCustomSQLite(process.env.KB_SQLITE_LIB ?? sqliteLibPath());
