@@ -52,10 +52,11 @@ describe("doctor", () => {
       Effect.gen(function* () {
         const doctor = yield* Doctor;
         yield* seedF3();
-        const r = yield* doctor.run({ fix: false });
-        expect(r.findings).toEqual([]);
-        expect(exitOf(r)).toBe(0);
-        yield* doctor.run({ fix: true });
+        for (const fix of [false, true]) {
+          const r = yield* doctor.run({ fix });
+          expect(r.findings).toEqual([]);
+          expect(exitOf(r)).toBe(0);
+        }
       }),
     ));
 
@@ -67,11 +68,9 @@ describe("doctor", () => {
         Effect.gen(function* () {
           const doctor = yield* Doctor;
           const r = yield* doctor.run({ fix });
-          if (!fix) {
-            expect(r.findings.map((f) => f.check)).toContain("integrity_check");
-            expect(JSON.stringify(r.findings)).toMatch(/backup/i);
-            expect(exitOf(r)).toBe(60);
-          }
+          expect(r.findings.map((f) => f.check)).toContain("integrity_check");
+          expect(JSON.stringify(r.findings)).toMatch(/backup/i);
+          expect(exitOf(r)).toBe(60);
         }),
         { file },
       );
@@ -87,9 +86,10 @@ describe("doctor", () => {
           "insert into tags (board_id, ticket_id, tag) values ('LPF1','LPF1-99','x')",
         );
         const before = yield* countRows("tags");
-        const r = yield* doctor.run({ fix: false });
-        expect(r.findings.map((f) => f.check)).toContain("foreign_key_check");
-        yield* doctor.run({ fix: true });
+        for (const fix of [false, true]) {
+          const r = yield* doctor.run({ fix });
+          expect(r.findings.map((f) => f.check)).toContain("foreign_key_check");
+        }
         expect(yield* countRows("tags")).toBe(before);
       }),
     ));
@@ -434,7 +434,9 @@ describe("doctor", () => {
           const r = yield* doctor.run({ fix: false });
           expect(r.findings).toEqual([]);
           expect(exitOf(r)).toBe(0);
-          yield* doctor.run({ fix: true });
+          const after = yield* doctor.run({ fix: true });
+          expect(after.findings).toEqual([]);
+          expect(exitOf(after)).toBe(0);
           const [c] = yield* rawSql<{ last_number: number }>(
             "select last_number from board_id_counters where prefix = 'LPF'",
           );
