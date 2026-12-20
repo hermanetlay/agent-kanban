@@ -73,6 +73,7 @@ export interface RelType {
 }
 
 type DbError = DbBusy | DbCorrupt;
+type BoardsDeps = Db | Faults;
 
 export interface BoardsShape {
   create: (input: {
@@ -80,7 +81,7 @@ export interface BoardsShape {
   }) => Effect.Effect<
     { readonly board_id: string; readonly created: string },
     BoardExists | InvalidInput | DbError,
-    never
+    BoardsDeps
   >;
   rename: (input: {
     readonly board?: string;
@@ -88,34 +89,45 @@ export interface BoardsShape {
   }) => Effect.Effect<
     { readonly board_id: string; readonly name: string },
     BoardExists | BoardNotFound | BoardRequired | InvalidInput | DbError,
-    never
+    BoardsDeps
   >;
   delete: (input: {
     readonly board?: string;
   }) => Effect.Effect<
     { readonly board_id: string },
     BoardNotFound | BoardRequired | DbError,
-    never
+    BoardsDeps
   >;
-  list: () => Effect.Effect<BoardRef[], DbError, never>;
+  list: () => Effect.Effect<BoardRef[], DbError, BoardsDeps>;
   resolve: (input: {
     readonly board?: string;
-  }) => Effect.Effect<string, BoardNotFound | BoardRequired | DbError, never>;
+  }) => Effect.Effect<
+    string,
+    BoardNotFound | BoardRequired | DbError,
+    BoardsDeps
+  >;
   resolveForTemplate: (input: {
     readonly board?: string;
-  }) => Effect.Effect<Option.Option<string>, BoardNotFound | DbError, never>;
+  }) => Effect.Effect<
+    Option.Option<string>,
+    BoardNotFound | DbError,
+    BoardsDeps
+  >;
   setStaleThreshold: (input: {
-    readonly board?: string;
-    readonly stale_threshold_minutes?: number;
-    readonly minutes?: number;
+    readonly board: string;
+    readonly minutes: number;
   }) => Effect.Effect<
     { readonly board: string; readonly stale_threshold_minutes: number },
-    InvalidInput | BoardNotFound | BoardRequired | DbError,
-    never
+    InvalidInput | BoardNotFound | DbError,
+    BoardsDeps
   >;
   listColumns: (input: {
     readonly board?: string;
-  }) => Effect.Effect<Column[], BoardNotFound | BoardRequired | DbError, never>;
+  }) => Effect.Effect<
+    Column[],
+    BoardNotFound | BoardRequired | DbError,
+    BoardsDeps
+  >;
   addColumn: (input: {
     readonly board?: string;
     readonly name: string;
@@ -129,7 +141,7 @@ export interface BoardsShape {
     | ColumnNotFound
     | InvalidInput
     | DbError,
-    never
+    BoardsDeps
   >;
   renameColumn: (input: {
     readonly board?: string;
@@ -143,7 +155,7 @@ export interface BoardsShape {
     | ColumnNotFound
     | InvalidInput
     | DbError,
-    never
+    BoardsDeps
   >;
   removeColumn: (input: {
     readonly board?: string;
@@ -157,7 +169,7 @@ export interface BoardsShape {
     | ColumnNotFound
     | InvalidInput
     | DbError,
-    never
+    BoardsDeps
   >;
   reorderColumn: (input: {
     readonly board?: string;
@@ -168,7 +180,7 @@ export interface BoardsShape {
   }) => Effect.Effect<
     Column[],
     BoardNotFound | BoardRequired | ColumnNotFound | InvalidInput | DbError,
-    never
+    BoardsDeps
   >;
   setColumnFlags: (input: {
     readonly board?: string;
@@ -177,14 +189,14 @@ export interface BoardsShape {
   }) => Effect.Effect<
     { readonly id: string; readonly auto_release: number },
     BoardNotFound | BoardRequired | ColumnNotFound | DbError,
-    never
+    BoardsDeps
   >;
   listRelTypes: (input: {
     readonly board?: string;
   }) => Effect.Effect<
     RelType[],
     BoardNotFound | BoardRequired | DbError,
-    never
+    BoardsDeps
   >;
   addRelType: (input: {
     readonly board?: string;
@@ -195,7 +207,7 @@ export interface BoardsShape {
   }) => Effect.Effect<
     RelType,
     BoardNotFound | BoardRequired | InvalidInput | DbError,
-    never
+    BoardsDeps
   >;
   removeRelType: (input: {
     readonly board?: string;
@@ -203,7 +215,7 @@ export interface BoardsShape {
   }) => Effect.Effect<
     { readonly id: string },
     BoardNotFound | BoardRequired | ReltypeNotFound | ReltypeInUse | DbError,
-    never
+    BoardsDeps
   >;
 }
 
@@ -215,10 +227,6 @@ export class Boards extends Context.Service<Boards, BoardsShape>()(
 const nowIso = Effect.map(Clock.currentTimeMillis, (ms) =>
   new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z"),
 );
-
-const asNever = <A, E, E2 = E>(
-  eff: Effect.Effect<A, E, unknown>,
-): Effect.Effect<A, E2, never> => eff as unknown as Effect.Effect<A, E2, never>;
 
 type SqlErrorLike = {
   readonly _tag?: string;
@@ -365,7 +373,7 @@ const parseBoardConfig = (text: string, path: string): BoardConfig => {
     const indent = line.length - line.trimStart().length;
     const trimmed = line.trim();
 
-    if (inColumns && indent > 0) {
+    if (inColumns && (indent > 0 || trimmed.startsWith("-"))) {
       if (trimmed.startsWith("-")) {
         currentColumn = { line: lineNo };
         columns ??= [];
@@ -421,12 +429,20 @@ const parseBoardConfig = (text: string, path: string): BoardConfig => {
 
   if (columns !== undefined && columns.length > 0) {
     const out: { name: string; auto_release: boolean }[] = [];
+    const seenIds = new Set<string>();
+    const seenNames = new Set<string>();
     for (const col of columns) {
       const name = col.name?.trim() ?? "";
       if (name === "")
         throw new ConfigError(col.line, "each column needs a name");
-      if (columnIdFromName(name) === "")
+      const id = columnIdFromName(name);
+      if (id === "")
         throw new ConfigError(col.line, "column name needs letters or digits");
+      const lowerName = name.toLowerCase();
+      if (seenIds.has(id) || seenNames.has(lowerName))
+        throw new ConfigError(col.line, `duplicate column "${name}"`);
+      seenIds.add(id);
+      seenNames.add(lowerName);
       out.push({ name, auto_release: col.auto_release ?? false });
     }
     config.columns = out;
@@ -508,22 +524,35 @@ const columnIdFromName = (name: string): string =>
 const toBoardRefs = (rows: readonly BoardRef[]): BoardRef[] =>
   rows.map((b) => ({ id: b.id, name: b.name }));
 
+const resolveRequiredBoardId = (
+  board: string | null | undefined,
+): Effect.Effect<
+  string,
+  BoardNotFound | SqlError.SqlError,
+  SqlClient.SqlClient
+> =>
+  Effect.gen(function* () {
+    const rows = yield* effect(listBoards, {});
+    if (board == null) {
+      return yield* new BoardNotFound({ boards: toBoardRefs(rows) });
+    }
+    const wanted = board.toLowerCase();
+    const found = rows.find((b) => b.id.toLowerCase() === wanted);
+    if (found) return found.id;
+    return yield* new BoardNotFound({ boards: toBoardRefs(rows) });
+  });
+
 /** The board rule (FR2), run inside the current read or write transaction. */
 const resolveBoardId = (
-  board: string | undefined,
+  board: string | null | undefined,
 ): Effect.Effect<
   string,
   BoardNotFound | BoardRequired | SqlError.SqlError,
   SqlClient.SqlClient
 > =>
   Effect.gen(function* () {
+    if (board != null) return yield* resolveRequiredBoardId(board);
     const rows = yield* effect(listBoards, {});
-    if (board !== undefined) {
-      const wanted = board.toLowerCase();
-      const found = rows.find((b) => b.id.toLowerCase() === wanted);
-      if (found) return found.id;
-      return yield* new BoardNotFound({ boards: toBoardRefs(rows) });
-    }
     if (rows.length === 0) return yield* new BoardNotFound({ boards: [] });
     if (rows.length === 1) return (rows[0] as BoardRef).id;
     return yield* new BoardRequired({ boards: toBoardRefs(rows) });
@@ -557,9 +586,17 @@ const updateStaleThreshold = (
 // Service implementation
 // ---------------------------------------------------------------------------
 
+// Db.write/Db.read map SqlError failures to DbBusy/DbCorrupt or a defect, so
+// SqlError never escapes a service method. This narrows the error type without
+// hiding the environment requirement R.
+const asBoardsErrors = <A, E, R>(
+  eff: Effect.Effect<A, E, R>,
+): Effect.Effect<A, Exclude<E, SqlError.SqlError>, R> =>
+  eff as Effect.Effect<A, Exclude<E, SqlError.SqlError>, R>;
+
 const makeBoards = (): BoardsShape => {
   const create: BoardsShape["create"] = (input) =>
-    asNever(
+    asBoardsErrors(
       Effect.gen(function* () {
         const name = yield* validateBoardName(input.name);
         const config = yield* readBoardConfig();
@@ -580,7 +617,12 @@ const makeBoards = (): BoardsShape => {
               effect(createBoard, { id, name, created }),
               (code) =>
                 code.startsWith("SQLITE_CONSTRAINT_UNIQUE")
-                  ? Effect.fail(new BoardExists({ board_id: existingId ?? id }))
+                  ? Effect.gen(function* () {
+                      const winner = yield* effect(getBoardByName, { name });
+                      return yield* new BoardExists({
+                        board_id: winner?.id ?? id,
+                      });
+                    })
                   : undefined,
             );
             if (
@@ -616,7 +658,7 @@ const makeBoards = (): BoardsShape => {
     );
 
   const rename: BoardsShape["rename"] = (input) =>
-    asNever(
+    asBoardsErrors(
       Effect.gen(function* () {
         const name = yield* validateBoardName(input.name);
         const db = yield* Db;
@@ -644,7 +686,7 @@ const makeBoards = (): BoardsShape => {
     );
 
   const remove: BoardsShape["delete"] = (input) =>
-    asNever(
+    asBoardsErrors(
       Effect.gen(function* () {
         const db = yield* Db;
         const faults = yield* Faults;
@@ -661,7 +703,7 @@ const makeBoards = (): BoardsShape => {
     );
 
   const list: BoardsShape["list"] = () =>
-    asNever(
+    asBoardsErrors(
       Effect.gen(function* () {
         const db = yield* Db;
         return yield* db.read(
@@ -671,7 +713,7 @@ const makeBoards = (): BoardsShape => {
     );
 
   const resolve: BoardsShape["resolve"] = (input) =>
-    asNever(
+    asBoardsErrors(
       Effect.gen(function* () {
         const db = yield* Db;
         return yield* db.read(resolveBoardId(input.board));
@@ -679,13 +721,13 @@ const makeBoards = (): BoardsShape => {
     );
 
   const resolveForTemplate: BoardsShape["resolveForTemplate"] = (input) =>
-    asNever(
+    asBoardsErrors(
       Effect.gen(function* () {
         const db = yield* Db;
         return yield* db.read(
           Effect.gen(function* () {
             const rows = yield* effect(listBoards, {});
-            if (input.board !== undefined) {
+            if (input.board != null) {
               const wanted = input.board.toLowerCase();
               const found = rows.find((b) => b.id.toLowerCase() === wanted);
               if (found) return Option.some(found.id);
@@ -702,22 +744,22 @@ const makeBoards = (): BoardsShape => {
     );
 
   const setStaleThreshold: BoardsShape["setStaleThreshold"] = (input) =>
-    asNever(
+    asBoardsErrors(
       Effect.gen(function* () {
-        const minutes = input.stale_threshold_minutes ?? input.minutes;
+        const minutes = input.minutes;
         if (
           typeof minutes !== "number" ||
           !Number.isInteger(minutes) ||
           minutes <= 0
         ) {
           return yield* new InvalidInput({
-            message: "stale_threshold_minutes must be a positive integer.",
+            message: "minutes must be a positive integer.",
           });
         }
         const db = yield* Db;
         return yield* db.write(
           Effect.gen(function* () {
-            const boardId = yield* resolveBoardId(input.board);
+            const boardId = yield* resolveRequiredBoardId(input.board);
             yield* updateStaleThreshold(boardId, minutes);
             return { board: boardId, stale_threshold_minutes: minutes };
           }),
@@ -726,7 +768,7 @@ const makeBoards = (): BoardsShape => {
     );
 
   const listColumnsMethod: BoardsShape["listColumns"] = (input) =>
-    asNever(
+    asBoardsErrors(
       Effect.gen(function* () {
         const db = yield* Db;
         return yield* db.read(
@@ -740,7 +782,7 @@ const makeBoards = (): BoardsShape => {
     );
 
   const addColumn: BoardsShape["addColumn"] = (input) =>
-    asNever(
+    asBoardsErrors(
       Effect.gen(function* () {
         const db = yield* Db;
         return yield* db.write(
@@ -801,7 +843,7 @@ const makeBoards = (): BoardsShape => {
     );
 
   const renameColumn: BoardsShape["renameColumn"] = (input) =>
-    asNever(
+    asBoardsErrors(
       Effect.gen(function* () {
         const db = yield* Db;
         return yield* db.write(
@@ -843,7 +885,7 @@ const makeBoards = (): BoardsShape => {
     );
 
   const removeColumn: BoardsShape["removeColumn"] = (input) =>
-    asNever(
+    asBoardsErrors(
       Effect.gen(function* () {
         const db = yield* Db;
         const faults = yield* Faults;
@@ -938,7 +980,7 @@ const makeBoards = (): BoardsShape => {
     );
 
   const reorderColumn: BoardsShape["reorderColumn"] = (input) =>
-    asNever(
+    asBoardsErrors(
       Effect.gen(function* () {
         const db = yield* Db;
         return yield* db.write(
@@ -992,6 +1034,9 @@ const makeBoards = (): BoardsShape => {
             }
             const order = [...remaining];
             order.splice(index, 0, target);
+            // Park every column at a negative position first, then assign the
+            // final positions one by one. Positions are unique per board, so
+            // this park-all-then-set approach avoids transient collisions.
             yield* effect(shiftColumnsPark, {
               board_id: boardId,
               from_position: 0,
@@ -1012,7 +1057,7 @@ const makeBoards = (): BoardsShape => {
     );
 
   const setColumnFlags: BoardsShape["setColumnFlags"] = (input) =>
-    asNever(
+    asBoardsErrors(
       Effect.gen(function* () {
         const db = yield* Db;
         return yield* db.write(
@@ -1046,7 +1091,7 @@ const makeBoards = (): BoardsShape => {
     );
 
   const listRelTypes: BoardsShape["listRelTypes"] = (input) =>
-    asNever(
+    asBoardsErrors(
       Effect.gen(function* () {
         const db = yield* Db;
         return yield* db.read(
@@ -1060,12 +1105,25 @@ const makeBoards = (): BoardsShape => {
     );
 
   const addRelType: BoardsShape["addRelType"] = (input) =>
-    asNever(
+    asBoardsErrors(
       Effect.gen(function* () {
         const id = input.id.trim();
         if (id === "")
           return yield* new InvalidInput({
             message: "Relationship type ID cannot be empty.",
+          });
+        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id))
+          return yield* new InvalidInput({
+            message: `Relationship type ID "${id}" must be kebab-case.`,
+          });
+        const inverse = (input.inverse ?? id).trim();
+        if (inverse === "")
+          return yield* new InvalidInput({
+            message: "Relationship type inverse cannot be empty.",
+          });
+        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(inverse))
+          return yield* new InvalidInput({
+            message: `Relationship type inverse "${inverse}" must be kebab-case.`,
           });
         const db = yield* Db;
         return yield* db.write(
@@ -1079,12 +1137,16 @@ const makeBoards = (): BoardsShape => {
                 message: `Relationship type "${id}" already exists on this board.`,
               });
             }
+            // OQ candidate: RFC-0002 §3 does not say what happens when a new
+            // id or inverse collides with another relationship type's existing
+            // id or inverse (e.g. id "blocks" vs depends-on's inverse
+            // "blocks"). Left unvalidated until the OQ is decided.
             const inserted = yield* catchConstraint(
               effect(insertReltype, {
                 board_id: boardId,
                 id,
                 name: input.name ?? id,
-                inverse: input.inverse ?? id,
+                inverse,
                 blocking: input.blocking ? 1 : 0,
               }),
               (code) =>
@@ -1104,7 +1166,7 @@ const makeBoards = (): BoardsShape => {
     );
 
   const removeRelType: BoardsShape["removeRelType"] = (input) =>
-    asNever(
+    asBoardsErrors(
       Effect.gen(function* () {
         const db = yield* Db;
         return yield* db.write(
