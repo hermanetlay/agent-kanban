@@ -1,6 +1,6 @@
 // Core fixtures (plan 1.2). The helpers are written against the planned API of
 // RFC-0003: src/core/index.ts exports CoreLive and the services Boards, Tickets,
-// Tags, Links, Claims, Query, Db, Faults, Changes. Until those exist, withCore
+// Tags, Links, Claims, Query, Db, Faults. Until those exist, withCore
 // falls back to a migrated store with only the SQL client, and the seeds use
 // raw queries, so data-layer tests run now.
 import { copyFileSync, mkdirSync, rmSync } from "node:fs";

@@ -5,8 +5,6 @@
     "moduleResolution": "bundler",
     "lib": ["ESNext"],
     "types": ["bun"],
-    "jsx": "react-jsx",
-    "jsxImportSource": "@opentui/react",
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,

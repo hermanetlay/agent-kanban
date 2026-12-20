@@ -1,9 +1,7 @@
 import { Layer } from "effect";
 import { BoardsLive } from "./boards.ts";
-import { ChangesLive } from "./changes.ts";
 import { ClaimsLive } from "./claims.ts";
 import { DbLiveWith } from "./db.ts";
-import { DoctorLive } from "./doctor.ts";
 import { type Faults, FaultsNoop } from "./faults.ts";
 import { LinksLive } from "./links.ts";
 import { CURRENT } from "./migrations.ts";
@@ -39,8 +37,6 @@ export const CoreLiveWith = (opts: CoreLiveWithOptions = {}): Any => {
     LinksLive,
     ClaimsLive,
     QueryLive,
-    DoctorLive,
-    ChangesLive,
     DbLiveWith(expectedVersion),
     opts.faults ?? FaultsNoop,
   );

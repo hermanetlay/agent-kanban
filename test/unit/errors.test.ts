@@ -36,12 +36,6 @@ const TABLE: Record<string, number> = {
   db_busy: 32,
   db_corrupt: 33,
   sqlite_unsupported: 34,
-  remote_unreachable: 40,
-  remote_incompatible: 41,
-  remote_unsupported: 42,
-  holder_mismatch: 43,
-  backup_failed: 50,
-  restore_failed: 51,
 };
 
 /** A valid sample value for a field Schema, to build an error instance and read its code. */

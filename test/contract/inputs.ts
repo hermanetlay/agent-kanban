@@ -71,7 +71,6 @@ export const valid: Record<string, ValidInput> = {
   updateFromMarkdown: {
     input: { id: "LPF1-1", text: "---\ntitle: Edited\n---\nBody." },
   },
-  doctor: { input: {} },
   schemaStatus: {},
   // OQ-16/OQ-36: CLI-exposed board config op; included so the contract table is complete.
   setStaleThreshold: { input: { board: "LPF1", minutes: 10 } },

@@ -31,18 +31,11 @@ export const exitCodes: Record<string, number> = {
   db_busy: 32,
   db_corrupt: 33,
   sqlite_unsupported: 34,
-  remote_unreachable: 40,
-  remote_incompatible: 41,
-  remote_unsupported: 42,
-  holder_mismatch: 43,
-  backup_failed: 50,
-  restore_failed: 51,
 };
 
 /** Exit codes that are not error codes (errors.md §1 "Other exit codes"). */
 export const otherExits: Record<string, number> = {
   unexpected: 1,
-  findings_left: 60,
 };
 
 const loadModule = (path: string): Promise<unknown> => import(path);

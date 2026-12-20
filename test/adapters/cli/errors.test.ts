@@ -29,7 +29,7 @@ describe("CLI errors", () => {
     }
   });
 
-  // TC-CLI-028: errors.md §1 local v1 codes, plus unexpected (1) and doctor findings (60).
+  // TC-CLI-028: errors.md §1 local v1 codes, plus unexpected (1).
   // The exit numbers come from the shared table in test/support/errors.ts.
   const cliCodes = [
     "invalid_input",
@@ -52,7 +52,6 @@ describe("CLI errors", () => {
   const cases: [string, number][] = [
     ...cliCodes.map((code): [string, number] => [code, exitCodes[code]]),
     ["unexpected", otherExits.unexpected],
-    ["findings_left", otherExits.findings_left],
   ];
 
   test.each(cases)("TC-CLI-028 %s exits %i", async (code, exit) => {
@@ -66,7 +65,7 @@ describe("CLI errors", () => {
       });
       expect(r.exit).toBe(exit);
       if (code === "unexpected") expect(r.stderr).not.toMatch(/"code"/);
-      else if (code !== "findings_left") expect(errOf(r).code).toBe(code);
+      else expect(errOf(r).code).toBe(code);
     } finally {
       await c.cleanup?.();
       await c.home.restore?.();

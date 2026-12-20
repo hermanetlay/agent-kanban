@@ -41,34 +41,3 @@ export const rankBetween = (a: string | null, b: string | null): string => {
   if (b === null) return midpoint(a, undefined);
   return midpoint(a, b);
 };
-
-// 35 non-zero digits, so a fixed-width rank never ends in "0".
-const NONZERO_DIGITS = "123456789abcdefghijklmnopqrstuvwxyz";
-
-const encodeFixed = (value: number, width: number): string => {
-  const chars: string[] = [];
-  let n = value;
-  for (let i = 0; i < width; i++) {
-    chars.push(NONZERO_DIGITS[n % NONZERO_DIGITS.length] as string);
-    n = Math.floor(n / NONZERO_DIGITS.length);
-  }
-  return chars.reverse().join("");
-};
-
-/** `ranks.length` evenly spaced ranks in the same order (RFC-0002 §4). */
-export const evenRerank = (ranks: string[]): string[] => {
-  const n = ranks.length;
-  if (n === 0) return [];
-  let width = 1;
-  let total = NONZERO_DIGITS.length;
-  while (total < n) {
-    width++;
-    total *= NONZERO_DIGITS.length;
-  }
-  const out: string[] = [];
-  for (let i = 0; i < n; i++) {
-    const value = Math.floor(((i + 0.5) * total) / n);
-    out.push(encodeFixed(Math.min(total - 1, value), width));
-  }
-  return out;
-};

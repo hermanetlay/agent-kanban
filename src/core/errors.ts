@@ -404,97 +404,6 @@ export class SqliteUnsupported extends Schema.TaggedError<SqliteUnsupported>()(
   }
 }
 
-// ---------------------------------------------------------------------------
-// Remote access, 40 to 49
-// ---------------------------------------------------------------------------
-
-/** The server can't be reached or times out (exit 40). */
-export class RemoteUnreachable extends Schema.TaggedError<RemoteUnreachable>()(
-  "RemoteUnreachable",
-  { url: Schema.String },
-) {
-  static readonly code = "remote_unreachable" as const;
-  static readonly exit = 40;
-  readonly code = RemoteUnreachable.code;
-  get message() {
-    return `The server at ${this.url} could not be reached.`;
-  }
-}
-
-/** Server and client disagree on the operation group (exit 41). */
-export class RemoteIncompatible extends Schema.TaggedError<RemoteIncompatible>()(
-  "RemoteIncompatible",
-  {
-    versions: Schema.Struct({
-      client: Schema.String,
-      server: Schema.String,
-    }),
-  },
-) {
-  static readonly code = "remote_incompatible" as const;
-  static readonly exit = 41;
-  readonly code = RemoteIncompatible.code;
-  get message() {
-    return `The server speaks version ${this.versions.server}, but this client speaks ${this.versions.client}.`;
-  }
-}
-
-/** A local-only command was run with --remote (exit 42). */
-export class RemoteUnsupported extends Schema.TaggedError<RemoteUnsupported>()(
-  "RemoteUnsupported",
-  { command: Schema.String },
-) {
-  static readonly code = "remote_unsupported" as const;
-  static readonly exit = 42;
-  readonly code = RemoteUnsupported.code;
-  get message() {
-    return `The command "${this.command}" is local only and cannot be run with --remote.`;
-  }
-}
-
-/** The holder isn't the caller's Tailscale identity or identity/name (exit 43). */
-export class HolderMismatch extends Schema.TaggedError<HolderMismatch>()(
-  "HolderMismatch",
-  { identity: Schema.String },
-) {
-  static readonly code = "holder_mismatch" as const;
-  static readonly exit = 43;
-  readonly code = HolderMismatch.code;
-  get message() {
-    return `The holder must be ${this.identity} or start with ${this.identity}/.`;
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Backup and restore, 50 to 59
-// ---------------------------------------------------------------------------
-
-/** The destination can't be written or the backup copy failed (exit 50). */
-export class BackupFailed extends Schema.TaggedError<BackupFailed>()(
-  "BackupFailed",
-  { path: Schema.String },
-) {
-  static readonly code = "backup_failed" as const;
-  static readonly exit = 50;
-  readonly code = BackupFailed.code;
-  get message() {
-    return `The backup to ${this.path} failed; nothing was left behind.`;
-  }
-}
-
-/** The file isn't a valid database or the restore copy failed (exit 51). */
-export class RestoreFailed extends Schema.TaggedError<RestoreFailed>()(
-  "RestoreFailed",
-  { path: Schema.String },
-) {
-  static readonly code = "restore_failed" as const;
-  static readonly exit = 51;
-  readonly code = RestoreFailed.code;
-  get message() {
-    return `The restore from ${this.path} failed; nothing was changed.`;
-  }
-}
-
 const errorClasses = [
   InvalidInput,
   BoardRequired,
@@ -523,12 +432,6 @@ const errorClasses = [
   DbBusy,
   DbCorrupt,
   SqliteUnsupported,
-  RemoteUnreachable,
-  RemoteIncompatible,
-  RemoteUnsupported,
-  HolderMismatch,
-  BackupFailed,
-  RestoreFailed,
 ] as const;
 
 export interface ErrorTableEntry {

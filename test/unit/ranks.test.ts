@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 // Planned module (RFC-0002 §4, RFC-0003 §2): pure rank functions.
-import { evenRerank, rankBetween } from "../../src/core/ranks.ts";
+import { rankBetween } from "../../src/core/ranks.ts";
 
 const mulberry32 = (seed: number) => () => {
   seed |= 0;
@@ -109,35 +109,5 @@ describe("ranks", () => {
         expect(lo <= r && r <= hi).toBe(true);
       }
     }
-  });
-
-  test("TC-RNK-007 even re-rank", () => {
-    const rnd = mulberry32(7);
-    const ranks: string[] = [];
-    for (let i = 0; i < 500; i++) {
-      const at = Math.floor(rnd() * (ranks.length + 1));
-      ranks.splice(
-        at,
-        0,
-        rankBetween(ranks[at - 1] ?? null, ranks[at] ?? null),
-      );
-    }
-    // Force 50 ranks over 32 characters by hammering one gap.
-    let lo = ranks[10] as string;
-    const hi = ranks[11] as string;
-    const long: string[] = [];
-    while (long.length < 50) {
-      lo = rankBetween(lo, hi);
-      if (lo.length > 32) long.push(lo);
-    }
-    ranks.splice(11, 0, ...long.slice(0, 50));
-    const sorted = [...ranks].sort();
-    const out = evenRerank(sorted);
-    expect(out.length).toBe(sorted.length);
-    for (let i = 1; i < out.length; i++) {
-      expect((out[i - 1] as string) < (out[i] as string)).toBe(true);
-    }
-    expect(new Set(out).size).toBe(out.length);
-    for (const r of out) expect(r.length).toBeLessThanOrEqual(32);
   });
 });

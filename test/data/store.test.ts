@@ -4,7 +4,6 @@ import { dirname } from "node:path";
 import { Effect } from "effect";
 import {
   Handle,
-  loadCore,
   rawSql,
   seedF1,
   sqlFailure,
@@ -36,23 +35,6 @@ describe("store", () => {
     );
     expect(r.fk).toBe(1);
     expect(r.code).toBe("SQLITE_CONSTRAINT_FOREIGNKEY");
-  });
-
-  test("TC-DATA-008 foreign keys are on for the Changes connection", async () => {
-    const core = await loadCore();
-    expect(core?.ChangesLive).toBeDefined();
-    const fk = await withCore(
-      Effect.gen(function* () {
-        yield* seedF1();
-        // `Changes.sql` is the SQL client of the Changes connection (RFC-0003 §4).
-        const changes = yield* core.Changes;
-        const rows = yield* changes.sql<Record<string, number>>(
-          "PRAGMA foreign_keys",
-        );
-        return Object.values(rows[0] ?? {})[0];
-      }),
-    );
-    expect(fk).toBe(1);
   });
 
   test("TC-DATA-016 WAL mode is on for the store", async () => {

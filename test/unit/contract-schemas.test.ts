@@ -42,14 +42,11 @@ describe("contract schemas", () => {
       const shared = client.operations[name].input;
       const viaMcp = mcp.toolInputSchema(name);
       const viaCli = cli.parserTarget(name);
-      const viaRemote = client.remoteBodySchema(name);
       expect(viaMcp).toBe(shared);
       expect(viaCli).toBe(shared);
-      expect(viaRemote).toBe(shared);
       const j = Schema.toJsonSchemaDocument(shared);
       expect(Schema.toJsonSchemaDocument(viaMcp)).toEqual(j);
       expect(Schema.toJsonSchemaDocument(viaCli)).toEqual(j);
-      expect(Schema.toJsonSchemaDocument(viaRemote)).toEqual(j);
     }
   });
 

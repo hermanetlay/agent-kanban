@@ -7,10 +7,6 @@ import { expect } from "bun:test";
 import { copyFileSync } from "node:fs";
 import { inspect } from "node:util";
 import { Effect, Exit, Layer } from "effect";
-import {
-  type ChangesPollEvent,
-  setChangesPollObserver,
-} from "../../src/core/changes.ts";
 import { Handle, withCore } from "./core.ts";
 import { FAULT_MARKER } from "./faults.ts";
 import { rawSql } from "./sql.ts";
@@ -43,37 +39,6 @@ export const expectFault = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     // and dropped by JSON.stringify; util.inspect renders the error message.
     expect(inspect(exit, { depth: 10 })).toContain(FAULT_MARKER);
     return exit;
-  });
-
-/**
- * Counts the polls of `Changes` (RFC-0003 §3) and tells when its connection closes.
- * Returns `{count(), connectionClosed(), errors()}`, each an Effect.
- * Built on the `setChangesPollObserver` hook exported by `Changes`; the observer
- * is installed for the current scope and cleared when that scope ends.
- */
-export const pollCounter = () =>
-  Effect.gen(function* () {
-    let count = 0;
-    let closed = false;
-    const errors: unknown[] = [];
-    const onEvent = (event: ChangesPollEvent): void => {
-      if (event.kind === "poll") {
-        count++;
-      } else if (event.kind === "close") {
-        closed = true;
-      } else if (event.kind === "error") {
-        errors.push(event.error);
-      }
-    };
-    yield* Effect.acquireRelease(
-      Effect.sync(() => setChangesPollObserver(onEvent)),
-      () => Effect.sync(() => setChangesPollObserver(undefined)),
-    );
-    return {
-      count: () => Effect.sync(() => count),
-      connectionClosed: () => Effect.sync(() => closed),
-      errors: () => Effect.sync(() => [...errors]),
-    };
   });
 
 /**
@@ -133,7 +98,7 @@ export const withMcpDefect = async (
 
 /**
  * Returns `{home, args, env, client?, cleanup?}` that makes the CLI fail with `code`
- * (or exit 60 for `findings_left`, exit 1 for `unexpected`). Each code gets its own
+ * (or exit 1 for `unexpected`). Each code gets its own
  * fixture: a seeded `tmpKbHome()`, a corrupt file, a stale markdown file, a held write
  * lock, or an injected dying client. Call `cleanup()` and `home.restore()` when done.
  */
@@ -314,12 +279,6 @@ export const errorCases = async (
           env: {},
           client: dyingClientLayer,
         };
-      case "findings_left":
-        await seedHome(kb, coreMod.seedF2());
-        writeDb((db) =>
-          db.run("delete from ticket_bodies where ticket_id = 'LPF1-1'"),
-        );
-        return { home: kb, args: ["doctor"], env: {} };
       default:
         throw new Error(`errorCases: no fixture for ${code}`);
     }
