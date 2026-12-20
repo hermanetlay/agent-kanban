@@ -1,0 +1,50 @@
+import { describe, expect, test } from "bun:test";
+import { seedF1, seedF3 } from "../../support/index.ts";
+import { errOf, kb } from "./helpers.ts";
+
+describe("board selection", () => {
+  test("TC-CLI-008 flag, environment, only board", async () => {
+    const f3 = await seedF3();
+    const flag = await kb(f3, ["ticket", "list", "--board", "LPF1"]);
+    expect(flag.exit).toBe(0);
+    expect(flag.stdout).toContain("LPF1");
+
+    const env = await kb(f3, ["ticket", "list"], { env: { KB_BOARD: "OT1" } });
+    expect(env.exit).toBe(0);
+    expect(env.stdout).toContain("OT1");
+
+    const only = await kb(await seedF1(), ["ticket", "list"]);
+    expect(only.exit).toBe(0);
+    expect(only.stdout).toContain("LPF1");
+
+    const none = await kb(f3, ["ticket", "list"]);
+    expect(none.exit).toBe(3);
+    expect(errOf(none).code).toBe("board_required");
+    expect(errOf(none).boards.map((b: any) => b.id)).toEqual(
+      expect.arrayContaining(["LPF1", "OT1"]),
+    );
+
+    const unknownId = await kb(f3, ["ticket", "list", "--board", "ZZZ9"]);
+    expect(unknownId.exit).toBe(10);
+    expect(errOf(unknownId).code).toBe("board_not_found");
+
+    const unknownName = await kb(f3, [
+      "ticket",
+      "list",
+      "--board",
+      "No Such Board",
+    ]);
+    expect(unknownName.exit).toBe(10);
+  });
+
+  test("TC-CLI-038 a name that looks like an ID, and IDs in lowercase", async () => {
+    const f3 = await seedF3();
+    // OQ-3
+    const t = await kb(f3, ["ticket", "get", "lpf1-1"]);
+    expect(t.exit).toBe(0);
+    expect(t.stdout).toContain("LPF1-1");
+    const b = await kb(f3, ["ticket", "list", "--board", "lpf1"]);
+    expect(b.exit).toBe(0);
+    expect(b.stdout).toContain("LPF1");
+  });
+});

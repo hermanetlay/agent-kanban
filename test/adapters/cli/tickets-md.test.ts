@@ -1,0 +1,198 @@
+import { describe, expect, test } from "bun:test";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { seedF1, seedF2, seedF3, snapshot } from "../../support/index.ts";
+import { errOf, json, kb, tmpDir, writeTmp } from "./helpers.ts";
+
+const VALID = "---\ntitle: From file\ncolumn: todo\n---\nbody text\n";
+
+describe("ticket markdown", () => {
+  test("TC-CLI-009 the template board exception", async () => {
+    const r = await kb(await seedF3(), ["ticket", "template"]);
+    expect(r.exit).toBe(0);
+    expect(r.stdout).toContain("<column id>");
+  });
+
+  test("TC-CLI-013 create with both flags and --from", async () => {
+    const home = await seedF2();
+    const f = writeTmp("f.md", VALID);
+    const before = await snapshot();
+    const r = await kb(home, ["ticket", "create", "--title", "T", "--from", f]);
+    expect(r.exit).toBe(2);
+    expect(errOf(r).code).toBe("invalid_input");
+    expect(errOf(r).message).toMatch(/together/i);
+    expect(await snapshot()).toEqual(before);
+  });
+
+  test("TC-CLI-019 export prints markdown even when piped", async () => {
+    const home = await seedF2();
+    const r = await kb(home, ["ticket", "export", "LPF1-1"], { tty: false });
+    expect(r.exit).toBe(0);
+    expect(r.stdout.startsWith("---\nid: LPF1-1")).toBe(true);
+    const j = await kb(home, ["ticket", "export", "LPF1-1", "--json"], {
+      tty: false,
+    });
+    const v = json(j.stdout);
+    expect(JSON.stringify(v)).toContain("id: LPF1-1");
+  });
+
+  test("TC-CLI-020 --to refuses to overwrite and honours --force", async () => {
+    const home = await seedF2();
+    const f = writeTmp("f.md", "other");
+    const e = await kb(home, ["ticket", "export", "LPF1-1", "--to", f]);
+    expect(e.exit).toBe(8);
+    expect(errOf(e).code).toBe("file_exists");
+    expect(readFileSync(f, "utf8")).toBe("other");
+    expect(
+      (await kb(home, ["ticket", "export", "LPF1-1", "--to", f, "--force"]))
+        .exit,
+    ).toBe(0);
+    expect(readFileSync(f, "utf8")).toContain("id: LPF1-1");
+
+    const g = writeTmp("g.md", "other");
+    const t = await kb(home, ["ticket", "template", "--to", g]);
+    expect(t.exit).toBe(8);
+    expect(readFileSync(g, "utf8")).toBe("other");
+    expect(
+      (await kb(home, ["ticket", "template", "--to", g, "--force"])).exit,
+    ).toBe(0);
+    expect(readFileSync(g, "utf8")).toContain("<column id>");
+  });
+
+  test.skipIf(process.getuid?.() === 0)(
+    "TC-CLI-021 --to leaves no half file",
+    async () => {
+      const home = await seedF2();
+      const ro = join(tmpDir(), "ro");
+      mkdirSync(ro);
+      chmodSync(ro, 0o555);
+      try {
+        const r = await kb(home, [
+          "ticket",
+          "export",
+          "LPF1-1",
+          "--to",
+          join(ro, "f.md"),
+        ]);
+        expect(r.exit).not.toBe(0);
+        expect(readdirSync(ro)).toEqual([]);
+      } finally {
+        chmodSync(ro, 0o755);
+      }
+    },
+  );
+
+  test("TC-CLI-022 --from file and stdin", async () => {
+    const home = await seedF2();
+    const f = writeTmp("f.md", VALID);
+    expect((await kb(home, ["ticket", "create", "--from", f])).exit).toBe(0);
+    expect(
+      (await kb(home, ["ticket", "create", "--from", "-"], { stdin: VALID }))
+        .exit,
+    ).toBe(0);
+    expect(
+      (await kb(home, ["ticket", "update", "LPF1-1", "--from", f])).exit,
+    ).toBe(0);
+    const missing = await kb(home, [
+      "ticket",
+      "update",
+      "LPF1-1",
+      "--from",
+      "missing.md",
+    ]);
+    expect(missing.exit).toBe(2);
+    expect(missing.stderr).toContain("missing.md");
+  });
+
+  test("TC-CLI-023 update --from conflict", async () => {
+    const home = await seedF2();
+    const f = join(tmpDir(), "f.md");
+    await kb(home, ["ticket", "export", "LPF1-1", "--to", f]);
+    await kb(home, [
+      "ticket",
+      "update",
+      "LPF1-1",
+      "--title",
+      "Changed elsewhere",
+    ]);
+    const r = await kb(home, ["ticket", "update", "LPF1-1", "--from", f]);
+    expect(r.exit).toBe(24);
+    const e = errOf(r);
+    expect(e.code).toBe("ticket_changed");
+    expect(e.expected_rev).toBe(1);
+    expect(e.current_rev).toBe(2);
+    expect(
+      (await kb(home, ["ticket", "update", "LPF1-1", "--from", f, "--force"]))
+        .exit,
+    ).toBe(0);
+  });
+
+  test("TC-CLI-024 warnings go to stderr", async () => {
+    const home = await seedF2();
+    const f = writeTmp(
+      "f.md",
+      "---\ntitle: X\ncolumn: review\nfoo: 1\n---\nbody\n",
+    );
+    const r = await kb(home, [
+      "ticket",
+      "update",
+      "LPF1-1",
+      "--from",
+      f,
+      "--json",
+    ]);
+    expect(r.exit).toBe(0);
+    expect(r.stderr.match(/warning/gi)?.length).toBeGreaterThanOrEqual(2);
+    expect(() => json(r.stdout)).not.toThrow();
+  });
+
+  test("TC-CLI-025 template output", async () => {
+    const home = await seedF1();
+    const out = await kb(home, ["ticket", "template"]);
+    expect(out.stdout).toContain("<column id>");
+    const f = join(tmpDir(), "t.md");
+    expect((await kb(home, ["ticket", "template", "--to", f])).exit).toBe(0);
+    expect(existsSync(f)).toBe(true);
+    const j = await kb(home, [
+      "ticket",
+      "template",
+      "--board",
+      "LPF1",
+      "--json",
+    ]);
+    expect(JSON.stringify(json(j.stdout))).toContain("<column id>");
+    const filled = readFileSync(f, "utf8").replace(
+      /^title:.*$/m,
+      "title: Filled in",
+    );
+    writeFileSync(f, filled);
+    const c = await kb(home, ["ticket", "create", "--from", f]);
+    expect(c.exit).toBe(0);
+    expect(c.stdout).toContain("Filled in");
+  });
+
+  test("TC-CLI-034 create --from follows the board rule", async () => {
+    const home = await seedF3();
+    const f = writeTmp("f.md", VALID);
+    const no = await kb(home, ["ticket", "create", "--from", f]);
+    expect(no.exit).toBe(3);
+    expect(errOf(no).code).toBe("board_required");
+    const ok = await kb(home, [
+      "ticket",
+      "create",
+      "--from",
+      f,
+      "--board",
+      "OT1",
+    ]);
+    expect(ok.exit).toBe(0);
+    expect(ok.stdout).toContain("OT1-2");
+  });
+});

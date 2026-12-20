@@ -16,8 +16,24 @@ jobs:
           node-version: 24
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
+      - name: build the pinned SQLite
+        run: bun run sqlite:build
+      - name: dev database
+        run: bun run db:dev
       - run: bun run lint
-      - name: generated queries are up to date
-        run: bun run db:generate && git diff --exit-code
+      - name: migration files follow the rules
+        run: bun run scripts/check-migration-files.ts
+      - name: shipped migrations are unchanged
+        run: bun run scripts/check-migration-hashes.ts
+      - name: generated queries are stable
+        run: bun run scripts/check-generated.ts
+      - name: contract schemas are up to date
+        run: bun run scripts/check-contract.ts
+      - name: contract version is bumped only for breaking changes
+        run: bun run scripts/check-contract-version.ts
       - run: bun test
       - run: bun run build
+      - name: release build has no fault hook
+        run: bun run scripts/check-release-build.ts
+      - name: sqlite:build script check
+        run: bun run scripts/check-sqlite-build.ts

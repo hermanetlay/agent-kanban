@@ -14,7 +14,7 @@ const files = [
 const importRe =
   /import\s*\{([^}]*)\}\s*from\s*["'][^"']*queries\/generated(?:\.ts)?["']/g;
 
-test("core services never call a generated query with .run()", () => {
+test("TC-DATA-034 core services never call a generated query with .run()", () => {
   const violations: string[] = [];
   for (const file of files) {
     const text = readFileSync(file, "utf8");

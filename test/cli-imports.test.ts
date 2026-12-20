@@ -26,6 +26,6 @@ const violations = files.flatMap((file) =>
   }),
 );
 
-test("the CLI adapter imports only src/client and libraries", () => {
+test("TC-CON-014 the CLI adapter imports only src/client and libraries", () => {
   expect(violations).toEqual([]);
 });

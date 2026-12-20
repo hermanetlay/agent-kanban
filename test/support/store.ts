@@ -1,5 +1,3 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import type { SqlClient } from "effect/sql";
@@ -14,11 +12,12 @@ import {
   insertTicketBody,
   nextTicketNumber,
 } from "../../src/queries/generated.ts";
+import { tmpDirTracked } from "./tmp.ts";
 
 export const NOW = "2026-12-18T10:00:00Z";
 
 export const tmpDbFile = (): string =>
-  join(mkdtempSync(join(tmpdir(), "kb-test-")), "kb.sqlite");
+  join(tmpDirTracked("kb-test-"), "kb.sqlite");
 
 /** Runs an effect against a fresh, migrated store in a temp directory. */
 export const withStore = <A, E>(

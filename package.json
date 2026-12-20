@@ -21,7 +21,7 @@
     "db:schema": "bun run scripts/db-schema.ts",
     "db:dev": "bun run scripts/db-dev.ts",
     "lint:biome": "biome check .",
-    "lint:sql": "bun run db:dev && reylo lint src/queries",
+    "lint:sql": "bun run scripts/check-queries-lint.ts",
     "db:generate": "bun run db:dev && reylo generate 'src/queries/**/*.sql' -g typescript --out src/queries/generated.ts"
   },
   "dependencies": {

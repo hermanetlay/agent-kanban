@@ -59,7 +59,7 @@ const count = (table: string, where = "1 = 1") =>
   });
 
 describe("schema", () => {
-  test("the migrations applied to an empty database match schema.sql", () => {
+  test("TC-DATA-001 the migrations applied to an empty database match schema.sql", () => {
     const db = new Database(":memory:");
     applyMigrations(db);
     const file = readFileSync(join(import.meta.dir, "../schema.sql"), "utf8");
@@ -70,7 +70,7 @@ describe("schema", () => {
 });
 
 describe("constraints", () => {
-  test("a ticket in a missing column is rejected by the foreign key", async () => {
+  test("TC-DATA-005 a ticket in a missing column is rejected by the foreign key", async () => {
     const r = await withStore(() =>
       Effect.gen(function* () {
         yield* seedBoard();
@@ -81,7 +81,7 @@ describe("constraints", () => {
     expect(r.code).toBe("SQLITE_CONSTRAINT_FOREIGNKEY");
   });
 
-  test("a duplicate (board, number) is rejected", async () => {
+  test("TC-DATA-006 a duplicate (board, number) is rejected", async () => {
     const sql = (n: number) =>
       `insert into tickets (id, board_id, number, title, column_id, rank, created, updated)
        values ('LPF1-dup${n}', 'LPF1', 1, 't', 'todo', 'a', 'x', 'x')`;
@@ -96,7 +96,7 @@ describe("constraints", () => {
     expect(r.code).toBe("SQLITE_CONSTRAINT_UNIQUE");
   });
 
-  test("a STRICT column rejects the wrong type", async () => {
+  test("TC-DATA-004 a STRICT column rejects the wrong type", async () => {
     const r = await withStore(() =>
       Effect.gen(function* () {
         yield* seedBoard();
@@ -113,7 +113,7 @@ describe("constraints", () => {
     expect(r.code).toBe("SQLITE_CONSTRAINT_DATATYPE");
   });
 
-  test("a missing NOT NULL column is rejected", async () => {
+  test("TC-DATA-004 a missing NOT NULL column is rejected", async () => {
     const r = await withStore(() =>
       Effect.gen(function* () {
         yield* seedBoard();
@@ -129,7 +129,7 @@ describe("constraints", () => {
 });
 
 describe("purge", () => {
-  test("removes the ticket's body, tags, links, claim and claim log, and nothing else", async () => {
+  test("TC-PRG-001 removes the ticket's body, tags, links, claim and claim log, and nothing else", async () => {
     const left = await withStore(() =>
       Effect.gen(function* () {
         yield* seedBoard();
@@ -183,7 +183,7 @@ describe("purge", () => {
 });
 
 describe("revisions", () => {
-  test("rev goes up by one for a title, body or tag change, and not for a move, link, claim or archive", async () => {
+  test("TC-REV-002 rev goes up by one for a title, body or tag change, and not for a move, link, claim or archive", async () => {
     const revs = await withStore(() =>
       Effect.gen(function* () {
         yield* seedBoard();
@@ -233,7 +233,7 @@ describe("revisions", () => {
     });
   });
 
-  test("a title and a body change together bump rev once", async () => {
+  test("TC-REV-002 a title and a body change together bump rev once", async () => {
     const rev = await withStore(() =>
       Effect.gen(function* () {
         yield* seedBoard();
@@ -273,11 +273,11 @@ describe("the schema version check", () => {
       }),
     );
 
-  test("passes when the stored version is CURRENT", async () => {
+  test("TC-DATA-027 passes when the stored version is CURRENT", async () => {
     await withStore(() => checkSchemaVersion);
   });
 
-  test("fails with schema_outdated and changes nothing", async () => {
+  test("TC-DATA-027 fails with schema_outdated and changes nothing", async () => {
     const r = await withVersion(0);
     expect(r.result).toBeInstanceOf(SchemaOutdated);
     expect((r.result as SchemaOutdated).code).toBe("schema_outdated");
@@ -286,7 +286,7 @@ describe("the schema version check", () => {
     expect(r.version).toBe(0);
   });
 
-  test("fails with schema_too_new and changes nothing", async () => {
+  test("TC-DATA-027 fails with schema_too_new and changes nothing", async () => {
     const r = await withVersion(2);
     expect(r.result).toBeInstanceOf(SchemaTooNew);
     expect((r.result as SchemaTooNew).code).toBe("schema_too_new");
@@ -297,7 +297,7 @@ describe("the schema version check", () => {
 });
 
 describe("claims across processes", () => {
-  test("eight processes claiming one ticket: one wins, the rest get the primary key error", async () => {
+  test("TC-CONC-001 eight processes claiming one ticket: one wins, the rest get the primary key error", async () => {
     const file = tmpDbFile();
     const ticket = await withStore(
       () =>
