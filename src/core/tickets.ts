@@ -482,6 +482,10 @@ const createInTx = (
     if (input.column === undefined) {
       targetColumn = columns[0];
     } else {
+      if (typeof input.column !== "string")
+        return yield* Effect.fail(
+          new InvalidInput({ message: "A column ID must be a string." }),
+        );
       targetColumn = columns.find((c) => c.id === input.column);
     }
     if (targetColumn === undefined)
@@ -677,7 +681,11 @@ const moveInTx = (
         ranks,
       );
     } else {
-      const last = ranks.length > 0 ? ([...ranks].sort().at(-1) ?? null) : null;
+      const all = [
+        ...ranks,
+        ...(targetColumnId === row.column_id ? [row.rank] : []),
+      ];
+      const last = all.length > 0 ? ([...all].sort().at(-1) ?? null) : null;
       rank = rankBetween(last, null);
     }
 
@@ -896,34 +904,39 @@ const exportTicket: TicketsShape["export"] = (input) =>
 
 const template: TicketsShape["template"] = (input) =>
   Effect.gen(function* () {
-    const boards = yield* Boards;
-    const ref = input.board === undefined ? {} : { board: input.board };
-    const resolved = (yield* boards.resolveForTemplate(
-      ref,
-    )) as Option.Option<string>;
-    if (Option.isNone(resolved))
-      return Markdown.template({ board: Option.none() });
-    const boardId = resolved.value;
-    const columns = (yield* boards.listColumns({
-      board: boardId,
-    })) as readonly ColumnInfo[];
-    const relTypes = (yield* boards.listRelTypes({
-      board: boardId,
-    })) as readonly { id: string; inverse?: string }[];
-    const defaultColumn = columns[0]?.id;
-    const board: TemplateBoard = {
-      id: boardId,
-      columns: columns.map((c) => ({
-        id: c.id,
-        ...(c.name === undefined ? {} : { name: c.name }),
-      })),
-      ...(defaultColumn === undefined ? {} : { defaultColumn }),
-      relTypes: relTypes.map((r) => ({
-        id: r.id,
-        ...(r.inverse === undefined ? {} : { inverse: r.inverse }),
-      })),
-    };
-    return Markdown.template({ board: Option.some(board) });
+    const db = yield* Db;
+    return yield* db.read(
+      Effect.gen(function* () {
+        const boards = yield* Boards;
+        const ref = input.board === undefined ? {} : { board: input.board };
+        const resolved = (yield* boards.resolveForTemplate(
+          ref,
+        )) as Option.Option<string>;
+        if (Option.isNone(resolved))
+          return Markdown.template({ board: Option.none() });
+        const boardId = resolved.value;
+        const columns = (yield* boards.listColumns({
+          board: boardId,
+        })) as readonly ColumnInfo[];
+        const relTypes = (yield* boards.listRelTypes({
+          board: boardId,
+        })) as readonly { id: string; inverse?: string }[];
+        const defaultColumn = columns[0]?.id;
+        const board: TemplateBoard = {
+          id: boardId,
+          columns: columns.map((c) => ({
+            id: c.id,
+            ...(c.name === undefined ? {} : { name: c.name }),
+          })),
+          ...(defaultColumn === undefined ? {} : { defaultColumn }),
+          relTypes: relTypes.map((r) => ({
+            id: r.id,
+            ...(r.inverse === undefined ? {} : { inverse: r.inverse }),
+          })),
+        };
+        return Markdown.template({ board: Option.some(board) });
+      }),
+    );
   });
 
 export const TicketsLive: Layer.Layer<Tickets> = Layer.succeed(Tickets, {
