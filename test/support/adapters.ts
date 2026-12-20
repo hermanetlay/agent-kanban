@@ -376,12 +376,12 @@ export interface TuiHarness {
 
 /**
  * Runs the TUI harness against a store, like `withCore`: a fresh temp home (or `opts.home`,
- * restored in `finally`), `CoreLive` when it exists, the test's own `SqlClient`, `Handle`
- * and a `TestClock` at T0. The body seeds the store and sets `PRAGMA user_version` before
- * calling the harness's `start()`/`load()`; the harness is built first but must not read the
- * store until then. Assumes `src/adapters/tui/index.ts` exports
- * `makeHarness({home, env, layer?})` (returning the harness, or a Promise of it); the
- * harness is called with `{ home: kb }`.
+ * restored in `finally` only when `withTui` created it), `CoreLive` when it exists, the
+ * test's own `SqlClient`, `Handle` and a `TestClock` at T0. The body seeds the store and
+ * sets `PRAGMA user_version` before calling the harness's `start()`/`load()`; the harness
+ * is built first but must not read the store until then. Assumes
+ * `src/adapters/tui/index.ts` exports `makeHarness({home, env, layer?})` (returning the
+ * harness, or a Promise of it); the harness is called with `{ home: kb }`.
  */
 export const withTui = async <A, E>(
   body: (tui: TuiHarness) => Effect.Effect<A, E, Any>,
@@ -393,6 +393,7 @@ export const withTui = async <A, E>(
   const extra = Object.fromEntries(
     Object.entries(opts.env ?? {}).filter(([, v]) => v !== undefined),
   ) as Record<string, string>;
+  const ownsHome = opts.home === undefined;
   const kb = opts.home ?? tmpKbHome(extra);
   const core = await loadCore();
   try {
@@ -422,7 +423,7 @@ export const withTui = async <A, E>(
       ) as Effect.Effect<A, never>,
     );
   } finally {
-    kb.restore();
+    if (ownsHome) kb.restore();
   }
 };
 
@@ -444,27 +445,63 @@ export const fakeEditor = (
 };
 
 /**
- * Starts `kb serve` in-process on port 0 over a temp store. Assumes
- * `src/adapters/serve/index.ts` exports `start({port, headers}): Promise<{url, close}>`.
+ * Starts `kb serve` in-process over a store. Assumes
+ * `src/adapters/serve/index.ts` exports `start({port, headers, env}): Promise<{url, close}>`;
+ * `env` is `homeEnv(kb, opts.env)` (KB_HOME/HOME/XDG_* for the store plus `opts.env`
+ * overrides), as in `withMcp`.
+ *
+ * Options: `port` defaults to 0; `headers` are forwarded. `home` may be a `KbHome`
+ * (used as-is and NOT restored by `close`), or a seed Effect such as `seedF2()` (a temp
+ * home is created, seeded via `seedHome` and restored by `close`); without `home` a temp
+ * empty store is created and restored, as before. `userVersion` sets
+ * `PRAGMA user_version` on the store file before starting.
  */
 export const withServe = async (
-  opts: { headers?: Record<string, string> } = {},
+  opts: {
+    headers?: Record<string, string>;
+    port?: number;
+    home?: KbHome | Effect.Effect<Any, Any, Any>;
+    env?: Record<string, string | undefined>;
+    userVersion?: number;
+  } = {},
 ): Promise<{ url: string; close: () => Promise<void> }> => {
-  const kb = tmpKbHome();
+  const extra = Object.fromEntries(
+    Object.entries(opts.env ?? {}).filter(([, v]) => v !== undefined),
+  ) as Record<string, string>;
+  const supplied = opts.home as Any;
+  const isHome = supplied !== undefined && typeof supplied?.home === "string";
+  const kb: KbHome = isHome ? (supplied as KbHome) : tmpKbHome(extra);
+  const seed = supplied !== undefined && !isHome ? supplied : undefined;
+  const ownsHome = !isHome;
   const servePath = "../../src/adapters/serve/index.ts";
   const serve = (await import(servePath).catch(() => ({}))) as Any;
   if (typeof serve.start !== "function") {
-    kb.restore();
+    if (ownsHome) kb.restore();
     throw new Error("`kb serve` is not built yet");
   }
-  const s = await serve.start({ port: 0, headers: opts.headers });
-  return {
-    url: s.url,
-    close: async () => {
-      await s.close();
-      kb.restore();
-    },
-  };
+  try {
+    if (seed !== undefined) await seedHome(kb, seed);
+    if (opts.userVersion !== undefined)
+      setUserVersion(kb.file, opts.userVersion);
+    const s = await serve.start({
+      port: opts.port ?? 0,
+      headers: opts.headers,
+      env: homeEnv(kb, opts.env),
+    });
+    return {
+      url: s.url,
+      close: async () => {
+        try {
+          await s.close();
+        } finally {
+          if (ownsHome) kb.restore();
+        }
+      },
+    };
+  } catch (e) {
+    if (ownsHome) kb.restore();
+    throw e;
+  }
 };
 
 type SetupName =
