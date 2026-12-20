@@ -478,7 +478,9 @@ describe("markdown template", () => {
         expect(yield* template()).toContain(
           "backlog, todo, in-progress, review, done",
         );
-        yield* seedF3();
+        const boards = yield* Boards;
+        const ot = yield* boards.create({ name: "Ops Team" });
+        expect(ot.board_id).toBe("OT1");
         expect(yield* template()).toContain("<column id>");
         expect(yield* template("OT1")).toContain("backlog");
         // OQ-17: an unknown board is still an error.
