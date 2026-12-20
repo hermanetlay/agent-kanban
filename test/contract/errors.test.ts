@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { Effect } from "effect";
 
 // biome-ignore-all lint/suspicious/noExplicitAny: planned APIs are loaded at run time
 // The core, client and adapters (RFC-0003/0004) are not built yet. Their modules and the
@@ -85,37 +86,68 @@ const ERROR_CASES: {
   },
 ];
 
-// Setup that puts the store in the state each case needs.
-const prepare = async (core: any, c: (typeof ERROR_CASES)[number]) => {
-  const { claimAs } = await sup();
-  if (c.code === "already_claimed" || c.code === "not_claim_holder") {
-    await claimAs("LPF1-2", "agent-a");
-  }
-  if (c.code === "board_required")
-    await core.client.createBoard({ name: "Ops Team" });
-};
+type ErrorCase = (typeof ERROR_CASES)[number];
+
+// Setup that puts the store in the state each case needs. Returns the input to
+// pass to the operation (the ticket_changed text depends on the current ticket).
+const prepare = (client: any, c: ErrorCase) =>
+  Effect.gen(function* () {
+    if (c.code === "already_claimed" || c.code === "not_claim_holder") {
+      yield* client.claimTicket({ id: "LPF1-2", holder: "agent-a" });
+    }
+    if (c.operation === "mergeTags" && c.code === "tag_in_use") {
+      yield* client.updateTicket({ id: "LPF1-1", tags_add: ["x"] });
+      yield* client.updateTicket({ id: "LPF1-3", tags_add: ["y"] });
+      yield* client.claimTicket({ id: "LPF1-1", holder: "agent-a" });
+    }
+    if (c.operation === "updateFromMarkdown" && c.code === "ticket_changed") {
+      // Export the current text (rev 1), then let an agent edit the ticket so
+      // the exported text is stale when imported back.
+      const text = yield* client.exportTicket({ id: "LPF1-1" });
+      yield* client.updateTicket({ id: "LPF1-1", title: "Changed" });
+      return { ...c.input, text };
+    }
+    return c.input;
+  });
+
+const operationNames = (operations: any): string[] =>
+  Array.isArray(operations)
+    ? operations.map((op: any) => (typeof op === "string" ? op : op.name))
+    : Object.keys(operations ?? {});
 
 describe("contract errors", () => {
   test.each(ERROR_CASES)("TC-CON-002 $operation returns $code", async (c) => {
     const { withCore, seedF2, expectError } = await sup();
-    await withCore(async (core: any) => {
-      await seedF2();
-      await prepare(core, c);
-      const err = await expectError(
-        core.client[c.operation](c.input),
-        c.code,
-        c.exit,
-      );
-      for (const f of c.fields ?? []) expect(err).toHaveProperty(f);
-    });
+    const { KanbanClient } = await load("../../src/client/index.ts");
+    if (!KanbanClient) throw new Error("KanbanClient is not built yet");
+    await withCore(
+      Effect.gen(function* () {
+        yield* seedF2();
+        const client = (yield* KanbanClient) as any;
+        const input = yield* prepare(client, c);
+        const err = yield* expectError(
+          client[c.operation](input),
+          c.code,
+          c.exit,
+        );
+        for (const f of c.fields ?? []) expect(err).toHaveProperty(f);
+      }).pipe(Effect.provide(KanbanClient.local)),
+    );
   });
 
   test("TC-CON-002 every error in each operation's error Schema has a case", async () => {
     const client = await load("../../src/client/index.ts");
     const covered = new Set(ERROR_CASES.map((c) => `${c.operation}:${c.code}`));
     const missing: string[] = [];
-    for (const op of client.operations) {
-      for (const code of client.errorCodesOf(op)) {
+    const entries: [string, any][] = Array.isArray(client.operations)
+      ? client.operations.map((op: any) => [op.name, op])
+      : Object.entries(client.operations ?? {});
+    for (const [name, op] of entries) {
+      const codes: string[] =
+        typeof client.errorCodesOf === "function"
+          ? client.errorCodesOf(op)
+          : (op.errors ?? []);
+      for (const code of codes) {
         if (
           [
             "schema_outdated",
@@ -125,8 +157,7 @@ describe("contract errors", () => {
           ].includes(code)
         )
           continue;
-        if (!covered.has(`${op.name}:${code}`))
-          missing.push(`${op.name}:${code}`);
+        if (!covered.has(`${name}:${code}`)) missing.push(`${name}:${code}`);
       }
     }
     expect(missing).toEqual([]);
@@ -139,20 +170,23 @@ describe("contract errors", () => {
     "TC-CON-003 the version check comes first on every operation (user_version %i)",
     async (version, code, exit) => {
       const { withCore, seedF2, rawSql, expectError } = await sup();
-      const client = await load("../../src/client/index.ts");
+      const { KanbanClient } = await load("../../src/client/index.ts");
+      if (!KanbanClient) throw new Error("KanbanClient is not built yet");
       const inputs = await load("./inputs.ts");
-      await withCore(async (core: any) => {
-        await seedF2();
-        await rawSql(`PRAGMA user_version = ${version}`);
-        for (const op of client.operations) {
-          if (op.name === "schemaStatus") continue;
-          await expectError(
-            core.client[op.name](inputs.valid[op.name]),
-            code,
-            exit,
-          );
-        }
-      });
+      await withCore(
+        Effect.gen(function* () {
+          yield* seedF2();
+          yield* rawSql(`PRAGMA user_version = ${version}`);
+          const client = (yield* KanbanClient) as any;
+          for (const name of operationNames(KanbanClient.operations)) {
+            if (name === "schemaStatus") continue;
+            const spec = inputs.valid[name] ?? {};
+            const call = client[name];
+            const eff = spec.input === undefined ? call() : call(spec.input);
+            yield* expectError(eff, code, exit);
+          }
+        }).pipe(Effect.provide(KanbanClient.local)),
+      );
     },
   );
 
@@ -160,17 +194,22 @@ describe("contract errors", () => {
     "TC-CON-010 $code names what the caller can do",
     async (c) => {
       const { withCore, seedF3, expectError } = await sup();
-      await withCore(async (core: any) => {
-        await seedF3();
-        await prepare(core, c);
-        const err = await expectError(
-          core.client[c.operation](c.input),
-          c.code,
-          c.exit,
-        );
-        for (const f of c.fields ?? []) expect(err).toHaveProperty(f);
-        expect(String(err.message)).toMatch(c.hint as RegExp);
-      });
+      const { KanbanClient } = await load("../../src/client/index.ts");
+      if (!KanbanClient) throw new Error("KanbanClient is not built yet");
+      await withCore(
+        Effect.gen(function* () {
+          yield* seedF3();
+          const client = (yield* KanbanClient) as any;
+          const input = yield* prepare(client, c);
+          const err = yield* expectError(
+            client[c.operation](input),
+            c.code,
+            c.exit,
+          );
+          for (const f of c.fields ?? []) expect(err).toHaveProperty(f);
+          expect(String(err.message)).toMatch(c.hint as RegExp);
+        }).pipe(Effect.provide(KanbanClient.local)),
+      );
     },
   );
 

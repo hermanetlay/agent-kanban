@@ -3,30 +3,23 @@ import { describe, expect, test } from "bun:test";
 // biome-ignore-all lint/suspicious/noExplicitAny: planned APIs are loaded at run time
 const load = (p: string): Promise<any> => import(p);
 
-describe("operations", () => {
-  test("TC-CON-001 Every operation has a success case through KanbanClient.local", async () => {
-    const { contractSuite, makeLocalClient } = await load(
-      "../support/index.ts",
-    );
-    const { valid } = await load("./inputs.ts");
+const { contractSuite, makeLocalClient } = await load("../support/index.ts");
+const { valid } = await load("./inputs.ts");
 
-    // Each case runs on its own fresh F3 store (B38), with a disposable runtime.
-    const cases = contractSuite(makeLocalClient, { valid });
-    const failed: string[] = [];
-    for (const c of cases) {
-      try {
-        await c.run();
-      } catch (e) {
-        failed.push(`${c.name}: ${(e as Error).message}`);
-      }
-    }
-    expect(failed).toEqual([]);
-  });
+// TC-CON-001: one case for the built-in schema check plus one per operation
+// with valid input, each on its own fresh F3 store through KanbanClient.local.
+const cases = contractSuite(makeLocalClient, { valid });
+
+describe("operations", () => {
+  for (const c of cases) {
+    test(`TC-CON-001 ${c.name}`, c.run);
+  }
 
   test("TC-CON-015 The parity suite takes the client as a parameter", async () => {
     const { contractSuite } = await load("../support/adapters.ts");
     // contractSuite(make, inputs?) — first arg is a factory, not a baked-in client.
     expect(contractSuite.length).toBeGreaterThanOrEqual(1);
+    expect(cases.length).toBe(1 + Object.keys(valid).length);
     // Check only the suite itself; adapters.ts contains other local-client helpers.
     expect(contractSuite.toString()).not.toMatch(/KanbanClient\.local/);
   });

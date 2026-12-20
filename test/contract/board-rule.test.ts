@@ -34,6 +34,7 @@ describe("board rule", () => {
     async (op, input) => {
       const { withCore, seedF3, expectError } = await sup();
       const { KanbanClient } = await load("../../src/client/index.ts");
+      if (!KanbanClient) throw new Error("KanbanClient is not built yet");
       await withCore(
         Effect.gen(function* () {
           yield* seedF3();
@@ -47,6 +48,7 @@ describe("board rule", () => {
   test("TC-CON-012 ticketTemplate with no board returns a template", async () => {
     const { withCore, seedF3 } = await sup();
     const { KanbanClient } = await load("../../src/client/index.ts");
+    if (!KanbanClient) throw new Error("KanbanClient is not built yet");
     await withCore(
       Effect.gen(function* () {
         yield* seedF3();
