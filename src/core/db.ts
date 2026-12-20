@@ -1,4 +1,4 @@
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, Option } from "effect";
 import { SqlClient } from "effect/sql";
 import { DbBusy, DbCorrupt } from "./errors.ts";
 import { CURRENT } from "./migrations.ts";
@@ -116,46 +116,50 @@ export interface DbShape {
  */
 export class Db extends Context.Service<Db, DbShape>()("kb/Db") {}
 
+/**
+ * Private marker provided around a `Db.read`/`Db.write` body while its
+ * transaction (or read BEGIN) is open. Nested `Db` calls see it and run inline
+ * instead of re-running the version check and opening a SAVEPOINT.
+ */
+class DbInTransaction extends Context.Service<DbInTransaction, true>()(
+  "kb/Db/InTransaction",
+) {}
+
+const runDbRequest =
+  (expectedVersion: number, mapBusy: boolean, begin: string) =>
+  <A, E, R>(eff: Effect.Effect<A, E, R>) =>
+    Effect.gen(function* () {
+      const active = yield* Effect.serviceOption(DbInTransaction);
+      if (Option.isSome(active)) {
+        // Nested call inside an open Db transaction: run the body directly.
+        // Error mapping still applies here so failures escaping this nested
+        // call are translated exactly as for a top-level request.
+        return yield* mapSqlErrors(mapBusy)(eff);
+      }
+      const sql = yield* SqlClient.SqlClient;
+      // Run the version check before BEGIN on the same connection so a stale
+      // schema is reported before waiting on a lock (TC-VER-006). A migration
+      // landing from another process in this narrow window is acceptable per
+      // RFC-0003 §3 ("start by").
+      yield* checkSchemaVersionWith(expectedVersion);
+      return yield* sql
+        .withTransaction(eff.pipe(Effect.provideService(DbInTransaction, true)))
+        .pipe(Effect.provideService(SqlClient.BeginTransaction, begin));
+    }).pipe(mapSqlErrors(mapBusy)) as unknown as Effect.Effect<
+      A,
+      E | DbBusy | DbCorrupt,
+      Exclude<R, SqlClient.SqlClient>
+    >;
+
 export const DbLiveWith = (
   expectedVersion: number = CURRENT,
 ): Layer.Layer<Db> =>
   Layer.succeed(Db, {
-    read: <A, E, R>(eff: Effect.Effect<A, E, R>) =>
-      Effect.gen(function* () {
-        const sql = yield* SqlClient.SqlClient;
-        // Run the version check before BEGIN on the same connection so a stale
-        // schema is reported before waiting on a lock (TC-VER-006). A migration
-        // landing from another process in this narrow window is acceptable per
-        // RFC-0003 §3 ("start by").
-        yield* checkSchemaVersionWith(expectedVersion);
-        return yield* sql
-          .withTransaction(eff)
-          .pipe(Effect.provideService(SqlClient.BeginTransaction, "BEGIN"));
-      }).pipe(mapSqlErrors(false)) as unknown as Effect.Effect<
-        A,
-        E | DbBusy | DbCorrupt,
-        Exclude<R, SqlClient.SqlClient>
-      >,
+    read: runDbRequest(expectedVersion, false, "BEGIN"),
 
-    write: <A, E, R>(eff: Effect.Effect<A, E, R>) =>
-      Effect.gen(function* () {
-        const sql = yield* SqlClient.SqlClient;
-        // Version check before BEGIN IMMEDIATE, per N4: reports schema mismatch
-        // before the write lock is acquired; the tiny process race is accepted.
-        yield* checkSchemaVersionWith(expectedVersion);
-        return yield* sql
-          .withTransaction(eff)
-          .pipe(
-            Effect.provideService(
-              SqlClient.BeginTransaction,
-              "BEGIN IMMEDIATE",
-            ),
-          );
-      }).pipe(mapSqlErrors(true)) as unknown as Effect.Effect<
-        A,
-        E | DbBusy | DbCorrupt,
-        Exclude<R, SqlClient.SqlClient>
-      >,
+    // Version check before BEGIN IMMEDIATE, per N4: reports schema mismatch
+    // before the write lock is acquired; the tiny process race is accepted.
+    write: runDbRequest(expectedVersion, true, "BEGIN IMMEDIATE"),
   });
 
 export const DbLive: Layer.Layer<Db> = DbLiveWith(CURRENT);
