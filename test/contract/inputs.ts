@@ -56,12 +56,8 @@ export const valid: Record<string, ValidInput> = {
     setup: "link-LPF1-3-depends-LPF1-1",
   },
   listTags: { input: { board: "LPF1" } },
-  mergeTags: {
-    input: { board: "LPF1", tags: ["a"], into: "b" },
-    setup: "tag-a-on-LPF1-1",
-  },
-  renameTag: {
-    input: { board: "LPF1", old: "a", new: "c" },
+  deleteTag: {
+    input: { board: "LPF1", tag: "a", replace_with: "b" },
     setup: "tag-a-on-LPF1-1",
   },
   exportTicket: { input: { id: "LPF1-1" } },

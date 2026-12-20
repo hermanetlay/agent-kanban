@@ -58,6 +58,8 @@ describe("MCP errors", () => {
           { from: "LPF1-99", type: "depends-on", to: "LPF1-1" },
           "ticket_not_found",
         ],
+        ["delete_tag", { tag: "a" }, "board_required"],
+        ["delete_tag", { board: "LPF1", tag: "zz" }, "tag_not_found"],
       ];
       for (const [tool, input, code] of cases) {
         const r = await mcp.callTool(tool, input);
@@ -91,10 +93,10 @@ describe("MCP errors", () => {
       expect(err(cycle).code).toBe("cycle_detected");
       await mcp.callTool("update_ticket", { id: "LPF1-2", tags_add: ["a"] });
       await mcp.callTool("update_ticket", { id: "LPF1-3", tags_add: ["b"] });
-      const inUse = await mcp.callTool("merge_tags", {
+      const inUse = await mcp.callTool("delete_tag", {
         board: "LPF1",
-        tags: ["a", "b"],
-        into: "c",
+        tag: "a",
+        replace_with: "b",
       });
       expect(err(inUse).code).toBe("tag_in_use");
     });
@@ -133,7 +135,7 @@ describe("MCP errors", () => {
         { from: "LPF1-2", type: "depends-on", to: "LPF1-1" },
         true,
       ],
-      ["merge_tags", { board: "LPF1", tags: ["a"], into: "b" }, true],
+      ["delete_tag", { board: "LPF1", tag: "a", replace_with: "b" }, true],
     ];
     expect(inputs).toHaveLength(18);
     expect(inputs.filter(([, , write]) => write)).toHaveLength(14);
@@ -189,12 +191,11 @@ describe("MCP errors", () => {
 
       await mcp.callTool("update_ticket", {
         id: "LPF1-2",
-        tags_add: ["a", "b"],
+        tags_add: ["a"],
       });
-      const inUse = await mcp.callTool("merge_tags", {
+      const inUse = await mcp.callTool("delete_tag", {
         board: "LPF1",
-        tags: ["a"],
-        into: "b",
+        tag: "a",
       });
       expect(err(inUse).message).toContain("LPF1-2");
       expect(err(inUse).message).toContain("agent-a");

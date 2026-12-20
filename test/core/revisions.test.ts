@@ -117,7 +117,7 @@ describe("revisions", () => {
       }),
     ));
 
-  test("TC-REV-004 tag rename and merge bump rev on exactly the touched tickets", () =>
+  test("TC-REV-004 tag delete bumps rev on exactly the touched tickets", () =>
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
@@ -131,20 +131,20 @@ describe("revisions", () => {
           three: yield* revOf("LPF1-3"),
         };
 
-        yield* tags.rename({ board: "LPF1", old: "a", new: "b" });
+        yield* tags.delete({ board: "LPF1", tag: "a", replace_with: "b" });
         expect(yield* revOf("LPF1-1")).toBe(initial.one + 1);
         expect(yield* revOf("LPF1-2")).toBe(initial.two + 1);
         expect(yield* revOf("LPF1-3")).toBe(initial.three);
-        const afterRename = {
+        const afterReplace = {
           one: yield* revOf("LPF1-1"),
           two: yield* revOf("LPF1-2"),
           three: yield* revOf("LPF1-3"),
         };
 
-        yield* tags.merge({ board: "LPF1", tags: ["b"], into: "c" });
-        expect(yield* revOf("LPF1-1")).toBe(afterRename.one + 1);
-        expect(yield* revOf("LPF1-2")).toBe(afterRename.two + 1);
-        expect(yield* revOf("LPF1-3")).toBe(afterRename.three);
+        yield* tags.delete({ board: "LPF1", tag: "b" });
+        expect(yield* revOf("LPF1-1")).toBe(afterReplace.one + 1);
+        expect(yield* revOf("LPF1-2")).toBe(afterReplace.two + 1);
+        expect(yield* revOf("LPF1-3")).toBe(afterReplace.three);
       }),
     ));
 

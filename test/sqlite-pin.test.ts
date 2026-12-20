@@ -24,18 +24,24 @@ test.skipIf(!mac)("TC-DATA-015 the loaded SQLite is the pinned version", () => {
   expect(db.query("select sqlite_version() as v").get()).toEqual({ v: pinned });
 });
 
-test.skipIf(!mac)("TC-DATA-015 the pinned build has double-quoted strings off", () => {
-  const db = new Database(":memory:");
-  const opts = db.query("pragma compile_options").all() as {
-    compile_options: string;
-  }[];
-  expect(opts.map((o) => o.compile_options)).toContain("DQS=0");
-  expect(() => db.query(`select "x"`).get()).toThrow();
-});
+test.skipIf(!mac)(
+  "TC-DATA-015 the pinned build has double-quoted strings off",
+  () => {
+    const db = new Database(":memory:");
+    const opts = db.query("pragma compile_options").all() as {
+      compile_options: string;
+    }[];
+    expect(opts.map((o) => o.compile_options)).toContain("DQS=0");
+    expect(() => db.query(`select "x"`).get()).toThrow();
+  },
+);
 
 // Linux: Bun's built-in SQLite is used (decided 2026-12-18). Only the floor is checked.
-test.skipIf(mac)("TC-DATA-015 the built-in SQLite meets the minimum version", () => {
-  const db = new Database(":memory:");
-  const row = db.query("select sqlite_version() as v").get() as { v: string };
-  expect(atLeast(row.v, minimum)).toBe(true);
-});
+test.skipIf(mac)(
+  "TC-DATA-015 the built-in SQLite meets the minimum version",
+  () => {
+    const db = new Database(":memory:");
+    const row = db.query("select sqlite_version() as v").get() as { v: string };
+    expect(atLeast(row.v, minimum)).toBe(true);
+  },
+);

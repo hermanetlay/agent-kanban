@@ -247,7 +247,7 @@ export const errorCases = async (
         });
         return {
           home: kb,
-          args: ["tag", "merge", "a", "--into", "b"],
+          args: ["tag", "delete", "a", "--replace-with", "b"],
           env: {},
         };
       case "ticket_changed": {

@@ -19,12 +19,13 @@ export const TOOLS = [
   "get_claim_history",
   "link_tickets",
   "unlink_tickets",
-  "merge_tags",
+  "delete_tag",
 ];
 
 const FORBIDDEN = [
   "remove_column",
   "rename_tag",
+  "merge_tags",
   "delete_board",
   "list_boards",
   "list_reltypes",
@@ -101,7 +102,7 @@ describe("MCP tool list", () => {
           "unlink_tickets",
           { from: "LPF1-3", type: "depends-on", to: "LPF1-1" },
         ],
-        ["merge_tags", { tags: ["x"], into: "y" }],
+        ["delete_tag", { tag: "x", replace_with: "y" }],
         ["add_column", { name: "qa" }],
         ["rename_column", { column: "qa", name: "qa2" }],
         ["reorder_column", { column: "qa2", position: 1 }],

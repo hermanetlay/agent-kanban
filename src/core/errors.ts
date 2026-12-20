@@ -83,7 +83,7 @@ export class ColumnExists extends Schema.TaggedError<ColumnExists>()(
   }
 }
 
-/** Renaming a tag to a name in use (exit 7). */
+/** Retired 2026-12-20: nothing raises this code. Exit code 7 stays reserved (errors.md). */
 export class TagExists extends Schema.TaggedError<TagExists>()("TagExists", {
   tag: Schema.String,
 }) {
@@ -91,7 +91,7 @@ export class TagExists extends Schema.TaggedError<TagExists>()("TagExists", {
   static readonly exit = 7;
   readonly code = TagExists.code;
   get message() {
-    return `The tag "${this.tag}" already exists on this board; use merge instead of rename.`;
+    return `The tag "${this.tag}" already exists on this board.`;
   }
 }
 
@@ -179,7 +179,7 @@ export class ReltypeNotFound extends Schema.TaggedError<ReltypeNotFound>()(
   }
 }
 
-/** Unknown tag on rename or merge (exit 14). */
+/** Unknown tag on delete (exit 14). */
 export class TagNotFound extends Schema.TaggedError<TagNotFound>()(
   "TagNotFound",
   { tag: Schema.String },
@@ -260,7 +260,7 @@ export class CycleDetected extends Schema.TaggedError<CycleDetected>()(
   }
 }
 
-/** A tag merge would delete a tag on a claimed ticket (exit 23). */
+/** A tag delete would remove a tag from a claimed ticket (exit 23). */
 export class TagInUse extends Schema.TaggedError<TagInUse>()("TagInUse", {
   tickets: Schema.Array(TaggedTicket),
 }) {
@@ -271,7 +271,7 @@ export class TagInUse extends Schema.TaggedError<TagInUse>()("TagInUse", {
     const list = this.tickets
       .map((t) => `${t.ticket} (${t.holder})`)
       .join(", ");
-    return `The merge would change claimed tickets: ${list}. Release them first, or merge other tags.`;
+    return `Deleting the tag would change claimed tickets: ${list}. Release them first, then delete the tag.`;
   }
 }
 

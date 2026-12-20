@@ -267,54 +267,6 @@ export declare namespace bumpBoardIdCounter {
 }
 
 /**
- * A tag rename or merge bumps rev on every ticket it touches. tags is a JSON array of names.
- *
- * ```sql
- * update tickets set rev = rev + 1, updated = :now::text
- * where board_id = :board_id::text
- *   and id in (select ticket_id from tags where board_id = :board_id::text and tag in (select value from json_each(:tags::text)))
- * ```
- */
-export const bumpTaggedTicketsRev = reylo.defineSqliteQuery({
-  sql: "-- A tag rename or merge bumps rev on every ticket it touches. tags is a JSON array of names.\nupdate tickets set rev = rev + 1, updated = :now::text\nwhere board_id = :board_id::text\n  and id in (select ticket_id from tags where board_id = :board_id::text and tag in (select value from json_each(:tags::text)))\n",
-  params: ["now","board_id","tags"],
-  cardinality: "none",
-  text: "-- A tag rename or merge bumps rev on every ticket it touches. tags is a JSON array of names.\nupdate tickets set rev = rev + 1, updated = CAST(? AS TEXT)\nwhere board_id = CAST(? AS TEXT)\n  and id in (select ticket_id from tags where board_id = CAST(? AS TEXT) and tag in (select value from json_each(CAST(? AS TEXT))))",
-  order: ["now","board_id","board_id","tags"],
-  marks: [[143,144],[176,177],[249,250],[305,306]],
-  inputs: {"now":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"board_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"tags":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false}},
-  columns: [],
-  valueChecks: { nonFinite: reylo.nonFiniteCheck },
-  source: "src/queries/tags/bump_tagged_tickets_rev.sql",
-  sqlcommenter: true,
-  checks: reylo.checks,
-  drivers: [reylo.effectSqliteDriver, reylo.durableObjectDriver, reylo.syncSqliteDriver, reylo.bunSqliteDriver, reylo.d1Driver],
-}) as Query<{ now: string; board_id: string; tags: string }, never, "none", "sqlite", import("reylo").SqliteQueryError<{
-  "SQLITE_CONSTRAINT": { columns: readonly ["archived"] | readonly ["board_id"] | readonly ["board_id", "number"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["from_id"] | readonly ["from_id", "type", "to_id"] | readonly ["holder"] | readonly ["id"] | readonly ["number"] | readonly ["rank"] | readonly ["rev"] | readonly ["rowid"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["ticket_id", "tag"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "claims" | "links" | "tags" | "ticket_bodies" | "tickets" };
-  "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["archived"] | readonly ["board_id"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["from_id"] | readonly ["holder"] | readonly ["id"] | readonly ["number"] | readonly ["rank"] | readonly ["rev"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "claims" | "links" | "tags" | "ticket_bodies" | "tickets" };
-  "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["archived"] | readonly ["board_id"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["from_id"] | readonly ["holder"] | readonly ["id"] | readonly ["number"] | readonly ["rank"] | readonly ["rev"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "claims" | "links" | "tags" | "ticket_bodies" | "tickets" };
-  "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["from_id", "type", "to_id"] | readonly ["id"] | readonly ["ticket_id"] | readonly ["ticket_id", "tag"]; table: "claims" | "links" | "tags" | "ticket_bodies" | "tickets" };
-  "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "claims" | "links" | "tags" | "ticket_bodies" | "tickets" };
-  "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "number"]; table: "tickets" };
-}>> & QueryColumns<bumpTaggedTicketsRev.Row> & {
-  readonly source: string;
-  readonly "~standard": bumpTaggedTicketsRev.StandardQuery;
-};
-export declare namespace bumpTaggedTicketsRev {
-  type Params = { now: string; board_id: string; tags: string };
-  type Row = never;
-  type QueryError = import("reylo").SqliteQueryError<{
-    "SQLITE_CONSTRAINT": { columns: readonly ["archived"] | readonly ["board_id"] | readonly ["board_id", "number"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["from_id"] | readonly ["from_id", "type", "to_id"] | readonly ["holder"] | readonly ["id"] | readonly ["number"] | readonly ["rank"] | readonly ["rev"] | readonly ["rowid"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["ticket_id", "tag"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "claims" | "links" | "tags" | "ticket_bodies" | "tickets" };
-    "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["archived"] | readonly ["board_id"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["from_id"] | readonly ["holder"] | readonly ["id"] | readonly ["number"] | readonly ["rank"] | readonly ["rev"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "claims" | "links" | "tags" | "ticket_bodies" | "tickets" };
-    "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["archived"] | readonly ["board_id"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["from_id"] | readonly ["holder"] | readonly ["id"] | readonly ["number"] | readonly ["rank"] | readonly ["rev"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "claims" | "links" | "tags" | "ticket_bodies" | "tickets" };
-    "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["from_id", "type", "to_id"] | readonly ["id"] | readonly ["ticket_id"] | readonly ["ticket_id", "tag"]; table: "claims" | "links" | "tags" | "ticket_bodies" | "tickets" };
-    "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "claims" | "links" | "tags" | "ticket_bodies" | "tickets" };
-    "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "number"]; table: "tickets" };
-  }>;
-  interface StandardQuery { readonly query: { readonly columns: readonly [] } }
-}
-
-/**
  * For a body or tag change that leaves the title alone. Not for moves, links, claims or archive.
  *
  * ```sql
@@ -409,38 +361,38 @@ export declare namespace claimTicket {
 }
 
 /**
- * For tag_in_use: claimed tickets that carry any of the tags (a JSON array), whoever holds them.
+ * For tag_in_use: claimed tickets that carry the tag, whoever holds them.
  *
  * ```sql
- * select distinct t.ticket_id, c.holder
+ * select t.ticket_id, c.holder
  * from tags t join claims c on c.ticket_id = t.ticket_id
- * where t.board_id = :board_id::text and t.tag in (select value from json_each(:tags::text))
+ * where t.board_id = :board_id::text and t.tag = :tag::text
  * order by t.ticket_id
  * ```
  */
-export const claimedTicketsWithTags = reylo.defineSqliteQuery({
-  sql: "-- For tag_in_use: claimed tickets that carry any of the tags (a JSON array), whoever holds them.\nselect distinct t.ticket_id, c.holder\nfrom tags t join claims c on c.ticket_id = t.ticket_id\nwhere t.board_id = :board_id::text and t.tag in (select value from json_each(:tags::text))\norder by t.ticket_id\n",
-  params: ["board_id","tags"],
+export const claimedTicketsWithTag = reylo.defineSqliteQuery({
+  sql: "-- For tag_in_use: claimed tickets that carry the tag, whoever holds them.\nselect t.ticket_id, c.holder\nfrom tags t join claims c on c.ticket_id = t.ticket_id\nwhere t.board_id = :board_id::text and t.tag = :tag::text\norder by t.ticket_id\n",
+  params: ["board_id","tag"],
   cardinality: "many",
   readOnly: true,
-  text: "-- For tag_in_use: claimed tickets that carry any of the tags (a JSON array), whoever holds them.\nselect distinct t.ticket_id, c.holder\nfrom tags t join claims c on c.ticket_id = t.ticket_id\nwhere t.board_id = CAST(? AS TEXT) and t.tag in (select value from json_each(CAST(? AS TEXT)))\norder by t.ticket_id",
-  order: ["board_id","tags"],
-  marks: [[215,216],[273,274]],
-  inputs: {"board_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"tags":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false}},
+  text: "-- For tag_in_use: claimed tickets that carry the tag, whoever holds them.\nselect t.ticket_id, c.holder\nfrom tags t join claims c on c.ticket_id = t.ticket_id\nwhere t.board_id = CAST(? AS TEXT) and t.tag = CAST(? AS TEXT)\norder by t.ticket_id",
+  order: ["board_id","tag"],
+  marks: [[183,184],[211,212]],
+  inputs: {"board_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"tag":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false}},
   columns: [["ticket_id","text"],["holder","text"]],
   row: (v) => ({ "ticket_id": v[0], "holder": v[1] }),
   valueChecks: { nonFinite: reylo.nonFiniteCheck },
   outer: {"order":true},
-  source: "src/queries/tags/claimed_tickets_with_tags.sql",
+  source: "src/queries/tags/claimed_tickets_with_tag.sql",
   sqlcommenter: true,
   checks: reylo.checks,
   drivers: [reylo.effectSqliteDriver, reylo.durableObjectDriver, reylo.syncSqliteDriver, reylo.bunSqliteDriver, reylo.d1Driver],
-}) as Query<{ board_id: string; tags: string }, { ticket_id: string; holder: string }, "many", "sqlite", import("reylo").SqliteQueryError<{}>> & QueryColumns<claimedTicketsWithTags.Row> & {
+}) as Query<{ board_id: string; tag: string }, { ticket_id: string; holder: string }, "many", "sqlite", import("reylo").SqliteQueryError<{}>> & QueryColumns<claimedTicketsWithTag.Row> & {
   readonly source: string;
-  readonly "~standard": claimedTicketsWithTags.StandardQuery;
+  readonly "~standard": claimedTicketsWithTag.StandardQuery;
 };
-export declare namespace claimedTicketsWithTags {
-  type Params = { board_id: string; tags: string };
+export declare namespace claimedTicketsWithTag {
+  type Params = { board_id: string; tag: string };
   type Row = { ticket_id: string; holder: string };
   type QueryError = import("reylo").SqliteQueryError<{}>;
   interface StandardQuery { readonly query: { readonly columns: readonly [{ readonly name: "ticket_id"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "holder"; decode(value: string | number | bigint | Uint8Array): string }] } }
@@ -745,39 +697,39 @@ export declare namespace deleteClaim {
 }
 
 /**
- * Deletes the merged tags, never the target.
+ * Deletes the tag from every ticket on a board.
  *
  * ```sql
  * delete from tags
- * where board_id = :board_id::text and tag in (select value from json_each(:tags::text)) and tag != :into::text
+ * where board_id = :board_id::text and tag = :tag::text
  * ```
  */
-export const deleteTags = reylo.defineSqliteQuery({
-  sql: "-- Deletes the merged tags, never the target.\ndelete from tags\nwhere board_id = :board_id::text and tag in (select value from json_each(:tags::text)) and tag != :into::text\n",
-  params: ["board_id","tags","into"],
+export const deleteTag = reylo.defineSqliteQuery({
+  sql: "-- Deletes the tag from every ticket on a board.\ndelete from tags\nwhere board_id = :board_id::text and tag = :tag::text\n",
+  params: ["board_id","tag"],
   cardinality: "none",
-  text: "-- Deletes the merged tags, never the target.\ndelete from tags\nwhere board_id = CAST(? AS TEXT) and tag in (select value from json_each(CAST(? AS TEXT))) and tag != CAST(? AS TEXT)",
-  order: ["board_id","tags","into"],
-  marks: [[85,86],[141,142],[170,171]],
-  inputs: {"board_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"tags":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"into":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false}},
+  text: "-- Deletes the tag from every ticket on a board.\ndelete from tags\nwhere board_id = CAST(? AS TEXT) and tag = CAST(? AS TEXT)",
+  order: ["board_id","tag"],
+  marks: [[88,89],[114,115]],
+  inputs: {"board_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"tag":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false}},
   columns: [],
   valueChecks: { nonFinite: reylo.nonFiniteCheck },
-  source: "src/queries/tags/delete_tags.sql",
+  source: "src/queries/tags/delete_tag.sql",
   sqlcommenter: true,
   checks: reylo.checks,
   drivers: [reylo.effectSqliteDriver, reylo.durableObjectDriver, reylo.syncSqliteDriver, reylo.bunSqliteDriver, reylo.d1Driver],
-}) as Query<{ board_id: string; tags: string; into: string }, never, "none", "sqlite", import("reylo").SqliteQueryError<{
+}) as Query<{ board_id: string; tag: string }, never, "none", "sqlite", import("reylo").SqliteQueryError<{
   "SQLITE_CONSTRAINT": { columns: readonly ["board_id"] | readonly ["rowid"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["ticket_id", "tag"]; table: "tags" };
   "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["board_id"] | readonly ["tag"] | readonly ["ticket_id"]; table: "tags" };
   "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["board_id"] | readonly ["tag"] | readonly ["ticket_id"]; table: "tags" };
   "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["ticket_id", "tag"]; table: "tags" };
   "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "tags" };
-}>> & QueryColumns<deleteTags.Row> & {
+}>> & QueryColumns<deleteTag.Row> & {
   readonly source: string;
-  readonly "~standard": deleteTags.StandardQuery;
+  readonly "~standard": deleteTag.StandardQuery;
 };
-export declare namespace deleteTags {
-  type Params = { board_id: string; tags: string; into: string };
+export declare namespace deleteTag {
+  type Params = { board_id: string; tag: string };
   type Row = never;
   type QueryError = import("reylo").SqliteQueryError<{
     "SQLITE_CONSTRAINT": { columns: readonly ["board_id"] | readonly ["rowid"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["ticket_id", "tag"]; table: "tags" };
@@ -1755,53 +1707,6 @@ export declare namespace listTickets {
 }
 
 /**
- * Gives every ticket that carries one of the tags the target tag as well.
- *
- * ```sql
- * insert into tags (board_id, ticket_id, tag)
- * select :board_id::text, ticket_id, :into::text from tags
- * where board_id = :board_id::text and tag in (select value from json_each(:tags::text)) and tag != :into::text
- * on conflict do nothing
- * ```
- */
-export const mergeTags = reylo.defineSqliteQuery({
-  sql: "-- Gives every ticket that carries one of the tags the target tag as well.\ninsert into tags (board_id, ticket_id, tag)\nselect :board_id::text, ticket_id, :into::text from tags\nwhere board_id = :board_id::text and tag in (select value from json_each(:tags::text)) and tag != :into::text\non conflict do nothing\n",
-  params: ["board_id","into","tags"],
-  cardinality: "none",
-  text: "-- Gives every ticket that carries one of the tags the target tag as well.\ninsert into tags (board_id, ticket_id, tag)\nselect CAST(? AS TEXT), ticket_id, CAST(? AS TEXT) from tags\nwhere board_id = CAST(? AS TEXT) and tag in (select value from json_each(CAST(? AS TEXT))) and tag != CAST(? AS TEXT)\non conflict do nothing",
-  order: ["board_id","into","board_id","tags","into"],
-  marks: [[131,132],[159,160],[202,203],[258,259],[287,288]],
-  inputs: {"board_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"into":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"tags":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false}},
-  columns: [],
-  valueChecks: { nonFinite: reylo.nonFiniteCheck },
-  source: "src/queries/tags/merge_tags.sql",
-  sqlcommenter: true,
-  checks: reylo.checks,
-  drivers: [reylo.effectSqliteDriver, reylo.durableObjectDriver, reylo.syncSqliteDriver, reylo.bunSqliteDriver, reylo.d1Driver],
-}) as Query<{ board_id: string; into: string; tags: string }, never, "none", "sqlite", import("reylo").SqliteQueryError<{
-  "SQLITE_CONSTRAINT": { columns: readonly ["board_id"] | readonly ["rowid"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["ticket_id", "tag"]; table: "tags" };
-  "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["board_id"] | readonly ["tag"] | readonly ["ticket_id"]; table: "tags" };
-  "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["board_id"] | readonly ["tag"] | readonly ["ticket_id"]; table: "tags" };
-  "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["ticket_id", "tag"]; table: "tags" };
-  "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "tags" };
-}>> & QueryColumns<mergeTags.Row> & {
-  readonly source: string;
-  readonly "~standard": mergeTags.StandardQuery;
-};
-export declare namespace mergeTags {
-  type Params = { board_id: string; into: string; tags: string };
-  type Row = never;
-  type QueryError = import("reylo").SqliteQueryError<{
-    "SQLITE_CONSTRAINT": { columns: readonly ["board_id"] | readonly ["rowid"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["ticket_id", "tag"]; table: "tags" };
-    "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["board_id"] | readonly ["tag"] | readonly ["ticket_id"]; table: "tags" };
-    "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["board_id"] | readonly ["tag"] | readonly ["ticket_id"]; table: "tags" };
-    "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["ticket_id", "tag"]; table: "tags" };
-    "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "tags" };
-  }>;
-  interface StandardQuery { readonly query: { readonly columns: readonly [] } }
-}
-
-/**
  * Moves every ticket of a column to another, keeping ranks (removing a column, FR5b).
  *
  * ```sql
@@ -2442,48 +2347,6 @@ export declare namespace renameColumn {
     "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "position"]; table: "columns" };
   }>;
   interface StandardQuery { readonly query: { readonly columns: readonly [{ readonly name: "id"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "name"; decode(value: string | number | bigint | Uint8Array): string }] } }
-}
-
-/**
- * ```sql
- * update tags set tag = :new_tag::text where board_id = :board_id::text and tag = :old_tag::text
- * ```
- */
-export const renameTag = reylo.defineSqliteQuery({
-  sql: "update tags set tag = :new_tag::text where board_id = :board_id::text and tag = :old_tag::text\n",
-  params: ["new_tag","board_id","old_tag"],
-  cardinality: "none",
-  text: "update tags set tag = CAST(? AS TEXT) where board_id = CAST(? AS TEXT) and tag = CAST(? AS TEXT)",
-  order: ["new_tag","board_id","old_tag"],
-  marks: [[27,28],[60,61],[86,87]],
-  inputs: {"new_tag":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"board_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"old_tag":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false}},
-  columns: [],
-  valueChecks: { nonFinite: reylo.nonFiniteCheck },
-  source: "src/queries/tags/rename_tag.sql",
-  sqlcommenter: true,
-  checks: reylo.checks,
-  drivers: [reylo.effectSqliteDriver, reylo.durableObjectDriver, reylo.syncSqliteDriver, reylo.bunSqliteDriver, reylo.d1Driver],
-}) as Query<{ new_tag: string; board_id: string; old_tag: string }, never, "none", "sqlite", import("reylo").SqliteQueryError<{
-  "SQLITE_CONSTRAINT": { columns: readonly ["board_id"] | readonly ["rowid"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["ticket_id", "tag"]; table: "tags" };
-  "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["board_id"] | readonly ["tag"] | readonly ["ticket_id"]; table: "tags" };
-  "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["board_id"] | readonly ["tag"] | readonly ["ticket_id"]; table: "tags" };
-  "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["ticket_id", "tag"]; table: "tags" };
-  "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "tags" };
-}>> & QueryColumns<renameTag.Row> & {
-  readonly source: string;
-  readonly "~standard": renameTag.StandardQuery;
-};
-export declare namespace renameTag {
-  type Params = { new_tag: string; board_id: string; old_tag: string };
-  type Row = never;
-  type QueryError = import("reylo").SqliteQueryError<{
-    "SQLITE_CONSTRAINT": { columns: readonly ["board_id"] | readonly ["rowid"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["ticket_id", "tag"]; table: "tags" };
-    "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["board_id"] | readonly ["tag"] | readonly ["ticket_id"]; table: "tags" };
-    "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["board_id"] | readonly ["tag"] | readonly ["ticket_id"]; table: "tags" };
-    "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["ticket_id", "tag"]; table: "tags" };
-    "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "tags" };
-  }>;
-  interface StandardQuery { readonly query: { readonly columns: readonly [] } }
 }
 
 /**

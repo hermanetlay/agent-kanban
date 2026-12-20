@@ -30,6 +30,7 @@ export const unwaived = (output: string, waivers: string[]): string[] => {
     .split("\n")
     .filter((l) => /missing index|no index|full scan/i.test(l))
     .filter((l) => !/^\s*(?:\S+\s+)?Missing indexes:/i.test(l))
+    .filter((l) => !/^\s*✓\s+No errors or missing indexes/i.test(l))
     .filter((l) => {
       const name = queryName(l);
       return name === undefined || !names.has(name);

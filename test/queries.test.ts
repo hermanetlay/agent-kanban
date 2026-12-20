@@ -5,13 +5,12 @@ import {
   addLink,
   addTag,
   blockingPath,
-  claimedTicketsWithTags,
+  claimedTicketsWithTag,
   claimTicket,
-  deleteTags,
+  deleteTag,
   listBoardTags,
   listReltypes,
   listTickets,
-  mergeTags,
   nextTicket,
   setTicketArchived,
 } from "../src/queries/generated.ts";
@@ -247,7 +246,7 @@ describe("links", () => {
 });
 
 describe("tags", () => {
-  test("merge adds the target tag, finds claimed tickets, and deletes the old tags", async () => {
+  test("delete removes a tag on a board and finds claimed tickets carrying it", async () => {
     const r = await withStore(() =>
       Effect.gen(function* () {
         yield* seedBoard();
@@ -260,19 +259,22 @@ describe("tags", () => {
           tag: "frontend",
         });
         yield* effect(claimTicket, { ticket_id: b, holder: "h", now: NOW });
-        const tags = JSON.stringify(["ui", "frontend"]);
-        const blocking = yield* effect(claimedTicketsWithTags, {
+        const blocking = yield* effect(claimedTicketsWithTag, {
           board_id: "LPF1",
-          tags,
+          tag: "ui",
         });
-        yield* effect(mergeTags, { board_id: "LPF1", tags, into: "web" });
-        yield* effect(deleteTags, { board_id: "LPF1", tags, into: "web" });
+        const claimedB = yield* effect(claimedTicketsWithTag, {
+          board_id: "LPF1",
+          tag: "frontend",
+        });
+        yield* effect(deleteTag, { board_id: "LPF1", tag: "ui" });
         const after = yield* effect(listBoardTags, { board_id: "LPF1" });
-        return { blocking, after, b };
+        return { blocking, claimedB, after, b };
       }),
     );
-    expect(r.blocking).toEqual([{ ticket_id: r.b, holder: "h" }]);
-    expect(r.after).toEqual([{ tag: "web", tickets: 2 }]);
+    expect(r.blocking).toEqual([]);
+    expect(r.claimedB).toEqual([{ ticket_id: r.b, holder: "h" }]);
+    expect(r.after).toEqual([{ tag: "frontend", tickets: 1 }]);
   });
 });
 

@@ -1,15 +1,18 @@
+import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { Effect } from "effect";
+import { Deferred, Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
 import { Query, Tags, Tickets } from "../../src/core/index.ts";
 import {
   claimAs,
   expectError,
   expectFault,
+  makeFaultGate,
   rawSql,
   seedF2,
   seedF3,
   snapshot,
+  storeFile,
   T0,
   withClock,
   withCore,
@@ -43,6 +46,11 @@ const getTicket = (id: string) =>
     return yield* t.get({ id });
   });
 
+const revOf = (id: string) =>
+  Effect.gen(function* () {
+    return ((yield* getTicket(id)) as { rev: number }).rev;
+  });
+
 describe("tags: creation and scope", () => {
   test("TC-TAG-001 tags are created on first use, in lowercase", () =>
     withCore(
@@ -61,9 +69,9 @@ describe("tags: creation and scope", () => {
         yield* setTags("OT1-1", ["auth"]);
         expect(yield* tagNames("LPF1")).toEqual(["auth"]);
         expect(yield* tagNames("OT1")).toEqual(["auth"]);
-        const before = ((yield* getTicket("OT1-1")) as { rev: number }).rev;
+        const before = yield* revOf("OT1-1");
         const tags = yield* Tags;
-        yield* tags.rename({ board: "LPF1", old: "auth", new: "ui" });
+        yield* tags.delete({ board: "LPF1", tag: "auth", replace_with: "ui" });
         const ot = (yield* getTicket("OT1-1")) as {
           tags: string[];
           rev: number;
@@ -96,8 +104,8 @@ describe("tags: creation and scope", () => {
         const tags = yield* Tags;
         const calls = (board?: string) => [
           tags.list({ board }),
-          tags.rename({ board, old: "a", new: "b" }),
-          tags.merge({ board, tags: ["a"], into: "b" }),
+          tags.delete({ board, tag: "a" }),
+          tags.delete({ board, tag: "a", replace_with: "b" }),
         ];
         for (const e of calls()) yield* expectError(e, "board_required", 3);
         for (const e of calls("ZZZ9"))
@@ -162,25 +170,36 @@ describe("tags: creation and scope", () => {
     ));
 });
 
-describe("tags: rename", () => {
-  test("TC-TAG-006 rename", () =>
+describe("tags: delete", () => {
+  test("TC-TAG-006 delete with a replacement", () =>
     withCore(
       Effect.gen(function* () {
         yield* seedF3();
         for (const id of ["LPF1-1", "LPF1-2", "OT1-1"])
           yield* setTags(id, ["a"]);
+        yield* setTags("LPF1-3", ["b"]);
         const revs = {
-          one: ((yield* getTicket("LPF1-1")) as { rev: number }).rev,
-          two: ((yield* getTicket("LPF1-2")) as { rev: number }).rev,
-          ot: ((yield* getTicket("OT1-1")) as { rev: number }).rev,
+          one: yield* revOf("LPF1-1"),
+          two: yield* revOf("LPF1-2"),
+          three: yield* revOf("LPF1-3"),
+          ot: yield* revOf("OT1-1"),
         };
         const tags = yield* Tags;
-        yield* tags.rename({ board: "LPF1", old: "a", new: "b" });
+        const changed = (yield* tags.delete({
+          board: "LPF1",
+          tag: "a",
+          replace_with: "b",
+        })) as { id: string }[];
+        expect(changed.map((t) => t.id)).toEqual(["LPF1-1", "LPF1-2"]);
         const one = (yield* getTicket("LPF1-1")) as {
           tags: string[];
           rev: number;
         };
         const two = (yield* getTicket("LPF1-2")) as {
+          tags: string[];
+          rev: number;
+        };
+        const three = (yield* getTicket("LPF1-3")) as {
           tags: string[];
           rev: number;
         };
@@ -190,75 +209,81 @@ describe("tags: rename", () => {
         };
         expect(one.tags).toEqual(["b"]);
         expect(two.tags).toEqual(["b"]);
+        expect(three.tags).toEqual(["b"]);
         expect(one.rev).toBe(revs.one + 1);
         expect(two.rev).toBe(revs.two + 1);
+        expect(three.rev).toBe(revs.three);
         expect(ot.tags).toEqual(["a"]);
         expect(ot.rev).toBe(revs.ot);
+        expect(yield* tagNames("LPF1")).toEqual(["b"]);
+        expect(yield* tagNames("OT1")).toEqual(["a"]);
       }),
     ));
 
-  test("TC-TAG-007 rename to an existing name", () =>
+  test("TC-TAG-007 a ticket that already has the replacement keeps it once", () =>
+    withCore(
+      Effect.gen(function* () {
+        yield* seedF2();
+        yield* setTags("LPF1-1", ["a", "b"]);
+        yield* setTags("LPF1-2", ["a"]);
+        const tags = yield* Tags;
+        const changed = (yield* tags.delete({
+          board: "LPF1",
+          tag: "a",
+          replace_with: "b",
+        })) as { id: string }[];
+        expect(changed.map((t) => t.id)).toEqual(["LPF1-1", "LPF1-2"]);
+        expect(
+          ((yield* getTicket("LPF1-1")) as { tags: string[] }).tags,
+        ).toEqual(["b"]);
+        expect(
+          ((yield* getTicket("LPF1-2")) as { tags: string[] }).tags,
+        ).toEqual(["b"]);
+        const dup = yield* rawSql(
+          "SELECT * FROM tags WHERE ticket_id = 'LPF1-1' AND tag = 'b'",
+        );
+        expect(dup).toHaveLength(1);
+        expect(yield* tagNames("LPF1")).toEqual(["b"]);
+      }),
+    ));
+
+  test("TC-TAG-008 delete an unknown tag", () =>
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
         yield* setTags("LPF1-1", ["a"]);
-        yield* setTags("LPF1-2", ["b"]);
         const before = yield* snapshot();
         const tags = yield* Tags;
-        const err = yield* Effect.flip(
-          tags.rename({ board: "LPF1", old: "a", new: "b" }),
-        );
-        expect((err as { code: string }).code).toBe("tag_exists");
-        expect((err as { message: string }).message).toContain("merge");
         yield* expectError(
-          tags.rename({ board: "LPF1", old: "a", new: "b" }),
-          "tag_exists",
-          7,
+          tags.delete({ board: "LPF1", tag: "zz" }),
+          "tag_not_found",
+          14,
+        );
+        yield* expectError(
+          tags.delete({ board: "LPF1", tag: "zz", replace_with: "a" }),
+          "tag_not_found",
+          14,
         );
         expect(yield* snapshot()).toEqual(before);
       }),
     ));
 
-  test("TC-TAG-008 rename or merge an unknown tag", () =>
+  test("TC-TAG-009 delete without a replacement removes the tag from every ticket and returns the changed tickets", () =>
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
         yield* setTags("LPF1-1", ["a"]);
-        const before = yield* snapshot();
-        const tags = yield* Tags;
-        yield* expectError(
-          tags.rename({ board: "LPF1", old: "zz", new: "y" }),
-          "tag_not_found",
-          14,
-        );
-        yield* expectError(
-          tags.merge({ board: "LPF1", tags: ["zz"], into: "a" }),
-          "tag_not_found",
-          14,
-        );
-        expect(yield* snapshot()).toEqual(before);
-      }),
-    ));
-});
-
-describe("tags: merge", () => {
-  test("TC-TAG-009 merge moves tickets, deletes old tags, returns changed tickets", () =>
-    withCore(
-      Effect.gen(function* () {
-        yield* seedF2();
-        yield* setTags("LPF1-1", ["a"]);
-        yield* setTags("LPF1-2", ["b"]);
-        yield* setTags("LPF1-3", ["a", "b"]);
-        // Archived tickets are still changed and reported by merge (OQ-55).
+        yield* setTags("LPF1-2", ["a"]);
+        yield* setTags("LPF1-3", ["a"]);
+        // Archived tickets are still changed and reported (OQ-55).
         yield* (yield* Tickets).archive({ id: "LPF1-2" });
         const revs: Record<string, number> = {};
-        for (const id of ["LPF1-1", "LPF1-2", "LPF1-3"])
-          revs[id] = ((yield* getTicket(id)) as { rev: number }).rev;
+        for (const id of ["LPF1-1", "LPF1-2", "LPF1-3", "LPF1-4"])
+          revs[id] = yield* revOf(id);
         const tags = yield* Tags;
-        const changed = (yield* tags.merge({
+        const changed = (yield* tags.delete({
           board: "LPF1",
-          tags: ["a", "b"],
-          into: "c",
+          tag: "a",
         })) as { id: string }[];
         expect(changed.map((t) => t.id).sort()).toEqual([
           "LPF1-1",
@@ -267,29 +292,33 @@ describe("tags: merge", () => {
         ]);
         for (const id of ["LPF1-1", "LPF1-2", "LPF1-3"]) {
           const t = (yield* getTicket(id)) as { tags: string[]; rev: number };
-          expect(t.tags).toEqual(["c"]);
+          expect(t.tags).toEqual([]);
           expect(t.rev).toBe((revs[id] ?? 0) + 1);
         }
-        expect(yield* tagNames("LPF1")).toEqual(["c"]);
+        expect(yield* revOf("LPF1-4")).toBe(revs["LPF1-4"]);
+        expect(yield* tagNames("LPF1")).not.toContain("a");
+        expect(yield* rawSql("SELECT * FROM tags WHERE tag = 'a'")).toEqual([]);
         const archived = (yield* getTicket("LPF1-2")) as {
           archived: boolean;
           rank: string;
         };
         expect(archived.archived).toBe(true);
         expect(archived.rank).toBe("-1");
-        // One write transaction: a single BEGIN IMMEDIATE (recordStatements spy
-        // is a shared helper; the single-transaction rule is also covered by TC-TAG-016).
       }),
     ));
 
-  test("TC-TAG-010 merge into a new target", () =>
+  test("TC-TAG-010 a replacement that does not exist yet is created", () =>
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
         yield* setTags("LPF1-1", ["a"]);
         const tags = yield* Tags;
-        // OQ-7: merging into a new target is allowed. No code or exit is set.
-        yield* tags.merge({ board: "LPF1", tags: ["a"], into: "new" });
+        const changed = (yield* tags.delete({
+          board: "LPF1",
+          tag: "a",
+          replace_with: "new",
+        })) as { id: string }[];
+        expect(changed.map((t) => t.id)).toEqual(["LPF1-1"]);
         expect(
           ((yield* getTicket("LPF1-1")) as { tags: string[] }).tags,
         ).toEqual(["new"]);
@@ -297,31 +326,28 @@ describe("tags: merge", () => {
       }),
     ));
 
-  test("TC-TAG-011 merge into one of its own sources", () =>
+  test("TC-TAG-011 replacement equal to the tag", () =>
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
         yield* setTags("LPF1-1", ["a"]);
-        yield* setTags("LPF1-2", ["b"]);
         const before = yield* snapshot();
         const tags = yield* Tags;
         yield* expectError(
-          tags.merge({ board: "LPF1", tags: ["a", "b"], into: "a" }),
+          tags.delete({ board: "LPF1", tag: "a", replace_with: "a" }),
           "invalid_input",
           2,
         );
-        // Nothing lost or duplicated.
+        yield* expectError(
+          tags.delete({ board: "LPF1", tag: "A", replace_with: "a" }),
+          "invalid_input",
+          2,
+        );
         expect(yield* snapshot()).toEqual(before);
       }),
     ));
 
-  const mergeAsB = (board = "LPF1") =>
-    Effect.gen(function* () {
-      const tags = yield* Tags;
-      return yield* tags.merge({ board, tags: ["a"], into: "c" });
-    });
-
-  test("TC-TAG-012 merge refused when an affected ticket is claimed", () =>
+  test("TC-TAG-012 delete refused when an affected ticket is claimed", () =>
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
@@ -329,12 +355,24 @@ describe("tags: merge", () => {
         yield* setTags("LPF1-2", ["a"]);
         yield* claimAs("LPF1-2", "agent-a");
         const before = yield* snapshot();
-        const err = yield* Effect.flip(mergeAsB());
+        const tags = yield* Tags;
+        const err = yield* Effect.flip(
+          tags.delete({ board: "LPF1", tag: "a", replace_with: "c" }),
+        );
         expect((err as { code: string }).code).toBe("tag_in_use");
         expect((err as { tickets: unknown }).tickets).toEqual([
           { ticket: "LPF1-2", holder: "agent-a" },
         ]);
-        yield* expectError(mergeAsB(), "tag_in_use", 23);
+        yield* expectError(
+          tags.delete({ board: "LPF1", tag: "a", replace_with: "c" }),
+          "tag_in_use",
+          23,
+        );
+        yield* expectError(
+          tags.delete({ board: "LPF1", tag: "a" }),
+          "tag_in_use",
+          23,
+        );
         expect(yield* snapshot()).toEqual(before);
       }),
     ));
@@ -360,7 +398,10 @@ describe("tags: merge", () => {
             const t = yield* Tickets;
             yield* t.archive({ id: "LPF1-2" });
           }
-          const err = yield* Effect.flip(mergeAsB());
+          const tags = yield* Tags;
+          const err = yield* Effect.flip(
+            tags.delete({ board: "LPF1", tag: "a", replace_with: "c" }),
+          );
           expect((err as { code: string }).code).toBe("tag_in_use");
           expect((err as { tickets: unknown }).tickets).toEqual([
             { ticket: "LPF1-2", holder },
@@ -369,22 +410,71 @@ describe("tags: merge", () => {
       ));
   }
 
-  test("TC-TAG-014 a claimed ticket carrying only the target tag does not block", () =>
+  test("TC-TAG-014 a claimed ticket carrying only the replacement tag does not block", () =>
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
         yield* setTags("LPF1-1", ["a"]);
         yield* setTags("LPF1-2", ["c"]);
         yield* claimAs("LPF1-2", "agent-a");
-        const changed = (yield* mergeAsB()) as { id: string }[];
+        const tags = yield* Tags;
+        const changed = (yield* tags.delete({
+          board: "LPF1",
+          tag: "a",
+          replace_with: "c",
+        })) as { id: string }[];
         expect(changed.map((t) => t.id)).toEqual(["LPF1-1"]);
         expect(
           ((yield* getTicket("LPF1-1")) as { tags: string[] }).tags,
         ).toEqual(["c"]);
+        expect(yield* tagNames("LPF1")).toEqual(["c"]);
       }),
     ));
 
-  test("TC-TAG-016 a failed merge changes nothing", () =>
+  test("TC-TAG-015 the check and the delete are one transaction", () => {
+    const gate = makeFaultGate();
+    return withCore(
+      Effect.gen(function* () {
+        yield* seedF2();
+        yield* setTags("LPF1-1", ["a"]);
+        const tags = yield* Tags;
+        const fiber = yield* Effect.forkChild(
+          tags.delete({ board: "LPF1", tag: "a", replace_with: "c" }),
+        );
+        // The delete holds its write transaction open after changing the first
+        // ticket. No other writer can claim a ticket in that window.
+        yield* Deferred.await(gate.started);
+        const other = new Database(yield* storeFile());
+        try {
+          other.run("PRAGMA busy_timeout = 0");
+          let blocked = false;
+          try {
+            other.run("BEGIN IMMEDIATE");
+          } catch {
+            blocked = true;
+          }
+          expect(blocked).toBe(true);
+        } finally {
+          if (other.inTransaction) other.run("ROLLBACK");
+          other.close();
+        }
+        yield* Deferred.succeed(gate.release, undefined);
+        const changed = (yield* Fiber.join(fiber)) as { id: string }[];
+        expect(changed.map((t) => t.id)).toEqual(["LPF1-1"]);
+        // Once the delete commits, a claim works on the ticket with `c`.
+        yield* claimAs("LPF1-1", "agent-b");
+        const t = (yield* getTicket("LPF1-1")) as {
+          tags: string[];
+          claim: { holder: string } | null;
+        };
+        expect(t.tags).toEqual(["c"]);
+        expect(t.claim?.holder).toBe("agent-b");
+      }),
+      { fault: { point: "tags.delete.after-first-ticket", gate } },
+    );
+  });
+
+  test("TC-TAG-016 a failed delete changes nothing", () =>
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
@@ -393,10 +483,10 @@ describe("tags: merge", () => {
         const before = yield* snapshot();
         const tags = yield* Tags;
         yield* expectFault(
-          tags.merge({ board: "LPF1", tags: ["a"], into: "c" }),
+          tags.delete({ board: "LPF1", tag: "a", replace_with: "c" }),
         );
         expect(yield* snapshot()).toEqual(before);
       }),
-      { fault: "tags.merge.after-first-ticket" },
+      { fault: "tags.delete.after-first-ticket" },
     ));
 });

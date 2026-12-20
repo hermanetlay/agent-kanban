@@ -63,12 +63,25 @@ const ERROR_CASES: {
     hint: /force/i,
   },
   {
-    operation: "mergeTags",
-    input: { tags: ["x"], into: "y", board: "LPF1" },
+    operation: "deleteTag",
+    input: { tag: "x", replace_with: "y", board: "LPF1" },
     code: "tag_in_use",
     exit: 23,
     fields: ["tickets"],
-    hint: /release|merge/i,
+    hint: /release|delete/i,
+  },
+  {
+    operation: "deleteTag",
+    input: { tag: "nope", board: "LPF1" },
+    code: "tag_not_found",
+    exit: 14,
+    fields: ["tag"],
+  },
+  {
+    operation: "deleteTag",
+    input: { tag: "x", replace_with: "x", board: "LPF1" },
+    code: "invalid_input",
+    exit: 2,
   },
   {
     operation: "updateFromMarkdown",
@@ -95,10 +108,13 @@ const prepare = (client: any, c: ErrorCase) =>
     if (c.code === "already_claimed" || c.code === "not_claim_holder") {
       yield* client.claimTicket({ id: "LPF1-2", holder: "agent-a" });
     }
-    if (c.operation === "mergeTags" && c.code === "tag_in_use") {
+    if (c.operation === "deleteTag" && c.code === "tag_in_use") {
       yield* client.updateTicket({ id: "LPF1-1", tags_add: ["x"] });
       yield* client.updateTicket({ id: "LPF1-3", tags_add: ["y"] });
       yield* client.claimTicket({ id: "LPF1-1", holder: "agent-a" });
+    }
+    if (c.operation === "deleteTag" && c.code === "invalid_input") {
+      yield* client.updateTicket({ id: "LPF1-1", tags_add: ["x"] });
     }
     if (c.operation === "updateFromMarkdown" && c.code === "ticket_changed") {
       // Export the current text (rev 1), then let an agent edit the ticket so

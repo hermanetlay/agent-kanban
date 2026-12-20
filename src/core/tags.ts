@@ -1,18 +1,17 @@
 import { Context, Effect, Layer } from "effect";
 import { effect } from "reylo/effect";
 import {
-  bumpTaggedTicketsRev,
-  claimedTicketsWithTags,
-  deleteTags,
+  addTag,
+  bumpTicketRev,
+  claimedTicketsWithTag,
+  deleteTag as deleteTagQuery,
   listBoardTags,
   listTickets,
-  mergeTags,
-  renameTag,
   tagExists,
 } from "../queries/generated.ts";
 import { Boards } from "./boards.ts";
 import { Db } from "./db.ts";
-import { InvalidInput, TagExists, TagInUse, TagNotFound } from "./errors.ts";
+import { InvalidInput, TagInUse, TagNotFound } from "./errors.ts";
 import { Faults } from "./faults.ts";
 import { normaliseTag } from "./tag-name.ts";
 import { nowIso } from "./time.ts";
@@ -35,15 +34,10 @@ export interface ChangedTicket {
 
 export interface TagsShape {
   list: (input?: { board?: string | undefined }) => Core<TagSummary[]>;
-  rename: (input: {
+  delete: (input: {
     board?: string | undefined;
-    old: string;
-    new: string;
-  }) => Core<void>;
-  merge: (input: {
-    board?: string | undefined;
-    tags: readonly string[];
-    into: string;
+    tag: string;
+    replace_with?: string | undefined;
   }) => Core<ChangedTicket[]>;
 }
 
@@ -66,42 +60,7 @@ export const TagsLive: Layer.Layer<Tags> = Layer.succeed(Tags, {
       );
     }),
 
-  rename: (input) =>
-    Effect.gen(function* () {
-      const db = yield* Db;
-      return yield* db.write(
-        Effect.gen(function* () {
-          const boards = yield* Boards;
-          const boardId = yield* boards.resolve({ board: input.board });
-          const oldTag = yield* normaliseTag(input.old);
-          const newTag = yield* normaliseTag(input.new);
-          const oldExists = yield* effect(tagExists, {
-            board_id: boardId,
-            tag: oldTag,
-          });
-          if (!oldExists?.present)
-            return yield* new TagNotFound({ tag: oldTag });
-          const newExists = yield* effect(tagExists, {
-            board_id: boardId,
-            tag: newTag,
-          });
-          if (newExists?.present) return yield* new TagExists({ tag: newTag });
-          const now = yield* nowIso;
-          yield* effect(bumpTaggedTicketsRev, {
-            now,
-            board_id: boardId,
-            tags: JSON.stringify([oldTag]),
-          });
-          yield* effect(renameTag, {
-            board_id: boardId,
-            old_tag: oldTag,
-            new_tag: newTag,
-          });
-        }),
-      );
-    }),
-
-  merge: (input) =>
+  delete: (input) =>
     Effect.gen(function* () {
       const db = yield* Db;
       const faults = yield* Faults;
@@ -109,27 +68,25 @@ export const TagsLive: Layer.Layer<Tags> = Layer.succeed(Tags, {
         Effect.gen(function* () {
           const boards = yield* Boards;
           const boardId = yield* boards.resolve({ board: input.board });
-          const into = yield* normaliseTag(input.into);
-          const sources: string[] = [];
-          for (const raw of input.tags) {
-            const tag = yield* normaliseTag(raw);
-            if (!sources.includes(tag)) sources.push(tag);
-          }
-          if (sources.includes(into))
-            return yield* new InvalidInput({
-              message: `Cannot merge tags into "${into}" when it is one of the tags being merged.`,
-            });
-          for (const tag of sources) {
-            const exists = yield* effect(tagExists, {
-              board_id: boardId,
-              tag,
-            });
-            if (!exists?.present) return yield* new TagNotFound({ tag });
-          }
-          const tagsJson = JSON.stringify(sources);
-          const claimed = yield* effect(claimedTicketsWithTags, {
+          const tag = yield* normaliseTag(input.tag);
+          const replaceWith =
+            input.replace_with === undefined
+              ? undefined
+              : yield* normaliseTag(input.replace_with);
+          const exists = yield* effect(tagExists, {
             board_id: boardId,
-            tags: tagsJson,
+            tag,
+          });
+          if (!exists?.present) return yield* new TagNotFound({ tag });
+          if (replaceWith === tag)
+            return yield* new InvalidInput({
+              message: `The replacement tag cannot be the tag being deleted ("${tag}").`,
+            });
+
+          const tagsJson = JSON.stringify([tag]);
+          const claimed = yield* effect(claimedTicketsWithTag, {
+            board_id: boardId,
+            tag,
           });
           if (claimed.length > 0)
             return yield* new TagInUse({
@@ -138,6 +95,7 @@ export const TagsLive: Layer.Layer<Tags> = Layer.succeed(Tags, {
                 holder: r.holder,
               })),
             });
+
           const now = yield* nowIso;
           const listTagged = (archived: number) =>
             effect(listTickets, {
@@ -164,27 +122,20 @@ export const TagsLive: Layer.Layer<Tags> = Layer.succeed(Tags, {
               (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0) ||
               (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
           );
-          yield* effect(mergeTags, {
-            board_id: boardId,
-            tags: tagsJson,
-            into,
-          });
-          // The fault fires here, after the set-based merge_tags (target rows for
-          // every ticket) and before the rev bump and source delete. That still
-          // leaves a real partial write for rollback to undo; a per-ticket loop
-          // would add N statements for no observable difference, so keep this
-          // point here rather than "fixing" it to fire after the first ticket.
-          yield* faults.check("tags.merge.after-first-ticket");
-          yield* effect(bumpTaggedTicketsRev, {
-            now,
-            board_id: boardId,
-            tags: tagsJson,
-          });
-          yield* effect(deleteTags, {
-            board_id: boardId,
-            tags: tagsJson,
-            into,
-          });
+
+          for (let i = 0; i < changed.length; i++) {
+            const row = changed[i] as (typeof changed)[number];
+            if (replaceWith !== undefined && !row.tags.includes(replaceWith)) {
+              yield* effect(addTag, {
+                board_id: boardId,
+                ticket_id: row.id,
+                tag: replaceWith,
+              });
+            }
+            yield* effect(bumpTicketRev, { now, id: row.id });
+            if (i === 0) yield* faults.check("tags.delete.after-first-ticket");
+          }
+          yield* effect(deleteTagQuery, { board_id: boardId, tag });
           return changed.map((r) => ({ id: r.id }));
         }),
       );

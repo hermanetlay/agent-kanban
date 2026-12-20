@@ -6,7 +6,7 @@ import {
   blockingPath,
   createTicket,
   getTicket,
-  listTickets,
+  type listTickets,
   nextTicketNumber,
 } from "../../src/queries/generated.ts";
 import { rawSql, seedF2, T0, withCore } from "../support/index.ts";
@@ -65,8 +65,8 @@ describe("generated types", () => {
       expectTypeOf(row.id).toEqualTypeOf<string>();
     }
     // Nullable column: claim_holder is null when the ticket is unclaimed.
-    expectTypeOf<
-      listTickets.Row["claim_holder"]
-    >().toEqualTypeOf<string | null>();
+    expectTypeOf<listTickets.Row["claim_holder"]>().toEqualTypeOf<
+      string | null
+    >();
   });
 });

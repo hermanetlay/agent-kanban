@@ -23,8 +23,7 @@ const BOARD_OPS: [string, Record<string, unknown>][] = [
   ["createTicket", { title: "x" }],
   ["nextTicket", { column: "todo" }],
   ["listTags", {}],
-  ["mergeTags", { tags: ["a"], into: "b" }],
-  ["renameTag", { old: "a", new: "b" }],
+  ["deleteTag", { tag: "a" }],
   ["createFromMarkdown", { text: "# x" }],
 ];
 

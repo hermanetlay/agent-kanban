@@ -33,7 +33,7 @@ describe("atomicity", () => {
     // by seeding/setup, so they fire on their 1st check.
     ["update", "tickets.update.after-body", 3],
     ["purge", "tickets.purge.after-body-delete", 1],
-    ["tag merge", "tags.merge.after-first-ticket", 1],
+    ["tag delete", "tags.delete.after-first-ticket", 1],
   ] as const)(
     "TC-CONC-007 a failed %s leaves nothing visible",
     (name, point, nth) =>
@@ -50,7 +50,7 @@ describe("atomicity", () => {
               ? tickets.update({ id: "LPF1-1", title: "new", body: "new body" })
               : name === "purge"
                 ? tickets.purge({ id: "LPF1-1" })
-                : tags.merge({ tags: ["a"], into: "b", board: "LPF1" });
+                : tags.delete({ tag: "a", replace_with: "b", board: "LPF1" });
           yield* expectFault(op);
           expect(yield* snapshot()).toEqual(before);
         }),

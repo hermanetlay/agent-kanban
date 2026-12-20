@@ -5,7 +5,7 @@ const TAG_NAME = /^[a-z0-9_-]{1,50}$/;
 
 /**
  * Lowercases a tag and checks it matches the allowed pattern (OQ-44, OQ-18).
- * Shared by Tags.rename/merge and Tickets tag add/remove so every tag path
+ * Shared by Tags.delete and Tickets tag add/remove so every tag path
  * accepts and rejects the same names.
  */
 export const normaliseTag = (
