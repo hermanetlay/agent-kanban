@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import {
   chmodSync,
@@ -8,31 +9,76 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { seedF1, seedF2, seedF3, snapshot } from "../../support/index.ts";
+import {
+  seedF1,
+  seedF2,
+  seedF3,
+  seedHome,
+  tmpKbHome,
+} from "../../support/index.ts";
 import { errOf, json, kb, tmpDir, writeTmp } from "./helpers.ts";
 
 const VALID = "---\ntitle: From file\ncolumn: todo\n---\nbody text\n";
 
+const seededHome = async (seed: Parameters<typeof seedHome>[1]) => {
+  const home = tmpKbHome();
+  await seedHome(home, seed);
+  return home;
+};
+
+/** Schema and all table rows as plain data, read from the store's own file. */
+const storeSnapshot = (file: string) => {
+  const db = new Database(file);
+  try {
+    const schema = db
+      .query(
+        "select type, name, tbl_name, sql from sqlite_master order by type, name",
+      )
+      .all();
+    const tables = (
+      db
+        .query(
+          "select name from sqlite_master where type = 'table' and name not like 'sqlite_%' order by name",
+        )
+        .all() as Array<{ name: string }>
+    ).map((r) => r.name);
+    const rows: Record<string, unknown[]> = {};
+    for (const name of tables)
+      rows[name] = db.query(`select * from "${name}" order by rowid`).all();
+    return { schema, rows };
+  } finally {
+    db.close();
+  }
+};
+
+/** A template resolved against a board uses the board's real column IDs, not placeholders. */
+const expectBoardTemplate = (text: string): void => {
+  expect(text).toContain("backlog, todo, in-progress, review, done");
+  expect(text).toContain("# column: backlog");
+  expect(text).not.toContain("<column id>");
+  expect(text).not.toContain("<BOARD ID>");
+};
+
 describe("ticket markdown", () => {
   test("TC-CLI-009 the template board exception", async () => {
-    const r = await kb(await seedF3(), ["ticket", "template"]);
+    const r = await kb(await seededHome(seedF3()), ["ticket", "template"]);
     expect(r.exit).toBe(0);
     expect(r.stdout).toContain("<column id>");
   });
 
   test("TC-CLI-013 create with both flags and --from", async () => {
-    const home = await seedF2();
+    const home = await seededHome(seedF2());
     const f = writeTmp("f.md", VALID);
-    const before = await snapshot();
+    const before = storeSnapshot(home.file);
     const r = await kb(home, ["ticket", "create", "--title", "T", "--from", f]);
     expect(r.exit).toBe(2);
     expect(errOf(r).code).toBe("invalid_input");
     expect(errOf(r).message).toMatch(/together/i);
-    expect(await snapshot()).toEqual(before);
+    expect(storeSnapshot(home.file)).toEqual(before);
   });
 
   test("TC-CLI-019 export prints markdown even when piped", async () => {
-    const home = await seedF2();
+    const home = await seededHome(seedF2());
     const r = await kb(home, ["ticket", "export", "LPF1-1"], { tty: false });
     expect(r.exit).toBe(0);
     expect(r.stdout.startsWith("---\nid: LPF1-1")).toBe(true);
@@ -44,7 +90,7 @@ describe("ticket markdown", () => {
   });
 
   test("TC-CLI-020 --to refuses to overwrite and honours --force", async () => {
-    const home = await seedF2();
+    const home = await seededHome(seedF2());
     const f = writeTmp("f.md", "other");
     const e = await kb(home, ["ticket", "export", "LPF1-1", "--to", f]);
     expect(e.exit).toBe(8);
@@ -63,13 +109,13 @@ describe("ticket markdown", () => {
     expect(
       (await kb(home, ["ticket", "template", "--to", g, "--force"])).exit,
     ).toBe(0);
-    expect(readFileSync(g, "utf8")).toContain("<column id>");
+    expectBoardTemplate(readFileSync(g, "utf8"));
   });
 
   test.skipIf(process.getuid?.() === 0)(
     "TC-CLI-021 --to leaves no half file",
     async () => {
-      const home = await seedF2();
+      const home = await seededHome(seedF2());
 
       // read-only directory: the temp file cannot be created at all
       const ro = join(tmpDir(), "ro");
@@ -111,7 +157,7 @@ describe("ticket markdown", () => {
   );
 
   test("TC-CLI-022 --from file and stdin", async () => {
-    const home = await seedF2();
+    const home = await seededHome(seedF2());
     const f = writeTmp("f.md", VALID);
     expect((await kb(home, ["ticket", "create", "--from", f])).exit).toBe(0);
     expect(
@@ -133,7 +179,7 @@ describe("ticket markdown", () => {
   });
 
   test("TC-CLI-023 update --from conflict", async () => {
-    const home = await seedF2();
+    const home = await seededHome(seedF2());
     const f = join(tmpDir(), "f.md");
     await kb(home, ["ticket", "export", "LPF1-1", "--to", f]);
     await kb(home, [
@@ -156,7 +202,7 @@ describe("ticket markdown", () => {
   });
 
   test("TC-CLI-024 warnings go to stderr", async () => {
-    const home = await seedF2();
+    const home = await seededHome(seedF2());
     const f = writeTmp(
       "f.md",
       "---\ntitle: X\ncolumn: review\nfoo: 1\n---\nbody\n",
@@ -175,12 +221,14 @@ describe("ticket markdown", () => {
   });
 
   test("TC-CLI-025 template output", async () => {
-    const home = await seedF1();
+    const home = await seededHome(seedF1());
     const out = await kb(home, ["ticket", "template"]);
-    expect(out.stdout).toContain("<column id>");
+    expect(out.exit).toBe(0);
+    expectBoardTemplate(out.stdout);
     const f = join(tmpDir(), "t.md");
     expect((await kb(home, ["ticket", "template", "--to", f])).exit).toBe(0);
     expect(existsSync(f)).toBe(true);
+    expectBoardTemplate(readFileSync(f, "utf8"));
     const j = await kb(home, [
       "ticket",
       "template",
@@ -188,7 +236,10 @@ describe("ticket markdown", () => {
       "LPF1",
       "--json",
     ]);
-    expect(JSON.stringify(json(j.stdout))).toContain("<column id>");
+    const wrapped = JSON.stringify(json(j.stdout));
+    expect(wrapped).toContain("backlog, todo, in-progress, review, done");
+    expect(wrapped).not.toContain("<column id>");
+    expect(wrapped).not.toContain("<BOARD ID>");
     const filled = readFileSync(f, "utf8").replace(
       /^title:.*$/m,
       "title: Filled in",
@@ -200,7 +251,7 @@ describe("ticket markdown", () => {
   });
 
   test("TC-CLI-034 create --from follows the board rule", async () => {
-    const home = await seedF3();
+    const home = await seededHome(seedF3());
     const f = writeTmp("f.md", VALID);
     const no = await kb(home, ["ticket", "create", "--from", f]);
     expect(no.exit).toBe(3);
