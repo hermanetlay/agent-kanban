@@ -286,7 +286,7 @@ const run = (input: { readonly fix?: boolean }) =>
       }>(
         `select board_id, column_id
          from tickets
-         where length(rank) > ?
+         where length(rank) > ? and archived = 0
          group by board_id, column_id
          order by board_id, column_id`,
         [MAX_RANK_LENGTH],
@@ -305,7 +305,7 @@ const run = (input: { readonly fix?: boolean }) =>
             Effect.gen(function* () {
               const rows = yield* sql.unsafe<{ id: string; rank: string }>(
                 `select id, rank from tickets
-                 where board_id = ? and column_id = ?
+                 where board_id = ? and column_id = ? and archived = 0
                  order by rank, id`,
                 [row.board_id, row.column_id],
               );

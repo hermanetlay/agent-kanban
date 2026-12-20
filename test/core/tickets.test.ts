@@ -546,7 +546,7 @@ describe("tickets", () => {
           "LPF1-2",
         );
         expect(
-          ids(yield* query.list({ board: "LPF1", include_archived: true })),
+          ids(yield* query.list({ board: "LPF1", archived: true })),
         ).toContain("LPF1-2");
         const t = yield* tickets.get({ id: "LPF1-2" });
         expect(t.body).toBe("b");

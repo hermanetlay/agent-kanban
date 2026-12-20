@@ -21,7 +21,7 @@ const page = (over: Partial<Parameters<typeof listTickets.run>[1]> = {}) =>
   effect(listTickets, {
     board_id: "LPF1",
     now: NOW,
-    include_archived: 0,
+    archived: 0,
     limit: 50,
     // The start cursor sits below every row (RFC-0003 section 4, Query).
     cursor_position: -1,
@@ -180,9 +180,7 @@ describe("list_tickets", () => {
           a,
           b,
           c,
-          column: ids(
-            yield* page({ column_id: "review", include_archived: 1 }),
-          ),
+          column: ids(yield* page({ column_id: "review", archived: 1 })),
           hidden: ids(yield* page({ column_id: "review" })),
           tag: ids(yield* page({ tags: '["ui"]' })),
           tags: ids(yield* page({ tags: '["ui","zz"]' })),

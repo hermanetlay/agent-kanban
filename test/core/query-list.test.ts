@@ -93,17 +93,16 @@ describe("list_tickets", () => {
         expect(yield* list({ tags: ["ui"] })).toEqual([1, 2]);
         expect(yield* list({ claimed: true })).toEqual([2, 4]);
         expect(yield* list({ claimed: false })).toEqual([1]);
-        expect(yield* list({ include_archived: true })).toEqual([1, 2, 3, 4]);
+        expect(yield* list({ archived: true })).toEqual([3]);
+        expect(yield* list({ archived: false })).toEqual([1, 2, 4]);
         // Combined = intersection.
         expect(yield* list({ tags: ["ui"], claimed: true })).toEqual([2]);
         expect(yield* list({ column: "todo", claimed: false })).toEqual([]);
         expect(yield* list({ column: "backlog", tags: ["ui"] })).toEqual([1]);
-        expect(yield* list({ tags: ["api"], include_archived: true })).toEqual([
-          2, 3,
-        ]);
+        expect(yield* list({ tags: ["api"], archived: true })).toEqual([3]);
 
         // Stale filter (OQ-34): a claim in any column is included, the Done
-        // column too; archived claims are excluded unless include_archived is set.
+        // column too; archived tickets are only listed with archived: true (OQ-55).
         yield* tickets.move({ id: "LPF1-4", column: "done" }); // moves to done, auto-releases claim
         yield* claimAs("LPF1-4", "agent-a"); // reclaim inside done: the claim survives
         yield* claimAs("LPF1-1", "agent-a"); // claim then archive below
@@ -117,11 +116,45 @@ describe("list_tickets", () => {
         })) as { id: string };
         yield* claimAs(fresh.id, "agent-b");
         expect(yield* list({ stale: true })).toEqual([2, 4]);
-        expect(yield* list({ stale: true, include_archived: true })).toEqual([
-          1, 2, 4,
-        ]);
+        expect(yield* list({ stale: true, archived: true })).toEqual([1]);
         // Discriminates stale from claimed: fresh claim is claimed but not stale.
         expect(yield* list({ claimed: true })).toEqual([2, 4, 5]);
+      }),
+    ));
+
+  test("TC-QRY-029 archive sets rank -1 and archived-only lists never mix", () =>
+    withCore(
+      Effect.gen(function* () {
+        const query = yield* Query;
+        const tickets = yield* Tickets;
+        yield* seedF2();
+        const before = yield* tickets.get({ id: "LPF1-2" });
+        yield* tickets.archive({ id: "LPF1-2" });
+        const archived = yield* tickets.get({ id: "LPF1-2" });
+        expect(archived.rank).toBe("-1");
+        expect(archived.archived).toBe(true);
+        expect(archived.rev).toBe(before.rev);
+        // Normal list: active tickets only.
+        expect(ids(yield* query.list({ board: "LPF1" }))).toEqual([
+          "LPF1-1",
+          "LPF1-3",
+          "LPF1-4",
+        ]);
+        // Archived-only list: no active tickets mixed in.
+        expect(
+          ids(yield* query.list({ board: "LPF1", archived: true })),
+        ).toEqual(["LPF1-2"]);
+        yield* tickets.archive({ id: "LPF1-4" });
+        expect(
+          ids(yield* query.list({ board: "LPF1", archived: true })),
+        ).toEqual(["LPF1-2", "LPF1-4"]);
+        expect(
+          ids(yield* query.list({ board: "LPF1", archived: false })),
+        ).toEqual(["LPF1-1", "LPF1-3"]);
+        expect(ids(yield* query.list({ board: "LPF1" }))).toEqual([
+          "LPF1-1",
+          "LPF1-3",
+        ]);
       }),
     ));
 
@@ -419,7 +452,7 @@ describe("list_tickets", () => {
         const baseParams = {
           now: T0,
           board_id: "LPF1",
-          include_archived: 0,
+          archived: 0,
           limit: 50,
           cursor_position: -1,
           cursor_rank: "",

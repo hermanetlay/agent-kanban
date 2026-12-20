@@ -4,6 +4,7 @@
 -- That keeps one query shape, so SQLite seeks columns by position and tickets by (column, rank, ID).
 -- Never reads ticket_bodies (NFR3). Null filters are off.
 -- claimed: 1 only claimed, 0 only unclaimed. stale: 1 only stale claims.
+-- archived: 1 only archived tickets, 0 only non-archived; the two never mix (OQ-55).
 -- tags: a JSON array of tags, any of them matches. Null (or an empty list, which the core turns into null) is no filter.
 select
   t.id, t.title, t.column_id, c.position as column_position, t.rank, t.archived, t.rev,
@@ -16,7 +17,7 @@ join boards b on b.id = t.board_id
 join columns c on c.board_id = t.board_id and c.id = t.column_id
 left join claims cl on cl.ticket_id = t.id
 where t.board_id = :board_id::text
-  and (:include_archived::integer = 1 or t.archived = 0)
+  and t.archived = :archived::integer
   and (:column_id::nullable(text) is null or t.column_id = :column_id::nullable(text))
   and (:tags::nullable(text) is null
        or exists (select 1 from tags g, json_each(:tags::nullable(text)) j

@@ -25,7 +25,7 @@ export interface QueryListInput {
   readonly tags?: readonly string[];
   readonly claimed?: boolean;
   readonly stale?: boolean;
-  readonly include_archived?: boolean;
+  readonly archived?: boolean;
   readonly limit?: number;
   readonly cursor?: string;
 }
@@ -145,7 +145,7 @@ interface CursorPayload {
   readonly tags: string[] | null;
   readonly claimed: boolean | null;
   readonly stale: boolean | null;
-  readonly include_archived: boolean;
+  readonly archived: boolean;
   readonly position: number;
   readonly rank: string;
   readonly id: string;
@@ -157,7 +157,7 @@ interface CursorScope {
   readonly tags: string[] | null;
   readonly claimed: boolean | null;
   readonly stale: boolean | null;
-  readonly include_archived: boolean;
+  readonly archived: boolean;
 }
 
 const encodeCursor = (payload: CursorPayload): string =>
@@ -197,7 +197,7 @@ const decodeCursor = (
       !isTags(p.tags) ||
       !isNullableBool(p.claimed) ||
       !isNullableBool(p.stale) ||
-      typeof p.include_archived !== "boolean" ||
+      typeof p.archived !== "boolean" ||
       !Number.isInteger(p.position) ||
       typeof p.rank !== "string" ||
       typeof p.id !== "string"
@@ -210,7 +210,7 @@ const decodeCursor = (
       payload.column === scope.column &&
       payload.claimed === scope.claimed &&
       payload.stale === scope.stale &&
-      payload.include_archived === scope.include_archived &&
+      payload.archived === scope.archived &&
       JSON.stringify(payload.tags) === JSON.stringify(scope.tags);
     if (!sameScope) {
       return fail(
@@ -233,7 +233,7 @@ const list: QueryShape["list"] = (input = {}) =>
       Effect.gen(function* () {
         const board = yield* resolveBoard(input.board);
         yield* requireColumn(board.id, input.column);
-        const includeArchived = input.include_archived === true;
+        const archived = input.archived === true;
         const claimed =
           input.claimed === undefined ? null : input.claimed === true;
         const stale = input.stale === undefined ? null : input.stale === true;
@@ -244,7 +244,7 @@ const list: QueryShape["list"] = (input = {}) =>
           tags,
           claimed,
           stale,
-          include_archived: includeArchived,
+          archived,
         };
         const cursor =
           input.cursor === undefined
@@ -254,7 +254,7 @@ const list: QueryShape["list"] = (input = {}) =>
         const rows = yield* effect(listTickets, {
           now,
           board_id: board.id,
-          include_archived: includeArchived ? 1 : 0,
+          archived: archived ? 1 : 0,
           column_id: input.column ?? null,
           tags: tags === null ? null : JSON.stringify(tags),
           claimed: claimed === null ? null : claimed ? 1 : 0,

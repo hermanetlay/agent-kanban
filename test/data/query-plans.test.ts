@@ -24,7 +24,7 @@ import {
 const listParams = {
   now: T0,
   board_id: "LPF1",
-  include_archived: 0,
+  archived: 0,
   limit: 50,
   cursor_position: -1,
   cursor_rank: "",

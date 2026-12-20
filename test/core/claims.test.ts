@@ -705,7 +705,7 @@ describe("claims", () => {
         const boards = yield* Boards;
         const query = yield* Query;
         yield* claimsFixture;
-        // OQ-34: archived tickets are left out unless asked for.
+        // OQ-34/OQ-55: archived tickets are left out unless archived: true asks for them.
         expect(
           nums(yield* query.list({ board: "LPF1", claimed: true })),
         ).toEqual([1, 2]);
@@ -721,7 +721,7 @@ describe("claims", () => {
           column: "done",
           claim: { holder: "agent-a", stale: true },
         });
-        // An archived one is left out unless include_archived.
+        // An archived one is left out of the normal list; archived: true lists only archived.
         yield* tickets.archive({ id: "LPF1-2" });
         expect(nums(yield* query.list({ board: "LPF1", stale: true }))).toEqual(
           [],
@@ -731,7 +731,7 @@ describe("claims", () => {
             yield* query.list({
               board: "LPF1",
               stale: true,
-              include_archived: true,
+              archived: true,
             }),
           ),
         ).toEqual([2]);

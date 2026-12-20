@@ -862,6 +862,11 @@ const makeBoards = (): BoardsShape => {
             const target = columns.find((c) => c.id === input.column);
             if (!target)
               return yield* new ColumnNotFound({ column: input.column });
+            // OQ-54: a board must keep at least one column.
+            if (columns.length === 1)
+              return yield* new InvalidInput({
+                message: "A board must have at least one column.",
+              });
 
             let moveTo: Column | undefined;
             if (input.move_to !== undefined) {

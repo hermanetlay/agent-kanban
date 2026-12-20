@@ -504,6 +504,24 @@ describe("columns", () => {
       }),
     ));
 
+  test("TC-COL-022 removing the last column fails with invalid_input (OQ-54)", () =>
+    withCore(
+      Effect.gen(function* () {
+        yield* seedF1();
+        const boards = yield* Boards;
+        // Remove four of the five default columns, leaving only one.
+        for (const column of ["backlog", "todo", "in-progress", "done"])
+          yield* boards.removeColumn({ board: "LPF1", column });
+        const before = yield* snapshot();
+        yield* expectError(
+          boards.removeColumn({ board: "LPF1", column: "review" }),
+          "invalid_input",
+          { exit: 2 },
+        );
+        expect(yield* snapshot()).toEqual(before);
+      }),
+    ));
+
   test("TC-COL-021 reorderColumn placement rules", () =>
     withCore(
       Effect.gen(function* () {

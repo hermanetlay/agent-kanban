@@ -139,19 +139,31 @@ export const TagsLive: Layer.Layer<Tags> = Layer.succeed(Tags, {
               })),
             });
           const now = yield* nowIso;
-          const changed = yield* effect(listTickets, {
-            now,
-            board_id: boardId,
-            include_archived: 1,
-            column_id: null,
-            tags: tagsJson,
-            claimed: null,
-            stale: null,
-            cursor_position: -1,
-            cursor_rank: "",
-            cursor_id: "",
-            limit: SMALL_PAGE_ALL,
-          });
+          const listTagged = (archived: number) =>
+            effect(listTickets, {
+              now,
+              board_id: boardId,
+              archived,
+              column_id: null,
+              tags: tagsJson,
+              claimed: null,
+              stale: null,
+              cursor_position: -1,
+              cursor_rank: "",
+              cursor_id: "",
+              limit: SMALL_PAGE_ALL,
+            });
+          // Archived and non-archived lists never mix (OQ-55); fetch both for
+          // the changed-tickets result, in the same board order as before.
+          const changed = [
+            ...(yield* listTagged(0)),
+            ...(yield* listTagged(1)),
+          ].sort(
+            (a, b) =>
+              a.column_position - b.column_position ||
+              (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0) ||
+              (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+          );
           yield* effect(mergeTags, {
             board_id: boardId,
             tags: tagsJson,
