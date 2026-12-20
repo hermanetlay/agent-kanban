@@ -6,6 +6,7 @@ import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
+  mkdirSync,
   readdirSync,
   readFileSync,
   statSync,
@@ -14,6 +15,10 @@ import {
 import { dirname, join } from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer, ManagedRuntime } from "effect";
+import { TestClock } from "effect/testing";
+import { migrate } from "../../src/core/migrations.ts";
+import { SqliteLive } from "../../src/core/sqlite.ts";
+import { setClock, T0 } from "./clock.ts";
 import { Handle, type KbHome, loadCore, seedF3, tmpKbHome } from "./core.ts";
 import { TABLES } from "./sql.ts";
 import { tmpDirTracked } from "./tmp.ts";
@@ -348,15 +353,77 @@ export const withMcp = async (
   }
 };
 
+/** The TUI view model and action queue driven without a terminal (RFC-0007). */
+export interface TuiHarness {
+  /** The app's startup: schema status check, then load; on mismatch records `exitRequest`. */
+  start(): Effect.Effect<void>;
+  /** (Re)load the board view. */
+  load(): Effect.Effect<void>;
+  /** A key through the action queue, for example `"L"`. */
+  press(key: string): Effect.Effect<void>;
+  /** The view model, read synchronously. */
+  state(): { status: string; [k: string]: unknown };
+  status(): string;
+  /** Recorded client calls. */
+  calls(): { operation: string }[];
+  exitRequest(): { code: number; error: string } | undefined;
+  /** Count of board reloads. */
+  reloads(): number;
+  lastReloadCause(): "action" | "changes" | "start" | string;
+  /** Changes signals received. */
+  changesSignals(): number;
+}
+
 /**
- * The TUI view model and action queue over a real `KanbanClient.local`, with no terminal.
- * Assumes `src/adapters/tui/index.ts` exports `makeHarness(): Promise<{press(key), state(), status(), calls}>`.
+ * Runs the TUI harness against a store, like `withCore`: a fresh temp home (or `opts.home`,
+ * restored in `finally`), `CoreLive` when it exists, the test's own `SqlClient`, `Handle`
+ * and a `TestClock` at T0. The body seeds the store and sets `PRAGMA user_version` before
+ * calling the harness's `start()`/`load()`; the harness is built first but must not read the
+ * store until then. Assumes `src/adapters/tui/index.ts` exports
+ * `makeHarness({home, env, layer?})` (returning the harness, or a Promise of it); the
+ * harness is called with `{ home: kb }`.
  */
-export const withTui = async (): Promise<Any> => {
-  const tui = (await import("../../src/adapters/tui/index.ts")) as Any;
-  if (typeof tui.makeHarness !== "function")
-    throw new Error("TUI `makeHarness` is not built yet");
-  return tui.makeHarness();
+export const withTui = async <A, E>(
+  body: (tui: TuiHarness) => Effect.Effect<A, E, Any>,
+  opts: {
+    home?: KbHome;
+    env?: Record<string, string | undefined>;
+  } = {},
+): Promise<A> => {
+  const extra = Object.fromEntries(
+    Object.entries(opts.env ?? {}).filter(([, v]) => v !== undefined),
+  ) as Record<string, string>;
+  const kb = opts.home ?? tmpKbHome(extra);
+  const core = await loadCore();
+  try {
+    mkdirSync(kb.home, { recursive: true });
+    const handle = Layer.succeed(Handle, { kb, core: core !== undefined });
+    const clock = TestClock.layer();
+    let layer: Any;
+    if (core) {
+      const base = (core.CoreLive as Layer.Layer<Any, Any, Any>).pipe(
+        Layer.provide(BunServices.layer),
+      );
+      const own = SqliteLive(kb.file).pipe(Layer.provide(base));
+      layer = Layer.mergeAll(base, own, handle, clock);
+    } else {
+      const own = Layer.effectDiscard(migrate).pipe(
+        Layer.provideMerge(SqliteLive(kb.file)),
+      );
+      layer = Layer.mergeAll(own, handle, clock);
+    }
+    const tuiMod = (await import("../../src/adapters/tui/index.ts")) as Any;
+    if (typeof tuiMod.makeHarness !== "function")
+      throw new Error("TUI `makeHarness` is not built yet");
+    const tui = (await tuiMod.makeHarness({ home: kb })) as TuiHarness;
+    return await Effect.runPromise(
+      Effect.scoped(
+        Effect.andThen(setClock(T0), body(tui)).pipe(Effect.provide(layer)),
+      ) as Effect.Effect<A, never>,
+    );
+  } finally {
+    kb.restore();
+  }
 };
 
 /** A small shell script in a temp dir that edits (appends `script`'s text) or waits on the file; use as `EDITOR`. */
