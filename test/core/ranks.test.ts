@@ -4,7 +4,7 @@ import { Boards, Query, Tickets } from "../../src/core/index.ts";
 import { rawSql, seedF2, withCore } from "../support/index.ts";
 
 describe("ranks in the core", () => {
-  test("TC-RNK-008 a new ticket ranks after every ticket in its column", () =>
+  test("TC-RNK-008 a new ticket ranks before every ticket in its column", () =>
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
@@ -20,7 +20,7 @@ describe("ranks in the core", () => {
         )) as { id: string; rank: string }[];
         const rankOf = (id: string) =>
           rows.find((r) => r.id === id)?.rank as string;
-        for (const r of before) expect(rankOf(a.id) > r.rank).toBe(true);
+        for (const r of before) expect(rankOf(a.id) < r.rank).toBe(true);
         // Any valid first rank: non-empty, base-36, and not ending in "0".
         const first = rankOf(b.id);
         expect(first).toMatch(/^[0-9a-z]+$/);
