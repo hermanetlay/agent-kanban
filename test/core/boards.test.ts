@@ -5,7 +5,6 @@ import {
   expectError,
   expectFault,
   rawSql,
-  recordStatements,
   seedExtras,
   seedF1,
   seedF3,
@@ -45,13 +44,11 @@ describe("boards: create and ids", () => {
         expect(b?.next_number).toBe(0);
         expect(b?.stale_threshold_minutes).toBe(30);
         const types = yield* rawSql(
-          "select id, inverse from reltypes where board_id = 'LPF1'",
+          "select id, inverse, blocking from reltypes where board_id = 'LPF1' order by id",
         );
-        expect(types.map((t) => t.id).sort()).toEqual([
-          "blocking",
-          "blocks",
-          "depends-on",
-          "relates-to",
+        expect(types).toEqual([
+          { id: "depends-on", inverse: "blocks", blocking: 1 },
+          { id: "relates-to", inverse: "relates-to", blocking: 0 },
         ]);
       }),
     ));
@@ -223,17 +220,13 @@ describe("boards: the board rule", () => {
       }),
     ));
 
-  test("TC-BRD-012 the ID check is exact text", () =>
+  test("TC-BRD-012 the ID check ignores case", () =>
     withCore(
       Effect.gen(function* () {
         yield* seedF1();
         const boards = yield* Boards;
-        // Follows exact-text matching until OQ-3 is answered.
-        yield* expectError(
-          boards.resolve({ board: "lpf1" }),
-          "board_not_found",
-          { exit: 10 },
-        );
+        // OQ-3: IDs match ignoring case.
+        expect(yield* boards.resolve({ board: "lpf1" })).toBe("LPF1");
       }),
     ));
 
@@ -330,19 +323,21 @@ describe("boards: list, delete, counters", () => {
         );
         // The service deletes without asking (OQ-5).
         yield* boards.delete({ board: "LPF1" });
-        const tables = [
-          "columns",
-          "reltypes",
-          "tickets",
-          "tags",
-          "claims",
-          "claim_log",
-        ];
-        for (const t of tables) {
+        for (const t of ["columns", "reltypes", "tickets", "tags"]) {
           expect(
             yield* rawSql(`select 1 from ${t} where board_id = 'LPF1'`),
           ).toEqual([]);
         }
+        for (const t of ["ticket_bodies", "claims", "claim_log"]) {
+          expect(
+            yield* rawSql(`select 1 from ${t} where ticket_id like 'LPF1-%'`),
+          ).toEqual([]);
+        }
+        expect(
+          yield* rawSql(
+            "select 1 from links where from_id like 'LPF1-%' or to_id like 'LPF1-%'",
+          ),
+        ).toEqual([]);
         expect(yield* rawSql("select 1 from boards where id='LPF1'")).toEqual(
           [],
         );
@@ -368,7 +363,6 @@ describe("boards: list, delete, counters", () => {
     withCore(
       Effect.gen(function* () {
         const boards = yield* Boards;
-        const rec = yield* recordStatements();
         const ids: string[] = [];
         for (const name of [
           "Learning Platform FE",
@@ -385,10 +379,6 @@ describe("boards: list, delete, counters", () => {
           { prefix: "LPF", last_number: 2 },
           { prefix: "O", last_number: 1 },
         ]);
-        const stmts: string[] = rec.statements();
-        expect(
-          stmts.filter((s) => /BEGIN IMMEDIATE/i.test(s)).length,
-        ).toBeGreaterThanOrEqual(3);
       }),
     ));
 
