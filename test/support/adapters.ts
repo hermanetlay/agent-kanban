@@ -379,9 +379,9 @@ export interface TuiHarness {
  * restored in `finally` only when `withTui` created it), `CoreLive` when it exists, the
  * test's own `SqlClient`, `Handle` and a `TestClock` at T0. The body seeds the store and
  * sets `PRAGMA user_version` before calling the harness's `start()`/`load()`; the harness
- * is built first but must not read the store until then. Assumes
- * `src/adapters/tui/index.ts` exports `makeHarness({home, env, layer?})` (returning the
- * harness, or a Promise of it); the harness is called with `{ home: kb }`.
+ * is built first but must not read the store until then. The harness is
+ * `makeHarness({home, env?, layer?})` from `./tui-harness.ts` (a test helper, not an
+ * adapter export: OQ-51), called with `{ home: kb }`.
  */
 export const withTui = async <A, E>(
   body: (tui: TuiHarness) => Effect.Effect<A, E, Any>,
@@ -413,10 +413,8 @@ export const withTui = async <A, E>(
       );
       layer = Layer.mergeAll(own, handle, clock);
     }
-    const tuiMod = (await import("../../src/adapters/tui/index.ts")) as Any;
-    if (typeof tuiMod.makeHarness !== "function")
-      throw new Error("TUI `makeHarness` is not built yet");
-    const tui = (await tuiMod.makeHarness({ home: kb })) as TuiHarness;
+    const { makeHarness } = await import("./tui-harness.ts");
+    const tui = await makeHarness({ home: kb });
     return await Effect.runPromise(
       Effect.scoped(
         Effect.andThen(setClock(T0), body(tui)).pipe(Effect.provide(layer)),

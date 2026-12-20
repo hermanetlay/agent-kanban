@@ -112,13 +112,17 @@ export interface WithCoreOptions {
   /**
    * Build the core with a failing `Faults` layer at this point (for example
    * `"tickets.create.after-ticket-insert"`). The hook dies with `InjectedFault`
-   * inside the transaction, which rolls back.
+   * inside the transaction, which rolls back. With `{ point, gate }` the hook blocks
+   * at the point instead (see `makeFaultGate`), for tests that interrupt a write
+   * while it holds the transaction open.
    */
   fault?: FaultSpec;
   /** Receives each warning line the core writes to stderr. */
   onWarning?: (line: string) => void;
   /** Open the core over a copy of this store file instead of a fresh empty store. */
   file?: string;
+  /** Called with the temp home after the run (also when it fails), before the home is removed. */
+  beforeRestore?: (kb: KbHome) => void;
 }
 
 /** Taps the process stderr and console warning channels until the returned stop function runs. */
@@ -210,15 +214,18 @@ export const withCore = async <A, E>(
     if (core) {
       let coreLayer: Layer.Layer<Any, Any, Any>;
       if (opts.expectedVersion !== undefined || opts.fault !== undefined) {
+        const spec = opts.fault;
         const faults =
-          opts.fault === undefined
+          spec === undefined
             ? undefined
-            : withFault(
-                typeof opts.fault === "string" ? opts.fault : opts.fault.point,
-                typeof opts.fault === "string" || opts.fault.nth === undefined
-                  ? {}
-                  : { nth: opts.fault.nth },
-              );
+            : typeof spec === "string"
+              ? withFault(spec)
+              : "gate" in spec
+                ? withFault(spec.point, { gate: spec.gate })
+                : withFault(
+                    spec.point,
+                    spec.nth === undefined ? {} : { nth: spec.nth },
+                  );
         coreLayer = core.CoreLiveWith({
           ...(opts.expectedVersion !== undefined
             ? { expectedVersion: opts.expectedVersion }
@@ -247,7 +254,11 @@ export const withCore = async <A, E>(
     );
   } finally {
     stopCapture?.();
-    kb.restore();
+    try {
+      opts.beforeRestore?.(kb);
+    } finally {
+      kb.restore();
+    }
   }
 };
 

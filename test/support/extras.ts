@@ -66,11 +66,6 @@ export const withExpectedVersion = <A, E>(
     catch: (error) => error,
   });
 
-/** Opens a core over an existing store home and returns it (`{client, db, boards, tickets, doctor, ...}`). */
-export const openCore = async (_home: Any): Promise<Any> => {
-  throw notBuilt("openCore needs src/core/index.ts CoreLive");
-};
-
 /** Runs raw SQL with foreign keys switched off for the statement, for rows the services cannot make. */
 export const rawFkOff = <T extends object = Any>(
   sqlText: string,

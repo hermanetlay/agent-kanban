@@ -21,7 +21,7 @@ describe("MCP ticket tools", () => {
         const r = await mcp.callTool("get_ticket", { id: "LPF1-3" });
         expect(r.isError).toBeFalsy();
         const t = r.structuredContent as Record<string, unknown>;
-        expect(t.description).toBe("Body text");
+        expect(t.body).toBe("Body text");
         expect(typeof t.rev).toBe("number");
         expect(t.tags).toEqual(["ui"]);
         expect(t.board).toBe("LPF1");
@@ -56,11 +56,11 @@ describe("MCP ticket tools", () => {
       expect(r.isError).toBeFalsy();
       const t = r.structuredContent as {
         title: string;
-        description?: string;
+        body?: string;
         tags: string[];
       };
       expect(t.title).toBe("New title");
-      expect(t.description).toBe("New body");
+      expect(t.body).toBe("New body");
       expect(t.tags).toEqual(["new"]);
 
       const extra = await mcp.callTool("update_ticket", {

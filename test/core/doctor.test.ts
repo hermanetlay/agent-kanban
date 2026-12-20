@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { Effect } from "effect";
 import { Boards, Doctor, Tickets } from "../../src/core/index.ts";
 import {
@@ -9,18 +10,27 @@ import {
   corruptPage,
   expectError,
   expectFault,
-  openCore,
   rawFkOff,
   rawSql,
   seedF1,
   seedF2,
   seedF3,
   snapshot,
-  tmpKbHome,
+  tmpDirTracked,
   withCore,
 } from "../support/index.ts";
 
-const exitOf = (r: { findings: unknown[] }) => (r.findings.length ? 60 : 0);
+// OQ-47: a run lists the findings found before any fix; each has `fixed` (false on a
+// run without fix). The exit code is 60 while any finding is not fixed (RFC-0005 §7).
+type Finding = { check: string; board_id?: string; fixed: boolean };
+const exitOf = (r: { findings: readonly Finding[] }) =>
+  r.findings.some((f) => !f.fixed) ? 60 : 0;
+/** A fix run where every finding it lists was fixed. */
+const expectAllFixed = (r: { findings: readonly Finding[] }) => {
+  expect(r.findings.length).toBeGreaterThan(0);
+  for (const f of r.findings) expect(f.fixed).toBe(true);
+  expect(exitOf(r)).toBe(0);
+};
 const rank = (n: number) => "a".repeat(n);
 const countRows = (table: string) =>
   rawSql<{ n: number }>(`select count(*) as n from ${table}`).pipe(
@@ -70,6 +80,7 @@ describe("doctor", () => {
           const r = yield* doctor.run({ fix });
           expect(r.findings.map((f) => f.check)).toContain("integrity_check");
           expect(JSON.stringify(r.findings)).toMatch(/backup/i);
+          for (const f of r.findings) expect(f.fixed).toBe(false);
           expect(exitOf(r)).toBe(60);
         }),
         { file },
@@ -89,6 +100,7 @@ describe("doctor", () => {
         for (const fix of [false, true]) {
           const r = yield* doctor.run({ fix });
           expect(r.findings.map((f) => f.check)).toContain("foreign_key_check");
+          for (const f of r.findings) expect(f.fixed).toBe(false);
         }
         expect(yield* countRows("tags")).toBe(before);
       }),
@@ -101,7 +113,7 @@ describe("doctor", () => {
         yield* seedF2();
         yield* rawSql("delete from ticket_bodies where ticket_id = 'LPF1-2'");
         expect(exitOf(yield* doctor.run({ fix: false }))).toBe(60);
-        yield* doctor.run({ fix: true });
+        expectAllFixed(yield* doctor.run({ fix: true }));
         const rows = yield* rawSql(
           "select body from ticket_bodies where ticket_id = 'LPF1-2'",
         );
@@ -120,7 +132,7 @@ describe("doctor", () => {
         const r = yield* doctor.run({ fix: false });
         expect(r.findings.length).toBeGreaterThan(0);
         expect(exitOf(r)).toBe(60);
-        yield* doctor.run({ fix: true });
+        expectAllFixed(yield* doctor.run({ fix: true }));
         const [b] = yield* rawSql<{ next_number: number }>(
           "select next_number from boards where id = 'LPF1'",
         );
@@ -150,7 +162,7 @@ describe("doctor", () => {
         const r = yield* doctor.run({ fix: false });
         expect(r.findings.length).toBeGreaterThan(0);
         expect(exitOf(r)).toBe(60);
-        yield* doctor.run({ fix: true });
+        expectAllFixed(yield* doctor.run({ fix: true }));
         const todo = yield* rawSql<{ id: string; rank: string }>(
           "select id, rank from tickets where column_id = 'todo' order by rank",
         );
@@ -206,7 +218,14 @@ describe("doctor", () => {
         expect(checks.length).toBe(4);
         expect(checks).toContain("foreign_key_check");
         for (const check of checks) expect(check.length).toBeGreaterThan(0);
-        yield* doctor.run({ fix: true });
+        const fx = yield* doctor.run({ fix: true });
+        expect(fx.findings.map((f) => f.check).sort()).toEqual(
+          [...checks].sort(),
+        );
+        expect(fx.findings.filter((f) => !f.fixed).map((f) => f.check)).toEqual(
+          ["foreign_key_check"],
+        );
+        expect(exitOf(fx)).toBe(60);
         expect(
           yield* rawSql(
             "select count(*) as n from ticket_bodies where ticket_id = 'LPF1-2'",
@@ -350,21 +369,35 @@ describe("doctor", () => {
     ));
 
   test("TC-DOC-013 Doctor on a corrupt file", async () => {
-    const home = tmpKbHome();
-    try {
-      mkdirSync(home.home, { recursive: true });
-      writeFileSync(home.file, randomBytes(8192));
-      const before = readFileSync(home.file);
-      const core = await openCore(home);
-      await Effect.runPromise(
-        expectError(core.doctor.run({ fix: true }), "db_corrupt", {
-          exit: 33,
+    // OQ-48: the core is opened as a layer, so the test goes through withCore over a
+    // copy of the file. The refusal may come from opening the core or from doctor.
+    const file = join(tmpDirTracked("kb-corrupt-"), "kb.sqlite");
+    writeFileSync(file, randomBytes(8192));
+    const before = readFileSync(file);
+    let after: Buffer | undefined;
+    await Effect.runPromise(
+      expectError(
+        Effect.tryPromise({
+          try: () =>
+            withCore(
+              Effect.gen(function* () {
+                const doctor = yield* Doctor;
+                return yield* doctor.run({ fix: true });
+              }),
+              {
+                file,
+                beforeRestore: (kb) => {
+                  after = readFileSync(kb.file);
+                },
+              },
+            ),
+          catch: (error) => error,
         }),
-      );
-      expect(readFileSync(home.file).equals(before)).toBe(true);
-    } finally {
-      home.restore();
-    }
+        "db_corrupt",
+        { exit: 33 },
+      ),
+    );
+    expect(after?.equals(before)).toBe(true);
   });
 
   test("TC-DOC-014 Board ID counter below the highest board number", () =>

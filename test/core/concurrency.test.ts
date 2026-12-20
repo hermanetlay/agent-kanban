@@ -1,65 +1,16 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { mkdirSync } from "node:fs";
-import { BunServices } from "@effect/platform-bun";
-import { Deferred, Effect, Fiber, Layer } from "effect";
-import { TestClock } from "effect/testing";
-import { CoreLiveWith, Faults, Tickets } from "../../src/core/index.ts";
-import { SqliteLive } from "../../src/core/sqlite.ts";
+import { Deferred, Effect, Fiber } from "effect";
+import { Tickets } from "../../src/core/index.ts";
 import {
   expectError,
-  Handle,
+  makeFaultGate,
   rawSql,
   seedF2,
-  setClock,
   snapshot,
   storeFile,
-  T0,
-  tmpKbHome,
   withCore,
 } from "../support/index.ts";
-
-// biome-ignore lint/suspicious/noExplicitAny: shapes of unbuilt core exports
-type Any = any;
-
-// `withCore({ fault })` dies at the fault point; to interrupt a write while it
-// holds the transaction open, this builds the core with a `Faults` hook that
-// blocks at `point` until the test intervenes.
-const withBlockingFaultCore = async <A, E>(
-  point: string,
-  body: (started: Deferred.Deferred<void>) => Effect.Effect<A, E, Any>,
-): Promise<A> => {
-  const started = Effect.runSync(Deferred.make<void>());
-  const gate = Effect.runSync(Deferred.make<void>());
-  const kb = tmpKbHome();
-  try {
-    mkdirSync(kb.home, { recursive: true });
-    const faults = Layer.succeed(Faults, {
-      check: (p: string) =>
-        p === point
-          ? Effect.gen(function* () {
-              yield* Deferred.succeed(started, undefined);
-              yield* Deferred.await(gate);
-            })
-          : Effect.void,
-    });
-    const base = CoreLiveWith({ faults }).pipe(
-      Layer.provide(BunServices.layer),
-    );
-    const own = SqliteLive(kb.file).pipe(Layer.provide(base));
-    const handle = Layer.succeed(Handle, { kb, core: true });
-    const layer = Layer.mergeAll(base, own, handle, TestClock.layer());
-    return await Effect.runPromise(
-      Effect.scoped(
-        Effect.andThen(setClock(T0), body(started)).pipe(
-          Effect.provide(layer),
-        ) as Effect.Effect<A, never>,
-      ),
-    );
-  } finally {
-    kb.restore();
-  }
-};
 
 describe("concurrency", () => {
   test("TC-CONC-011 a busy writer lock gives db_busy after 2 s", async () => {
@@ -89,8 +40,9 @@ describe("concurrency", () => {
     );
   }, 10_000);
 
-  test("TC-CONC-012 an interrupted request rolls back", () =>
-    withBlockingFaultCore("tickets.update.after-body", (started) =>
+  test("TC-CONC-012 an interrupted request rolls back", () => {
+    const gate = makeFaultGate();
+    return withCore(
       Effect.gen(function* () {
         yield* seedF2();
         const tickets = yield* Tickets;
@@ -99,7 +51,7 @@ describe("concurrency", () => {
           tickets.update({ id: "LPF1-1", title: "never" }),
         );
         // The update is now inside its write transaction, holding the lock.
-        yield* Deferred.await(started);
+        yield* Deferred.await(gate.started);
         yield* Fiber.interrupt(fiber);
         expect(yield* snapshot()).toEqual(before);
         const row = (yield* rawSql(
@@ -121,5 +73,7 @@ describe("concurrency", () => {
         )) as { title: string }[];
         expect(after[0]?.title).toBe("ok");
       }),
-    ));
+      { fault: { point: "tickets.update.after-body", gate } },
+    );
+  });
 });
