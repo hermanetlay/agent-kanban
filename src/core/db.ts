@@ -45,6 +45,36 @@ export const isSqliteCorruptError = (err: unknown): boolean => {
   );
 };
 
+/**
+ * True when `err` is a SQLite constraint failure matching one of `codes`
+ * (string SQLITE_CONSTRAINT_* codes, prefix match) or `errnos` (numeric
+ * extras) — or, when no code/errno was reported, `messagePattern` if given.
+ */
+export const isSqliteConstraint = (
+  err: unknown,
+  codes: string | readonly string[],
+  errnos: number | readonly number[] = [],
+  messagePattern?: RegExp,
+): boolean => {
+  const e = err as SqlFailureLike;
+  if (!e || typeof e !== "object" || e._tag !== "SqlError") return false;
+  if (e.reason?._tag !== "ConstraintError") return false;
+  const actual = sqlFailureCode(e);
+  if (typeof actual === "string") {
+    const wanted = typeof codes === "string" ? [codes] : codes;
+    return wanted.some((code) => actual.startsWith(code));
+  }
+  if (typeof actual === "number") {
+    const wanted = typeof errnos === "number" ? [errnos] : errnos;
+    return wanted.includes(actual) || wanted.includes(actual & 0xff);
+  }
+  if (messagePattern === undefined) return false;
+  const message = `${e.reason?.message ?? ""} ${
+    typeof e.reason?.cause?.message === "string" ? e.reason.cause.message : ""
+  }`;
+  return messagePattern.test(message);
+};
+
 /** True for SQLITE_BUSY / SQLITE_LOCKED style failures. */
 export const isSqliteBusyError = (err: unknown): boolean => {
   const e = err as SqlFailureLike;

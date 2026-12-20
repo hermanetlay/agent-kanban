@@ -1,4 +1,4 @@
-import { Clock, Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer } from "effect";
 import { effect } from "reylo/effect";
 import {
   bumpTaggedTicketsRev,
@@ -14,6 +14,8 @@ import { Boards } from "./boards.ts";
 import { Db } from "./db.ts";
 import { InvalidInput, TagExists, TagInUse, TagNotFound } from "./errors.ts";
 import { Faults } from "./faults.ts";
+import { normaliseTag } from "./tag-name.ts";
+import { nowIso } from "./time.ts";
 
 // Tags (RFC-0003 section 2, Phase 7). Tags are rows per ticket, created on first
 // use, lowercase, and scoped to a board.
@@ -47,27 +49,6 @@ export interface TagsShape {
 
 /** Tags (RFC-0003 §2). Phase 7 implements. */
 export class Tags extends Context.Service<Tags, TagsShape>()("kb/Tags") {}
-
-const TAG_NAME = /^[a-z0-9_-]{1,50}$/;
-
-/** Lowercases a tag and checks it matches the allowed pattern (OQ-44, OQ-18). */
-const normaliseTag = (raw: string): Effect.Effect<string, InvalidInput> =>
-  Effect.gen(function* () {
-    if (typeof raw !== "string")
-      return yield* new InvalidInput({
-        message: "A tag name must be a string.",
-      });
-    const name = raw.toLowerCase();
-    if (!TAG_NAME.test(name))
-      return yield* new InvalidInput({
-        message: `Invalid tag name "${raw}": use 1 to 50 characters of a-z, 0-9, "-" and "_".`,
-      });
-    return name;
-  });
-
-const nowIso = Effect.map(Clock.currentTimeMillis, (ms) =>
-  new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z"),
-);
 
 const SMALL_PAGE_ALL = 2_147_483_647;
 

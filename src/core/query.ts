@@ -1,4 +1,4 @@
-import { Clock, Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer } from "effect";
 import { effect } from "reylo/effect";
 import {
   getColumn,
@@ -14,6 +14,7 @@ import {
   ColumnNotFound,
   InvalidInput,
 } from "./errors.ts";
+import { nowIso } from "./time.ts";
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
@@ -218,10 +219,6 @@ const decodeCursor = (
     }
     return Effect.succeed(payload);
   });
-
-const nowIso = Effect.map(Clock.currentTimeMillis, (ms) =>
-  new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z"),
-);
 
 const list: QueryShape["list"] = (input = {}) =>
   Effect.gen(function* () {

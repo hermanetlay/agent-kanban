@@ -1,4 +1,4 @@
-import { Clock, Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer } from "effect";
 import { effect } from "reylo/effect";
 import {
   appendClaimLog,
@@ -6,14 +6,13 @@ import {
   deleteClaim,
   getClaim,
   getTicket,
-  listBoards,
   listClaimLog,
   reclaimTicket,
   releaseBoardClaims,
   releaseClaimByHolder,
 } from "../queries/generated.ts";
 import { Boards } from "./boards.ts";
-import { Db } from "./db.ts";
+import { Db, isSqliteConstraint } from "./db.ts";
 import {
   AlreadyClaimed,
   BoardRequired,
@@ -23,6 +22,8 @@ import {
   TicketNotFound,
 } from "./errors.ts";
 import { Faults } from "./faults.ts";
+import { parseTicketId } from "./ids.ts";
+import { nowIso } from "./time.ts";
 
 // Claims and the claim log (RFC-0003 section 2 and 4, Phase 9). Staleness is
 // computed at read time from the Clock and never stored.
@@ -65,8 +66,6 @@ export class Claims extends Context.Service<Claims, ClaimsShape>()(
   "kb/Claims",
 ) {}
 
-const TICKET_ID = /^[A-Za-z]+\d+-[1-9]\d*$/;
-
 const validateHolder = (holder: string): Effect.Effect<string, InvalidInput> =>
   Effect.gen(function* () {
     if (typeof holder !== "string" || holder.length === 0)
@@ -80,26 +79,13 @@ const validateHolder = (holder: string): Effect.Effect<string, InvalidInput> =>
     return holder;
   });
 
-const normaliseTicketId = (id: string): Effect.Effect<string, InvalidInput> =>
-  Effect.gen(function* () {
-    if (typeof id !== "string" || !TICKET_ID.test(id))
-      return yield* new InvalidInput({
-        message: `Malformed ticket ID "${String(id)}".`,
-      });
-    return id.toUpperCase();
-  });
-
 const requireTicket = (rawId: string) =>
   Effect.gen(function* () {
-    const id = yield* normaliseTicketId(rawId);
+    const id = yield* parseTicketId(rawId);
     const ticket = yield* effect(getTicket, { id });
     if (!ticket) return yield* new TicketNotFound({ id: rawId });
     return id;
   });
-
-const nowIso = Effect.map(Clock.currentTimeMillis, (ms) =>
-  new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z"),
-);
 
 const appendLog = (
   ticket_id: string,
@@ -109,35 +95,14 @@ const appendLog = (
   at: string,
 ) => effect(appendClaimLog, { ticket_id, action, holder, performed_by, at });
 
-type SqlErrorLike = {
-  readonly _tag?: string;
-  readonly reason?: {
-    readonly _tag?: string;
-    readonly message?: unknown;
-    readonly cause?: {
-      readonly code?: unknown;
-      readonly errno?: unknown;
-      readonly message?: unknown;
-    };
-  };
-};
-
 /** True for the claims primary-key conflict that means the ticket is already held. */
-const isClaimConflict = (err: unknown): boolean => {
-  const e = err as SqlErrorLike;
-  if (!e || typeof e !== "object" || e._tag !== "SqlError") return false;
-  if (e.reason?._tag !== "ConstraintError") return false;
-  const code = e.reason.cause?.code ?? e.reason.cause?.errno;
-  if (typeof code === "string")
-    return code.startsWith("SQLITE_CONSTRAINT_PRIMARYKEY");
-  if (typeof code === "number") return code === 1555;
-  const message = `${e.reason?.message ?? ""} ${
-    typeof e.reason?.cause?.message === "string" ? e.reason.cause.message : ""
-  }`;
-  return /PRIMARY KEY constraint failed.*claims|claims\.ticket_id/i.test(
-    message,
+const isClaimConflict = (err: unknown): boolean =>
+  isSqliteConstraint(
+    err,
+    "SQLITE_CONSTRAINT_PRIMARYKEY",
+    1555,
+    /PRIMARY KEY constraint failed.*claims|claims\.ticket_id/i,
   );
-};
 
 export const ClaimsLive: Layer.Layer<Claims> = Layer.succeed(Claims, {
   claim: (input) =>
@@ -249,8 +214,7 @@ export const ClaimsLive: Layer.Layer<Claims> = Layer.succeed(Claims, {
           // Unlike the board rule elsewhere, releaseBoard always needs an explicit
           // board: even a single-board store gets BoardRequired.
           if (input.board === undefined || input.board === null) {
-            const rows = yield* effect(listBoards);
-            const refs = rows.map((b) => ({ id: b.id, name: b.name }));
+            const refs = yield* boards.list();
             return yield* new BoardRequired({ boards: refs });
           }
           const boardId = yield* boards.resolve({ board: input.board });

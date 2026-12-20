@@ -1,4 +1,4 @@
-import { Clock, Context, Effect, Layer, Option } from "effect";
+import { Context, Effect, Layer, Option } from "effect";
 import type { SqlClient, SqlError } from "effect/sql";
 import { effect } from "reylo/effect";
 import {
@@ -40,16 +40,18 @@ import {
   TicketNotFound,
 } from "./errors.ts";
 import { Faults } from "./faults.ts";
+import { parseTicketId } from "./ids.ts";
 import { Links } from "./links.ts";
 import { Markdown, type TemplateBoard } from "./markdown.ts";
 import { rankBetween } from "./ranks.ts";
+import { normaliseTag } from "./tag-name.ts";
+import { nowIso } from "./time.ts";
 
 // RFC-0002 §5 size limits (OQ-18).
 const TITLE_MAX = 200;
 const BODY_MAX_BYTES = 64 * 1024;
 const TAGS_MAX = 20;
 const LINKS_MAX = 100;
-const TAG_PATTERN = /^[a-z0-9_-]{1,50}$/;
 
 export interface TicketLinkView {
   readonly type: string;
@@ -214,26 +216,6 @@ interface ColumnInfo {
   readonly auto_release?: number | boolean;
 }
 
-const nowIso = (): Effect.Effect<string> =>
-  Effect.map(Clock.currentTimeMillis, (ms) =>
-    new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z"),
-  );
-
-const parseTicketId = (raw: unknown): Effect.Effect<string, InvalidInput> => {
-  if (typeof raw !== "string" || raw.length === 0)
-    return Effect.fail(
-      new InvalidInput({ message: "A ticket ID is required." }),
-    );
-  const match = /^([A-Za-z][A-Za-z0-9]*)-([1-9][0-9]*)$/.exec(raw);
-  if (!match)
-    return Effect.fail(
-      new InvalidInput({ message: `Malformed ticket ID "${raw}".` }),
-    );
-  return Effect.succeed(
-    `${(match[1] as string).toUpperCase()}-${match[2] as string}`,
-  );
-};
-
 const requireTitle = (raw: unknown): Effect.Effect<string, InvalidInput> => {
   if (raw === undefined)
     return Effect.fail(new InvalidInput({ message: "A title is required." }));
@@ -271,21 +253,6 @@ const validateBody = (raw: unknown): Effect.Effect<string, InvalidInput> => {
   return Effect.succeed(raw);
 };
 
-const normalizeTag = (raw: unknown): Effect.Effect<string, InvalidInput> => {
-  if (typeof raw !== "string")
-    return Effect.fail(
-      new InvalidInput({ message: "A tag must be a string." }),
-    );
-  const tag = raw.toLowerCase();
-  if (!TAG_PATTERN.test(tag))
-    return Effect.fail(
-      new InvalidInput({
-        message: `Invalid tag "${raw}": use 1 to 50 characters of a-z, 0-9, - and _.`,
-      }),
-    );
-  return Effect.succeed(tag);
-};
-
 const normalizeTagList = (
   raw: unknown,
 ): Effect.Effect<string[], InvalidInput> =>
@@ -296,7 +263,7 @@ const normalizeTagList = (
       );
     const out: string[] = [];
     for (const value of raw) {
-      const tag = yield* normalizeTag(value);
+      const tag = yield* normaliseTag(value);
       if (!out.includes(tag)) out.push(tag);
     }
     if (out.length > TAGS_MAX)
@@ -355,7 +322,7 @@ const loadTicket = (
     const id = yield* parseTicketId(rawId);
     const row = yield* effect(getTicket, { id });
     if (!row) return yield* Effect.fail(new TicketNotFound({ id }));
-    const now = yield* nowIso();
+    const now = yield* nowIso;
     const bodyRow = yield* effect(getTicketBody, { ticket_id: id });
     const tagRows = yield* effect(listTicketTags, { ticket_id: id });
     const reltypes = (yield* effect(listReltypes, {
@@ -515,7 +482,7 @@ const createInTx = (
       rank = rankBetween(null, first);
     }
 
-    const now = yield* nowIso();
+    const now = yield* nowIso;
     const numberRow = yield* effect(nextTicketNumber, { id: boardId });
     if (!numberRow)
       return yield* Effect.die(
@@ -624,7 +591,7 @@ const updateInTx = (
           message: `A ticket can have at most ${TAGS_MAX} tags.`,
         }),
       );
-    const now = yield* nowIso();
+    const now = yield* nowIso;
     const changed = yield* applyUpdate(loaded, { title, body, finalTags }, now);
     return changed ? (yield* loadTicket(loaded.row.id)).view : loaded.view;
   });
@@ -689,7 +656,7 @@ const moveInTx = (
       rank = rankBetween(last, null);
     }
 
-    const now = yield* nowIso();
+    const now = yield* nowIso;
     // The existing move query sets updated = :now; pass the old value so a
     // move/reorder leaves updated alone (RFC-0002 §4, OQ-15).
     yield* effect(moveTicket, {
@@ -783,7 +750,7 @@ const updateFromMarkdownInTx = (
       parsed.tags === undefined
         ? undefined
         : new Set(yield* normalizeTagList(parsed.tags));
-    const now = yield* nowIso();
+    const now = yield* nowIso;
     const changed = yield* applyUpdate(loaded, { title, body, finalTags }, now);
     const ticket = changed
       ? (yield* loadTicket(loaded.row.id)).view

@@ -1,12 +1,13 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { Clock, Context, Effect, Layer, Option } from "effect";
-import { SqlClient, type SqlError } from "effect/sql";
+import { Context, Effect, Layer, Option } from "effect";
+import type { SqlClient, SqlError } from "effect/sql";
 
 import { effect } from "reylo/effect";
 import {
   appendClaimLog,
+  bumpBoardIdCounter,
   countColumnTickets,
   countReltypeLinks,
   createBoard,
@@ -22,6 +23,7 @@ import {
   lastRankInColumn,
   listBoards,
   listColumns,
+  listColumnTicketsForMove,
   listReltypes,
   moveTicket,
   removeColumn as removeColumnQuery,
@@ -30,11 +32,12 @@ import {
   renameColumn as renameColumnQuery,
   setColumnFlags as setColumnFlagsQuery,
   setColumnPosition,
+  setStaleThreshold as setStaleThresholdQuery,
   shiftColumnsPark,
   shiftColumnsSettle,
 } from "../queries/generated.ts";
 import { boardIdLetters } from "./board-id.ts";
-import { Db } from "./db.ts";
+import { Db, isSqliteConstraint } from "./db.ts";
 import {
   BoardExists,
   BoardNotFound,
@@ -50,6 +53,7 @@ import {
 } from "./errors.ts";
 import { Faults } from "./faults.ts";
 import { rankBetween } from "./ranks.ts";
+import { nowIso } from "./time.ts";
 
 export interface BoardRef {
   readonly id: string;
@@ -224,39 +228,16 @@ export class Boards extends Context.Service<Boards, BoardsShape>()(
   "kb/Boards",
 ) {}
 
-const nowIso = Effect.map(Clock.currentTimeMillis, (ms) =>
-  new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z"),
-);
-
-type SqlErrorLike = {
-  readonly _tag?: string;
-  readonly reason?: {
-    readonly _tag?: string;
-    readonly cause?: { readonly code?: unknown };
-  };
-};
-
-const sqliteConstraintCode = (err: unknown): string | undefined => {
-  if (!err || typeof err !== "object") return undefined;
-  const e = err as SqlErrorLike;
-  if (e._tag !== "SqlError") return undefined;
-  if (e.reason?._tag !== "ConstraintError") return undefined;
-  const code = e.reason.cause?.code;
-  return typeof code === "string" ? code : undefined;
-};
-
 const catchConstraint = <A, E, R, E2 = never>(
   eff: Effect.Effect<A, E, R>,
-  handler: (code: string) => Effect.Effect<A, E2, R> | undefined,
+  codes: string | readonly string[],
+  handler: () => Effect.Effect<A, E2, R>,
 ): Effect.Effect<A, E | E2, R> =>
-  Effect.catch(eff, (err): Effect.Effect<A, E | E2, R> => {
-    const code = sqliteConstraintCode(err);
-    if (code !== undefined) {
-      const mapped = handler(code);
-      if (mapped !== undefined) return mapped;
-    }
-    return Effect.fail(err as E);
-  });
+  Effect.catch(
+    eff,
+    (err): Effect.Effect<A, E | E2, R> =>
+      isSqliteConstraint(err, codes) ? handler() : Effect.fail(err as E),
+  );
 
 // ---------------------------------------------------------------------------
 // Global config for new boards (FR5, RFC-0002 §2)
@@ -562,25 +543,15 @@ const bumpBoardCounter = (
   prefix: string,
 ): Effect.Effect<number, SqlError.SqlError, SqlClient.SqlClient> =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql.unsafe<{ last_number: number }>(
-      "insert into board_id_counters (prefix, last_number) values (?, 1) on conflict(prefix) do update set last_number = last_number + 1 returning last_number",
-      [prefix],
-    );
-    return rows[0]?.last_number ?? 0;
+    const row = yield* effect(bumpBoardIdCounter, { prefix });
+    return row.last_number;
   });
 
 const updateStaleThreshold = (
   boardId: string,
   minutes: number,
 ): Effect.Effect<void, SqlError.SqlError, SqlClient.SqlClient> =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    yield* sql.unsafe(
-      "update boards set stale_threshold_minutes = ? where id = ?",
-      [minutes, boardId],
-    );
-  });
+  Effect.asVoid(effect(setStaleThresholdQuery, { minutes, id: boardId }));
 
 // ---------------------------------------------------------------------------
 // Service implementation
@@ -615,15 +586,14 @@ const makeBoards = (): BoardsShape => {
             const created = yield* nowIso;
             yield* catchConstraint(
               effect(createBoard, { id, name, created }),
-              (code) =>
-                code.startsWith("SQLITE_CONSTRAINT_UNIQUE")
-                  ? Effect.gen(function* () {
-                      const winner = yield* effect(getBoardByName, { name });
-                      return yield* new BoardExists({
-                        board_id: winner?.id ?? id,
-                      });
-                    })
-                  : undefined,
+              "SQLITE_CONSTRAINT_UNIQUE",
+              () =>
+                Effect.gen(function* () {
+                  const winner = yield* effect(getBoardByName, { name });
+                  return yield* new BoardExists({
+                    board_id: winner?.id ?? id,
+                  });
+                }),
             );
             if (
               config.stale_threshold_minutes !== undefined &&
@@ -672,12 +642,11 @@ const makeBoards = (): BoardsShape => {
             }
             const updated = yield* catchConstraint(
               effect(renameBoard, { id: boardId, name }),
-              (code) =>
-                code.startsWith("SQLITE_CONSTRAINT_UNIQUE")
-                  ? Effect.fail(
-                      new BoardExists({ board_id: existingId ?? boardId }),
-                    )
-                  : undefined,
+              "SQLITE_CONSTRAINT_UNIQUE",
+              () =>
+                Effect.fail(
+                  new BoardExists({ board_id: existingId ?? boardId }),
+                ),
             );
             return { board_id: boardId, name: updated?.name ?? name };
           }),
@@ -830,11 +799,8 @@ const makeBoards = (): BoardsShape => {
                 position,
                 auto_release: input.auto_release ? 1 : 0,
               }),
-              (code) =>
-                code.startsWith("SQLITE_CONSTRAINT_PRIMARYKEY") ||
-                code.startsWith("SQLITE_CONSTRAINT_UNIQUE")
-                  ? Effect.fail(new ColumnExists({ column: name }))
-                  : undefined,
+              ["SQLITE_CONSTRAINT_PRIMARYKEY", "SQLITE_CONSTRAINT_UNIQUE"],
+              () => Effect.fail(new ColumnExists({ column: name })),
             );
             return inserted as Column;
           }),
@@ -918,15 +884,10 @@ const makeBoards = (): BoardsShape => {
 
             const movedIds: string[] = [];
             if (count.tickets > 0 && moveTo !== undefined) {
-              const sql = yield* SqlClient.SqlClient;
-              const tickets = yield* sql.unsafe<{
-                id: string;
-                rank: string;
-                updated: string;
-              }>(
-                "select id, rank, updated from tickets where board_id = ? and column_id = ? order by rank, id",
-                [boardId, target.id],
-              );
+              const tickets = yield* effect(listColumnTicketsForMove, {
+                board_id: boardId,
+                column_id: target.id,
+              });
               const last = yield* effect(lastRankInColumn, {
                 board_id: boardId,
                 column_id: moveTo.id,
@@ -1149,15 +1110,13 @@ const makeBoards = (): BoardsShape => {
                 inverse,
                 blocking: input.blocking ? 1 : 0,
               }),
-              (code) =>
-                code.startsWith("SQLITE_CONSTRAINT_PRIMARYKEY") ||
-                code.startsWith("SQLITE_CONSTRAINT_UNIQUE")
-                  ? Effect.fail(
-                      new InvalidInput({
-                        message: `Relationship type "${id}" already exists on this board.`,
-                      }),
-                    )
-                  : undefined,
+              ["SQLITE_CONSTRAINT_PRIMARYKEY", "SQLITE_CONSTRAINT_UNIQUE"],
+              () =>
+                Effect.fail(
+                  new InvalidInput({
+                    message: `Relationship type "${id}" already exists on this board.`,
+                  }),
+                ),
             );
             return inserted as RelType;
           }),

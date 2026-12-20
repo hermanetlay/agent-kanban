@@ -16,6 +16,7 @@ import {
   ReltypeNotFound,
   TicketNotFound,
 } from "./errors.ts";
+import { parseTicketId } from "./ids.ts";
 
 // Ticket links (RFC-0003 section 2 and 4, Phase 8). A relationship type may be
 // named by its canonical id or its inverse; links are stored in canonical form.
@@ -44,18 +45,6 @@ export interface LinksShape {
 /** Ticket links (RFC-0003 §2). Phase 8 implements. */
 export class Links extends Context.Service<Links, LinksShape>()("kb/Links") {}
 
-const TICKET_ID = /^[A-Za-z]+\d+-[1-9]\d*$/;
-
-/** Validates a ticket ID shape and returns its canonical uppercase form (OQ-19). */
-const normaliseTicketId = (id: string): Effect.Effect<string, InvalidInput> =>
-  Effect.gen(function* () {
-    if (typeof id !== "string" || !TICKET_ID.test(id))
-      return yield* new InvalidInput({
-        message: `Malformed ticket ID "${String(id)}".`,
-      });
-    return id.toUpperCase();
-  });
-
 interface TicketRow {
   readonly id: string;
   readonly board_id: string;
@@ -76,8 +65,8 @@ const normaliseLink = (
   input: LinkInput,
 ): Effect.Effect<NormalisedLink, Any, Any> =>
   Effect.gen(function* () {
-    const fromNorm = yield* normaliseTicketId(input.from);
-    const toNorm = yield* normaliseTicketId(input.to);
+    const fromNorm = yield* parseTicketId(input.from);
+    const toNorm = yield* parseTicketId(input.to);
     if (fromNorm === toNorm)
       return yield* new InvalidInput({
         message: `A ticket cannot link to itself (${input.from}).`,
