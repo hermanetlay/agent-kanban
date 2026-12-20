@@ -24,6 +24,10 @@ type Any = any;
  * The full core layer, its version/fault options applied (RFC-0003 §6).
  * StoreLiveWith opens the SqlClient with the full startup order and provides
  * Store plus SqlClient to every service in the same layer.
+ *
+ * Keep `SqlClient` in the output context (`provideMerge`, never `provide`):
+ * `Db.read`/`Db.write` resolve `SqlClient.SqlClient` at call time, so removing
+ * it from the context produces a runtime missing-service defect.
  */
 export const CoreLiveWith = (opts: CoreLiveWithOptions = {}): Any => {
   const expectedVersion = opts.expectedVersion ?? CURRENT;

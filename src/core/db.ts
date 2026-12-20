@@ -45,7 +45,8 @@ export const isSqliteCorruptError = (err: unknown): boolean => {
   );
 };
 
-const isSqliteBusyError = (err: unknown): boolean => {
+/** True for SQLITE_BUSY / SQLITE_LOCKED style failures. */
+export const isSqliteBusyError = (err: unknown): boolean => {
   const e = err as SqlFailureLike;
   if (!e || typeof e !== "object" || e._tag !== "SqlError") return false;
   if (e.reason?._tag === "LockTimeoutError") return true;
@@ -85,6 +86,12 @@ const mapSqlErrors =
       },
     );
 
+/**
+ * Transaction helper. Both methods resolve `SqlClient.SqlClient` when the request
+ * runs, so `SqlClient` must stay in the layer's output context (`provideMerge`,
+ * never `provide`) wherever `Db` is used; the `Exclude<R, SqlClient>` below only
+ * records that the request body no longer needs to resolve it itself.
+ */
 export interface DbShape {
   read: <A, E, R>(
     eff: Effect.Effect<A, E, R>,
@@ -116,6 +123,10 @@ export const DbLiveWith = (
     read: <A, E, R>(eff: Effect.Effect<A, E, R>) =>
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
+        // Run the version check before BEGIN on the same connection so a stale
+        // schema is reported before waiting on a lock (TC-VER-006). A migration
+        // landing from another process in this narrow window is acceptable per
+        // RFC-0003 §3 ("start by").
         yield* checkSchemaVersionWith(expectedVersion);
         return yield* sql
           .withTransaction(eff)
@@ -129,6 +140,8 @@ export const DbLiveWith = (
     write: <A, E, R>(eff: Effect.Effect<A, E, R>) =>
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
+        // Version check before BEGIN IMMEDIATE, per N4: reports schema mismatch
+        // before the write lock is acquired; the tiny process race is accepted.
         yield* checkSchemaVersionWith(expectedVersion);
         return yield* sql
           .withTransaction(eff)

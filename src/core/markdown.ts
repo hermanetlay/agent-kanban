@@ -380,6 +380,8 @@ export const write = (view: MarkdownView): string => {
     `rev: ${view.rev}`,
     `title: ${formatTitle(view.title ?? "")}`,
     `column: ${view.column ?? ""}`,
+    // Tags and link targets are written unquoted: Tags enforces lowercase labels
+    // (FR7) and link targets are ticket ids, so arbitrary strings are not safe here.
     tags.length === 0 ? "tags: []" : `tags: [${tags.join(", ")}]`,
   ];
   if (links.length === 0) {
@@ -520,6 +522,7 @@ export const template = (input: {
   const columns = columnIds(board);
   const defaultColumn = board?.defaultColumn ?? columns[0] ?? "backlog";
   const types = reltypeNames(board);
+  const exampleType = types[0] ?? "depends-on";
   const columnValue = hasBoard ? defaultColumn : "<column id>";
   const columnList = hasBoard ? columns.join(", ") : "<column id>";
   const linkTo =
@@ -532,7 +535,7 @@ export const template = (input: {
     `# column: ${columnValue}      # one of: ${columnList}`,
     "# tags: []             # lowercase labels, for example [auth, bug]",
     `# links:               # types: ${types.join(", ")}`,
-    `#   - { type: depends-on, to: ${linkTo} }`,
+    `#   - { type: ${exampleType}, to: ${linkTo} }`,
     "---",
     "Describe the work here.",
     "",

@@ -1,12 +1,15 @@
 import { Database } from "bun:sqlite";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { SqliteClient } from "@effect/sql-sqlite-bun";
 import { Context, Duration, Effect, Layer } from "effect";
-import { SqlClient } from "effect/sql";
-import { isSqliteCorruptError } from "./db.ts";
-import { SqliteUnsupported } from "./errors.ts";
+import { SqlClient, type SqlError } from "effect/sql";
+import pinnedSqliteVersionText from "../../sqlite.version" with {
+  type: "text",
+};
+import { isSqliteBusyError, isSqliteCorruptError } from "./db.ts";
+import { DbBusy, SqliteUnsupported } from "./errors.ts";
 import { CURRENT, migrate } from "./migrations.ts";
 import { checkSchemaVersionWith } from "./schema-version.ts";
 
@@ -29,25 +32,22 @@ export interface StoreLiveOptions {
 
 const MIN_SQLITE = "3.37.0";
 
-const rootDir = resolve(import.meta.dir, "../..");
+const pinnedVersion = /^version=(.+)$/m
+  .exec(pinnedSqliteVersionText)?.[1]
+  ?.trim();
 
-const pinnedSqliteVersion = (): string | undefined => {
-  try {
-    const text = readFileSync(join(rootDir, "sqlite.version"), "utf8");
-    return /^version=(.+)$/m.exec(text)?.[1]?.trim();
-  } catch {
-    return undefined;
-  }
-};
+/**
+ * True when running inside a `bun build --compile` executable. Bun serves source
+ * files from its virtual `/$bunfs` root there, so source-tree paths do not exist.
+ */
+const isExecutableBuild = (): boolean => import.meta.dir.startsWith("/$bunfs");
 
-const pinnedVersion = pinnedSqliteVersion();
-
-const defaultLibPath = (): string =>
-  join(
-    rootDir,
-    ".dev/lib",
-    process.platform === "darwin" ? "libsqlite3.dylib" : "libsqlite3.so",
-  );
+/**
+ * Seam for the compiled macOS executable (RFC-0002 §7): the release build embeds
+ * libsqlite3.dylib with `{ type: "file" }`, extracts and caches it to a real path,
+ * and returns that path here. Not implemented until release packaging lands.
+ */
+const executableSqliteLibrary = (): string | undefined => undefined;
 
 const compareVersions = (a: string, b: string): number => {
   const pa = a.split(".").map((x) => Number(x) || 0);
@@ -59,16 +59,27 @@ const compareVersions = (a: string, b: string): number => {
   return 0;
 };
 
-const defaultLoadSqlite = (): Effect.Effect<
+const requiredForLoad = (): string =>
+  isExecutableBuild() && process.platform === "darwin"
+    ? (pinnedVersion ?? MIN_SQLITE)
+    : MIN_SQLITE;
+
+const setCustomSqlite = (lib: string): Effect.Effect<void, SqliteUnsupported> =>
+  Effect.try({
+    try: () => Database.setCustomSQLite(lib),
+    catch: () =>
+      new SqliteUnsupported({
+        found: "unavailable",
+        required: requiredForLoad(),
+      }),
+  });
+
+const readSqliteVersion = (): Effect.Effect<
   { readonly version: string },
   SqliteUnsupported
 > =>
   Effect.try({
     try: () => {
-      if (process.platform === "darwin") {
-        const lib = process.env.KB_SQLITE_LIB ?? defaultLibPath();
-        Database.setCustomSQLite(lib);
-      }
       const db = new Database(":memory:");
       try {
         const row = db.query("select sqlite_version() as v").get() as {
@@ -82,11 +93,38 @@ const defaultLoadSqlite = (): Effect.Effect<
     catch: () =>
       new SqliteUnsupported({
         found: "unavailable",
-        required:
-          process.platform === "darwin" && pinnedVersion
-            ? pinnedVersion
-            : MIN_SQLITE,
+        required: requiredForLoad(),
       }),
+  });
+
+const defaultLoadSqlite = (): Effect.Effect<
+  { readonly version: string },
+  SqliteUnsupported
+> =>
+  Effect.gen(function* () {
+    const lib = process.env.KB_SQLITE_LIB;
+    const hasLib = lib !== undefined && lib.length > 0;
+    if (hasLib) {
+      // setCustomSQLite is macOS-only; Linux keeps Bun's built-in SQLite.
+      if (process.platform === "darwin") yield* setCustomSqlite(lib);
+    } else if (isExecutableBuild() && process.platform === "darwin") {
+      const embedded = executableSqliteLibrary();
+      if (embedded === undefined) {
+        return yield* new SqliteUnsupported({
+          found: "unavailable",
+          required: pinnedVersion ?? MIN_SQLITE,
+        });
+      }
+      yield* setCustomSqlite(embedded);
+    } else if (!isExecutableBuild()) {
+      // RFC-0002 §7 source builds: use the SQLite library already loaded
+      // (system or test preload) if it meets the minimum, and warn that it is
+      // not the pinned library.
+      yield* Effect.logWarning(
+        `KB_SQLITE_LIB is not set: using the SQLite library already loaded, which is not the pinned library ${pinnedVersion ?? "from sqlite.version"}. Set KB_SQLITE_LIB to the pinned library to silence this warning.`,
+      );
+    }
+    return yield* readSqliteVersion();
   });
 
 const checkSqliteVersion = (version: string) =>
@@ -97,7 +135,10 @@ const checkSqliteVersion = (version: string) =>
         required: MIN_SQLITE,
       });
     }
+    // The exact pin is a macOS executable-build rule (RFC-0002 §7); source
+    // builds accept any library at or above the minimum.
     if (
+      isExecutableBuild() &&
       process.platform === "darwin" &&
       pinnedVersion !== undefined &&
       compareVersions(version, pinnedVersion) !== 0
@@ -149,13 +190,18 @@ export const StoreLiveWith = (opts: StoreLiveOptions = {}) => {
           yield* trace("fk-pragma");
           const sql = yield* SqlClient.SqlClient;
           yield* sql.unsafe("PRAGMA foreign_keys = ON");
-          yield* sql
-            .unsafe("PRAGMA journal_mode = WAL")
-            .pipe(
-              Effect.catch((err) =>
-                isSqliteCorruptError(err) ? Effect.void : Effect.fail(err),
-              ),
-            );
+          yield* sql.unsafe("PRAGMA journal_mode = WAL").pipe(
+            Effect.catch(
+              (err): Effect.Effect<void, DbBusy | SqlError.SqlError> => {
+                if (isSqliteCorruptError(err)) return Effect.void;
+                // Switching to WAL does not invoke SQLite's busy handler, so a
+                // concurrent opener can get SQLITE_BUSY; report it as DbBusy
+                // rather than an uncoded SqlError (RFC-0003 §3).
+                if (isSqliteBusyError(err)) return Effect.fail(new DbBusy());
+                return Effect.fail(err);
+              },
+            ),
+          );
         }),
       ).pipe(Layer.provideMerge(openLayer));
 
