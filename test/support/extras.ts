@@ -6,6 +6,10 @@
 import { expect } from "bun:test";
 import { copyFileSync } from "node:fs";
 import { Effect, Exit, Layer } from "effect";
+import {
+  type ChangesPollEvent,
+  setChangesPollObserver,
+} from "../../src/core/changes.ts";
 import { Handle, withCore } from "./core.ts";
 import { FAULT_MARKER } from "./faults.ts";
 import { rawSql } from "./sql.ts";
@@ -41,16 +45,33 @@ export const expectFault = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 /**
  * Counts the polls of `Changes` (RFC-0003 §3) and tells when its connection closes.
  * Returns `{count(), connectionClosed(), errors()}`, each an Effect.
- * Needs a poll hook in `Changes`, which does not exist yet.
+ * Built on the `setChangesPollObserver` hook exported by `Changes`; the observer
+ * is installed for the current scope and cleared when that scope ends.
  */
 export const pollCounter = () =>
-  Effect.die(
-    notBuilt("pollCounter needs a poll hook in Changes"),
-  ) as Effect.Effect<{
-    count: () => Effect.Effect<number>;
-    connectionClosed: () => Effect.Effect<boolean>;
-    errors: () => Effect.Effect<unknown[]>;
-  }>;
+  Effect.gen(function* () {
+    let count = 0;
+    let closed = false;
+    const errors: unknown[] = [];
+    const onEvent = (event: ChangesPollEvent): void => {
+      if (event.kind === "poll") {
+        count++;
+      } else if (event.kind === "close") {
+        closed = true;
+      } else if (event.kind === "error") {
+        errors.push(event.error);
+      }
+    };
+    yield* Effect.acquireRelease(
+      Effect.sync(() => setChangesPollObserver(onEvent)),
+      () => Effect.sync(() => setChangesPollObserver(undefined)),
+    );
+    return {
+      count: () => Effect.sync(() => count),
+      connectionClosed: () => Effect.sync(() => closed),
+      errors: () => Effect.sync(() => [...errors]),
+    };
+  });
 
 /**
  * Runs `effect` on a core that expects schema version `n`, over the store at `file`.

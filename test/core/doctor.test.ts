@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { Effect } from "effect";
-import { Boards, Doctor, Tickets } from "../../src/core/index.ts";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { BunServices } from "@effect/platform-bun";
+import { Effect, Layer } from "effect";
+import { Boards, CoreLive, Doctor, Tickets } from "../../src/core/index.ts";
 import {
   claimAs,
   copyStore,
@@ -16,7 +16,7 @@ import {
   seedF2,
   seedF3,
   snapshot,
-  tmpDirTracked,
+  tmpKbHome,
   withCore,
 } from "../support/index.ts";
 
@@ -369,34 +369,38 @@ describe("doctor", () => {
     ));
 
   test("TC-DOC-013 Doctor on a corrupt file", async () => {
-    // OQ-48: the core is opened as a layer, so the test goes through withCore over a
-    // copy of the file. The refusal may come from opening the core or from doctor.
-    const file = join(tmpDirTracked("kb-corrupt-"), "kb.sqlite");
-    writeFileSync(file, randomBytes(8192));
-    const before = readFileSync(file);
+    // OQ-48: the core is opened as a layer over a store file of random bytes.
+    // The refusal may come from opening the core or from doctor. The core is
+    // built directly rather than through withCore: withCore's own SqliteLive
+    // test connection fails on the corrupt file before the product code runs.
+    const kb = tmpKbHome();
+    mkdirSync(kb.home, { recursive: true });
+    writeFileSync(kb.file, randomBytes(8192));
+    const before = readFileSync(kb.file);
     let after: Buffer | undefined;
-    await Effect.runPromise(
-      expectError(
-        Effect.tryPromise({
-          try: () =>
-            withCore(
-              Effect.gen(function* () {
-                const doctor = yield* Doctor;
-                return yield* doctor.run({ fix: true });
-              }),
-              {
-                file,
-                beforeRestore: (kb) => {
-                  after = readFileSync(kb.file);
-                },
-              },
-            ),
-          catch: (error) => error,
-        }),
-        "db_corrupt",
-        { exit: 33 },
-      ),
-    );
+    // biome-ignore lint/suspicious/noExplicitAny: CoreLive is typed loosely until merge
+    const layer = (CoreLive as any).pipe(
+      Layer.provide(BunServices.layer),
+    ) as Layer.Layer<never, never, never>;
+    try {
+      await Effect.runPromise(
+        expectError(
+          Effect.gen(function* () {
+            const doctor = yield* Doctor;
+            return yield* doctor.run({ fix: true });
+          }).pipe(Effect.provide(layer)) as Effect.Effect<
+            unknown,
+            unknown,
+            never
+          >,
+          "db_corrupt",
+          { exit: 33 },
+        ) as Effect.Effect<unknown, unknown, never>,
+      );
+    } finally {
+      after = readFileSync(kb.file);
+      kb.restore();
+    }
     expect(after?.equals(before)).toBe(true);
   });
 
