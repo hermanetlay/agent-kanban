@@ -12,7 +12,6 @@ import {
   seedF3,
   snapshot,
   T0,
-  withClock,
   withCore,
 } from "../support/index.ts";
 
@@ -259,7 +258,7 @@ describe("tickets", () => {
         expect(t3.claim?.stale).toBe(true);
         const t1 = yield* tickets.get({ id: "LPF1-1" });
         expect(t1.links).toContainEqual({ type: "blocks", to: "LPF1-3" });
-      }).pipe(withClock()),
+      }),
     ));
 
   test("TC-TKT-009 unknown ticket ID on every ticket operation", () =>
@@ -346,7 +345,7 @@ describe("tickets", () => {
         expect(t.tags).toEqual(["a"]);
         expect(t.rev).toBe(2);
         expect(Date.parse(t.updated) - Date.parse(t.created)).toBe(5 * 60_000);
-      }).pipe(withClock()),
+      }),
     ));
 
   test("TC-TKT-012 an update that changes nothing does nothing", () =>
@@ -365,7 +364,7 @@ describe("tickets", () => {
         expect(t.rev).toBe(cur.rev);
         expect(t.updated).toBe(cur.updated);
         expect(yield* snapshot()).toEqual(before);
-      }).pipe(withClock()),
+      }),
     ));
 
   test("TC-TKT-013 tags: add, remove, lowercase, no duplicates", () =>
@@ -569,7 +568,7 @@ describe("tickets", () => {
         expect(yield* snapshot()).toEqual(after1);
         const e = yield* tickets.archive({ id: "LPF1-99" }).pipe(Effect.flip);
         expect(tag(e)).toBe("TicketNotFound");
-      }).pipe(withClock()),
+      }),
     ));
 
   test("TC-TKT-026 archive keeps the claim and the revision", () =>
@@ -659,6 +658,6 @@ describe("tickets", () => {
         yield* claimAs("LPF1-1", "agent-a");
         yield* tickets.archive({ id: "LPF1-1" });
         expect(yield* updated()).toBe(afterTitle);
-      }).pipe(withClock()),
+      }),
     ));
 });
