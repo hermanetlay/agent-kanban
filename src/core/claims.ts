@@ -12,10 +12,10 @@ import {
   releaseBoardClaims,
   releaseClaimByHolder,
 } from "../queries/generated.ts";
+import { Boards } from "./boards.ts";
 import { Db } from "./db.ts";
 import {
   AlreadyClaimed,
-  BoardNotFound,
   BoardRequired,
   InvalidInput,
   NotClaimed,
@@ -245,17 +245,24 @@ export const ClaimsLive: Layer.Layer<Claims> = Layer.succeed(Claims, {
       return yield* db.write(
         Effect.gen(function* () {
           const holder = yield* validateHolder(input.holder);
-          const boards = yield* effect(listBoards);
-          const refs = boards.map((b) => ({ id: b.id, name: b.name }));
-          if (input.board === undefined || input.board === null)
+          const boards = yield* Boards;
+          // Unlike the board rule elsewhere, releaseBoard always needs an explicit
+          // board: even a single-board store gets BoardRequired.
+          if (input.board === undefined || input.board === null) {
+            const rows = yield* effect(listBoards);
+            const refs = rows.map((b) => ({ id: b.id, name: b.name }));
             return yield* new BoardRequired({ boards: refs });
-          const wanted = input.board.toUpperCase();
-          const board = boards.find((b) => b.id.toUpperCase() === wanted);
-          if (!board) return yield* new BoardNotFound({ boards: refs });
+          }
+          const boardId = yield* boards.resolve({ board: input.board });
           const now = yield* nowIso;
-          const rows = yield* effect(releaseBoardClaims, {
-            board_id: board.id,
+          const released = yield* effect(releaseBoardClaims, {
+            board_id: boardId,
           });
+          // RETURNING row order is unspecified; sort by ticket_id so claim_log
+          // ids and which claim is the "second" one for the fault are deterministic.
+          const rows = [...released].sort((a, b) =>
+            a.ticket_id < b.ticket_id ? -1 : a.ticket_id > b.ticket_id ? 1 : 0,
+          );
           for (let i = 0; i < rows.length; i++) {
             const row = rows[i];
             if (!row) continue;

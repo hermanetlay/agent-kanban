@@ -4,22 +4,15 @@ import {
   bumpTaggedTicketsRev,
   claimedTicketsWithTags,
   deleteTags,
-  listBoards,
   listBoardTags,
   listTickets,
   mergeTags,
   renameTag,
   tagExists,
 } from "../queries/generated.ts";
+import { Boards } from "./boards.ts";
 import { Db } from "./db.ts";
-import {
-  BoardNotFound,
-  BoardRequired,
-  InvalidInput,
-  TagExists,
-  TagInUse,
-  TagNotFound,
-} from "./errors.ts";
+import { InvalidInput, TagExists, TagInUse, TagNotFound } from "./errors.ts";
 import { Faults } from "./faults.ts";
 
 // Tags (RFC-0003 section 2, Phase 7). Tags are rows per ticket, created on first
@@ -72,28 +65,6 @@ const normaliseTag = (raw: string): Effect.Effect<string, InvalidInput> =>
     return name;
   });
 
-const boardRefs = (boards: readonly { id: string; name: string }[]) =>
-  boards.map((b) => ({ id: b.id, name: b.name }));
-
-/** The board rule (FR2): given must exist; none resolves only when one board exists. */
-const resolveBoard = (board: string | undefined | null) =>
-  Effect.gen(function* () {
-    const boards = yield* effect(listBoards);
-    if (board !== undefined && board !== null) {
-      const wanted = board.toUpperCase();
-      const found = boards.find((b) => b.id.toUpperCase() === wanted);
-      if (!found)
-        return yield* new BoardNotFound({ boards: boardRefs(boards) });
-      return found.id;
-    }
-    if (boards.length === 0) return yield* new BoardNotFound({ boards: [] });
-    if (boards.length > 1)
-      return yield* new BoardRequired({ boards: boardRefs(boards) });
-    const only = boards[0];
-    if (!only) return yield* new BoardNotFound({ boards: [] });
-    return only.id;
-  });
-
 const nowIso = Effect.map(Clock.currentTimeMillis, (ms) =>
   new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z"),
 );
@@ -106,7 +77,8 @@ export const TagsLive: Layer.Layer<Tags> = Layer.succeed(Tags, {
       const db = yield* Db;
       return yield* db.read(
         Effect.gen(function* () {
-          const boardId = yield* resolveBoard(input.board);
+          const boards = yield* Boards;
+          const boardId = yield* boards.resolve({ board: input.board });
           const rows = yield* effect(listBoardTags, { board_id: boardId });
           return rows.map((r) => ({ name: r.tag, tickets: r.tickets }));
         }),
@@ -118,7 +90,8 @@ export const TagsLive: Layer.Layer<Tags> = Layer.succeed(Tags, {
       const db = yield* Db;
       return yield* db.write(
         Effect.gen(function* () {
-          const boardId = yield* resolveBoard(input.board);
+          const boards = yield* Boards;
+          const boardId = yield* boards.resolve({ board: input.board });
           const oldTag = yield* normaliseTag(input.old);
           const newTag = yield* normaliseTag(input.new);
           const oldExists = yield* effect(tagExists, {
@@ -153,7 +126,8 @@ export const TagsLive: Layer.Layer<Tags> = Layer.succeed(Tags, {
       const faults = yield* Faults;
       return yield* db.write(
         Effect.gen(function* () {
-          const boardId = yield* resolveBoard(input.board);
+          const boards = yield* Boards;
+          const boardId = yield* boards.resolve({ board: input.board });
           const into = yield* normaliseTag(input.into);
           const sources: string[] = [];
           for (const raw of input.tags) {
@@ -202,6 +176,11 @@ export const TagsLive: Layer.Layer<Tags> = Layer.succeed(Tags, {
             tags: tagsJson,
             into,
           });
+          // The fault fires here, after the set-based merge_tags (target rows for
+          // every ticket) and before the rev bump and source delete. That still
+          // leaves a real partial write for rollback to undo; a per-ticket loop
+          // would add N statements for no observable difference, so keep this
+          // point here rather than "fixing" it to fire after the first ticket.
           yield* faults.check("tags.merge.after-first-ticket");
           yield* effect(bumpTaggedTicketsRev, {
             now,
