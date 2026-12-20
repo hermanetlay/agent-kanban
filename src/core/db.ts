@@ -91,6 +91,11 @@ const mapSqlErrors =
  * runs, so `SqlClient` must stay in the layer's output context (`provideMerge`,
  * never `provide`) wherever `Db` is used; the `Exclude<R, SqlClient>` below only
  * records that the request body no longer needs to resolve it itself.
+ *
+ * A nested `Db.read`/`Db.write` joins the open transaction: it runs no version
+ * check and opens no savepoint, and a failure inside it is not rolled back
+ * separately. A service that catches such an error must fail the outer request
+ * or undo its own writes.
  */
 export interface DbShape {
   read: <A, E, R>(
@@ -116,17 +121,25 @@ export interface DbShape {
  */
 export class Db extends Context.Service<Db, DbShape>()("kb/Db") {}
 
+type DbMode = "read" | "write";
+
 /**
  * Private marker provided around a `Db.read`/`Db.write` body while its
  * transaction (or read BEGIN) is open. Nested `Db` calls see it and run inline
- * instead of re-running the version check and opening a SAVEPOINT.
+ * instead of re-running the version check and opening a SAVEPOINT. The mode
+ * records the open transaction: a nested `Db.write` inside a `Db.read` dies
+ * rather than upgrading a deferred read transaction.
+ *
+ * Forked fibers (`forkDetach`/`forkScoped`) inside a request do not inherit
+ * this marker, so a call to `Db` from them runs outside the transaction
+ * guarantee. Services must not fork within `Db`.
  */
-class DbInTransaction extends Context.Service<DbInTransaction, true>()(
+class DbInTransaction extends Context.Service<DbInTransaction, DbMode>()(
   "kb/Db/InTransaction",
 ) {}
 
 const runDbRequest =
-  (expectedVersion: number, mapBusy: boolean, begin: string) =>
+  (expectedVersion: number, mode: DbMode) =>
   <A, E, R>(eff: Effect.Effect<A, E, R>) =>
     Effect.gen(function* () {
       const active = yield* Effect.serviceOption(DbInTransaction);
@@ -134,7 +147,10 @@ const runDbRequest =
         // Nested call inside an open Db transaction: run the body directly.
         // Error mapping still applies here so failures escaping this nested
         // call are translated exactly as for a top-level request.
-        return yield* mapSqlErrors(mapBusy)(eff);
+        if (mode === "write" && active.value === "read") {
+          return yield* Effect.die(new Error("Db.write called inside Db.read"));
+        }
+        return yield* mapSqlErrors(mode === "write")(eff);
       }
       const sql = yield* SqlClient.SqlClient;
       // Run the version check before BEGIN on the same connection so a stale
@@ -142,10 +158,20 @@ const runDbRequest =
       // landing from another process in this narrow window is acceptable per
       // RFC-0003 §3 ("start by").
       yield* checkSchemaVersionWith(expectedVersion);
+      if (mode === "write") {
+        // RFC-0003 §3 / plan Phase 3d: top-level writes wait at most 2 s for
+        // the write lock, whatever busy timeout the request's SqlClient has.
+        yield* sql.unsafe("PRAGMA busy_timeout = 2000");
+      }
       return yield* sql
-        .withTransaction(eff.pipe(Effect.provideService(DbInTransaction, true)))
-        .pipe(Effect.provideService(SqlClient.BeginTransaction, begin));
-    }).pipe(mapSqlErrors(mapBusy)) as unknown as Effect.Effect<
+        .withTransaction(eff.pipe(Effect.provideService(DbInTransaction, mode)))
+        .pipe(
+          Effect.provideService(
+            SqlClient.BeginTransaction,
+            mode === "write" ? "BEGIN IMMEDIATE" : "BEGIN",
+          ),
+        );
+    }).pipe(mapSqlErrors(mode === "write")) as unknown as Effect.Effect<
       A,
       E | DbBusy | DbCorrupt,
       Exclude<R, SqlClient.SqlClient>
@@ -155,11 +181,11 @@ export const DbLiveWith = (
   expectedVersion: number = CURRENT,
 ): Layer.Layer<Db> =>
   Layer.succeed(Db, {
-    read: runDbRequest(expectedVersion, false, "BEGIN"),
+    read: runDbRequest(expectedVersion, "read"),
 
     // Version check before BEGIN IMMEDIATE, per N4: reports schema mismatch
     // before the write lock is acquired; the tiny process race is accepted.
-    write: runDbRequest(expectedVersion, true, "BEGIN IMMEDIATE"),
+    write: runDbRequest(expectedVersion, "write"),
   });
 
 export const DbLive: Layer.Layer<Db> = DbLiveWith(CURRENT);
