@@ -5,22 +5,38 @@ import { errOf, json, kb } from "./helpers.ts";
 describe("board commands", () => {
   test("TC-CLI-005 board create output and board_exists", async () => {
     const home = await tmpKbHome();
-    const tty = await kb(home, ["board", "create", "Learning Platform FE"], {
-      tty: true,
-    });
-    expect(tty.exit).toBe(0);
-    expect(tty.stdout).toContain("LPF1");
-    expect(() => JSON.parse(tty.stdout)).toThrow();
+    try {
+      const tty = await kb(home, ["board", "create", "Learning Platform FE"], {
+        tty: true,
+      });
+      expect(tty.exit).toBe(0);
+      expect(tty.stdout).toContain("LPF1");
+      expect(() => JSON.parse(tty.stdout)).toThrow();
+    } finally {
+      home.restore();
+    }
 
     const home2 = await tmpKbHome();
-    const piped = await kb(home2, ["board", "create", "Learning Platform FE"]);
-    expect(json(piped.stdout)).toMatchObject({ board_id: "LPF1" });
-    expect(json(piped.stdout)).toHaveProperty("created");
+    try {
+      const piped = await kb(home2, [
+        "board",
+        "create",
+        "Learning Platform FE",
+      ]);
+      expect(json(piped.stdout)).toMatchObject({ board_id: "LPF1" });
+      expect(json(piped.stdout)).toHaveProperty("created");
 
-    const again = await kb(home2, ["board", "create", "Learning Platform FE"]);
-    expect(again.exit).toBe(4);
-    expect(errOf(again).code).toBe("board_exists");
-    expect(again.stderr).toContain("LPF1");
+      const again = await kb(home2, [
+        "board",
+        "create",
+        "Learning Platform FE",
+      ]);
+      expect(again.exit).toBe(4);
+      expect(errOf(again).code).toBe("board_exists");
+      expect(again.stderr).toContain("LPF1");
+    } finally {
+      home2.restore();
+    }
   });
 
   test("TC-CLI-006 board list, rename, delete", async () => {
@@ -59,15 +75,36 @@ describe("board commands", () => {
       "agent-c",
     ]);
     expect(r.exit).toBe(0);
-    expect(r.stdout).toContain("LPF1-2");
-    expect(r.stdout).toContain("agent-a");
-    expect(r.stdout).toContain("LPF1-3");
-    expect(r.stdout).toContain("agent-b");
+    // output is piped, so JSON; assert exact ticket->holder pairs and a time per entry
+    const released = json(r.stdout);
+    const arr = Array.isArray(released)
+      ? released
+      : (released.released ?? released.claims ?? released.items ?? []);
+    expect(arr).toHaveLength(2);
+    const byTicket = new Map(
+      arr.map((e: any) => [e.ticket_id ?? e.ticketId ?? e.ticket ?? e.id, e]),
+    );
+    const e2 = byTicket.get("LPF1-2");
+    const e3 = byTicket.get("LPF1-3");
+    expect(e2).toBeDefined();
+    expect(e3).toBeDefined();
+    expect(
+      e2.holder ?? e2.previous_holder ?? e2.previousHolder ?? e2.agent,
+    ).toBe("agent-a");
+    expect(
+      e3.holder ?? e3.previous_holder ?? e3.previousHolder ?? e3.agent,
+    ).toBe("agent-b");
+    const iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/;
+    const timeOf = (e: any) =>
+      e.released_at ?? e.releasedAt ?? e.time ?? e.timestamp ?? e.at;
+    expect(String(timeOf(e2))).toMatch(iso);
+    expect(String(timeOf(e3))).toMatch(iso);
 
+    // OQ-11 (decided 2026-12-18): board is required even with one board
     const one = await seedF1();
     const bad = await kb(one, ["board", "release-claims", "--as", "agent-c"]);
-    // F1 has one board, so selection succeeds; with two boards it must fail
-    expect([0, 3]).toContain(bad.exit);
+    expect(bad.exit).toBe(3);
+    expect(errOf(bad).code).toBe("board_required");
     const two = await seedF3();
     const need = await kb(two, ["board", "release-claims", "--as", "agent-c"]);
     expect(need.exit).toBe(3);

@@ -77,7 +77,7 @@ describe("MCP ticket tools", () => {
   test("TC-MCP-015 next_ticket with nothing to do", async () => {
     const store = await seedF1();
     await withMcp({ store, env: { KB_BOARD: "LPF1" } }, async (mcp) => {
-      const r = await mcp.callTool("next_ticket", {});
+      const r = await mcp.callTool("next_ticket", { column: "todo" });
       expect(r.isError).toBeFalsy();
       expect(r.structuredContent).toEqual({ ticket: null });
       expect(r.content[0].text.length).toBeGreaterThan(0);

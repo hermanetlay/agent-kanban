@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { Effect } from "effect";
 
 // biome-ignore-all lint/suspicious/noExplicitAny: planned APIs are loaded at run time
-// The core, client and adapters (RFC-0003/0004) are not built yet. Their modules and the
-// shared helpers (plan section 1.2) load at run time so this file type-checks today.
 const load = (p: string): Promise<any> => import(p);
 const sup = () => load("../support/index.ts");
 
@@ -12,14 +11,17 @@ const BOARD_OPS: [string, Record<string, unknown>][] = [
   ["addColumn", { name: "qa" }],
   ["renameColumn", { column: "todo", name: "to-do" }],
   ["reorderColumn", { column: "todo", position: 0 }],
-  ["setColumnFlags", { column: "todo", done: false }],
+  ["setColumnFlags", { column: "todo", auto_release: false }],
   ["removeColumn", { column: "todo", move_to: "backlog" }],
   ["listRelTypes", {}],
-  ["addRelType", { name: "relates" }],
-  ["removeRelType", { name: "blocks" }],
+  [
+    "addRelType",
+    { id: "causes", name: "causes", inverse: "caused-by", blocking: false },
+  ],
+  ["removeRelType", { id: "relates-to" }],
   ["listTickets", {}],
   ["createTicket", { title: "x" }],
-  ["nextTicket", {}],
+  ["nextTicket", { column: "todo" }],
   ["listTags", {}],
   ["mergeTags", { tags: ["a"], into: "b" }],
   ["renameTag", { old: "a", new: "b" }],
@@ -31,20 +33,28 @@ describe("board rule", () => {
     "TC-CON-012 %s without a board is board_required (exit 3)",
     async (op, input) => {
       const { withCore, seedF3, expectError } = await sup();
-      await withCore(async (core: any) => {
-        await seedF3();
-        await expectError(core.client[op](input), "board_required", 3);
-      });
+      const { KanbanClient } = await load("../../src/client/index.ts");
+      await withCore(
+        Effect.gen(function* () {
+          yield* seedF3();
+          const client = (yield* KanbanClient) as any;
+          yield* expectError(client[op](input), "board_required", 3);
+        }).pipe(Effect.provide(KanbanClient.local)),
+      );
     },
   );
 
   test("TC-CON-012 ticketTemplate with no board returns a template", async () => {
     const { withCore, seedF3 } = await sup();
-    await withCore(async (core: any) => {
-      await seedF3();
-      const text = await core.client.ticketTemplate({});
-      expect(typeof text).toBe("string");
-      expect(text.length).toBeGreaterThan(0);
-    });
+    const { KanbanClient } = await load("../../src/client/index.ts");
+    await withCore(
+      Effect.gen(function* () {
+        yield* seedF3();
+        const client = (yield* KanbanClient) as any;
+        const text = yield* client.ticketTemplate({});
+        expect(typeof text).toBe("string");
+        expect((text as string).length).toBeGreaterThan(0);
+      }).pipe(Effect.provide(KanbanClient.local)),
+    );
   });
 });

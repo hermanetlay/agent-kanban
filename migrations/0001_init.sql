@@ -4,7 +4,7 @@
 
 CREATE TABLE boards (
   id TEXT PRIMARY KEY,                     -- board ID, for example LPF1
-  name TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL UNIQUE COLLATE NOCASE,   -- unique ignoring case
   created TEXT NOT NULL,
   next_number INTEGER NOT NULL DEFAULT 0,  -- last issued ticket number
   stale_threshold_minutes INTEGER NOT NULL DEFAULT 30
@@ -15,7 +15,6 @@ CREATE TABLE columns (
   id TEXT NOT NULL,                        -- stable kebab-case
   name TEXT NOT NULL,
   position INTEGER NOT NULL,
-  done INTEGER NOT NULL DEFAULT 0,
   auto_release INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (board_id, id)
 ) STRICT;
@@ -78,7 +77,13 @@ CREATE TABLE claim_log (                   -- append-only, no foreign key
   at TEXT NOT NULL
 ) STRICT;
 
-CREATE INDEX tickets_board_column_rank ON tickets (board_id, column_id, rank);
+CREATE TABLE board_id_counters (           -- one row per set of initials, never deleted
+  prefix TEXT PRIMARY KEY,                 -- for example LPF
+  last_number INTEGER NOT NULL             -- last number issued for this prefix
+) STRICT;
+
+CREATE UNIQUE INDEX columns_board_position ON columns (board_id, position);
+CREATE INDEX tickets_board_column_rank ON tickets (board_id, column_id, rank, id);
 CREATE INDEX tags_board_tag ON tags (board_id, tag);
 CREATE INDEX links_to ON links (to_id);
 CREATE INDEX claim_log_ticket ON claim_log (ticket_id, id);

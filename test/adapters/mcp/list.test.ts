@@ -9,7 +9,7 @@ type Page = {
 
 test("TC-MCP-012 list_tickets is small and pages", async () => {
   const store = await seedF1();
-  await seedMany(120, { store, board: "LPF1" });
+  await seedMany("LPF1", 120, { store });
   await withMcp({ store, env: { KB_BOARD: "LPF1" } }, async (mcp) => {
     const first = await mcp.callTool("list_tickets", {});
     const page = first.structuredContent as Page;

@@ -181,9 +181,10 @@ describe("contract errors", () => {
       tty: false,
     });
     expect(cli.exit).toBe(1);
+    expect(cli.stderr.length).toBeGreaterThan(0);
     expect(cli.stderr).not.toMatch(/"code"/);
     await withMcp({ client: dyingClientLayer }, async (mcp: any) => {
-      const res = await mcp.callTool({ name: "list_tickets", arguments: {} });
+      const res = await mcp.callTool("list_tickets", {});
       expect(res.isError).toBe(true);
       expect(JSON.stringify(res.content)).not.toMatch(/"code"/);
     });

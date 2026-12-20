@@ -6,7 +6,12 @@ import { writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer } from "effect";
-import { exitCodes, loadCore, runCli, tmpKbHome } from "../support/index.ts";
+import {
+  loadCore,
+  productExitOf,
+  runCli,
+  tmpKbHome,
+} from "../support/index.ts";
 import { tmpDirTracked } from "../support/tmp.ts";
 
 const root = resolve(import.meta.dir, "../..");
@@ -66,10 +71,10 @@ describe("sqlite startup check", () => {
     expect(e.message).toContain("3.36.0");
     expect(e.message).toContain("3.37");
     expect(e).toMatchObject({ found: "3.36.0", required: "3.37.0" });
-    expect(exitCodes[e.code]).toBe(34);
+    expect(await productExitOf(e.code)).toBe(34);
   });
 
-  test.skipIf(!mac)("TC-REL-005 a library that cannot be loaded", () => {
+  test.skipIf(!mac)("TC-REL-005 a library that cannot be loaded", async () => {
     const dir = tmpDirTracked("kb-lib-");
     const text = join(dir, "not-a-library.dylib");
     writeFileSync(text, "this is not a shared library");
@@ -77,14 +82,15 @@ describe("sqlite startup check", () => {
       const { out } = storeInChild(lib);
       const e = JSON.parse(out) as { code: string };
       expect(e.code).toBe("sqlite_unsupported");
-      expect(exitCodes[e.code]).toBe(34);
+      expect(await productExitOf(e.code)).toBe(34);
     }
   });
 
   test("TC-REL-006 a source build without KB_SQLITE_LIB warns, and a library below the minimum fails", async () => {
     const without = await runCli(["board", "list"], {
-      env: { KB_SQLITE_LIB: "" },
+      env: { KB_SQLITE_LIB: undefined },
     });
+    expect(without.exit).toBe(0);
     expect(without.stderr).toContain("KB_SQLITE_LIB");
     const lib = mac
       ? join(root, ".dev/lib/libsqlite3.dylib")

@@ -47,17 +47,34 @@ export const otherExits: Record<string, number> = {
 
 const loadModule = (path: string): Promise<unknown> => import(path);
 
-/** The product's exit code for `code`, from `errorTable` in src/client/errors.ts. */
-const productExitOf = async (code: string): Promise<number | undefined> => {
-  try {
-    const mod = (await loadModule("../../src/client/errors.ts")) as {
-      errorTable?: Record<string, number | { exit: number }>;
-    };
-    const entry = mod.errorTable?.[code];
-    return typeof entry === "number" ? entry : entry?.exit;
-  } catch {
-    return undefined;
+/** The product's error table (`errorTable`), from the core or the client module. */
+export const productErrorTable = async (): Promise<
+  Record<string, unknown> | undefined
+> => {
+  for (const path of [
+    "../../src/client/errors.ts",
+    "../../src/core/errors.ts",
+  ]) {
+    try {
+      const mod = (await loadModule(path)) as {
+        errorTable?: Record<string, unknown>;
+      };
+      if (mod.errorTable) return mod.errorTable;
+    } catch {
+      // Not built yet or not exported there; try the other module.
+    }
   }
+  return undefined;
+};
+
+/** The product's exit code for `code`, from its `errorTable` (not the test's table). */
+export const productExitOf = async (
+  code: string,
+): Promise<number | undefined> => {
+  const entry = (await productErrorTable())?.[code];
+  return typeof entry === "number"
+    ? entry
+    : (entry as { exit?: number } | undefined)?.exit;
 };
 
 /**
@@ -82,9 +99,13 @@ export const expectError = <A, E, R>(
     expect(err.code).toBe(code);
     if (opts.fields) expect(err).toMatchObject(opts.fields);
     if (opts.exit !== undefined) {
-      const mapped = yield* Effect.promise(() => productExitOf(code));
-      if (mapped !== undefined) expect(mapped).toBe(opts.exit);
-      else expect(exitCodes[code]).toBe(opts.exit);
+      const mapped = yield* Effect.promise(() => productExitOf(err.code ?? ""));
+      if (mapped === undefined) {
+        throw new Error(
+          `expectError: product errorTable has no exit for ${code} (src/core/errors.ts or src/client/errors.ts)`,
+        );
+      }
+      expect(mapped).toBe(opts.exit);
     }
     return err;
   });

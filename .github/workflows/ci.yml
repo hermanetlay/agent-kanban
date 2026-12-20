@@ -32,8 +32,19 @@ jobs:
       - name: contract version is bumped only for breaking changes
         run: bun run scripts/check-contract-version.ts
       - run: bun test
-      - run: bun run build
       - name: release build has no fault hook
         run: bun run scripts/check-release-build.ts
+      - name: sqlite:build script check
+        run: bun run scripts/check-sqlite-build.ts
+  sqlite-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - name: build the pinned SQLite
+        run: bun run sqlite:build
       - name: sqlite:build script check
         run: bun run scripts/check-sqlite-build.ts

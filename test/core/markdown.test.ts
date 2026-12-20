@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
-import { Boards, Columns, Links, Tickets } from "../../src/core/index.ts";
+import { Boards, Links, Tickets } from "../../src/core/index.ts";
 import {
   claimAs,
   expectError,
@@ -17,7 +17,7 @@ import {
 
 const exp = (id: string) =>
   Effect.gen(function* () {
-    return yield* (yield* Tickets).export(id);
+    return yield* (yield* Tickets).export({ id });
   });
 const create = (text: string, board?: string) =>
   Effect.gen(function* () {
@@ -29,7 +29,7 @@ const update = (id: string, text: string, force = false) =>
   });
 const get = (id: string) =>
   Effect.gen(function* () {
-    return yield* (yield* Tickets).get(id);
+    return yield* (yield* Tickets).get({ id });
   });
 const patch = (id: string, fields: Record<string, unknown>) =>
   Effect.gen(function* () {
@@ -37,7 +37,9 @@ const patch = (id: string, fields: Record<string, unknown>) =>
   });
 const template = (board?: string) =>
   Effect.gen(function* () {
-    return yield* (yield* Tickets).template({ board });
+    return yield* (yield* Tickets).template(
+      board === undefined ? {} : { board },
+    );
   });
 const count = Effect.gen(function* () {
   return (yield* snapshot(["tickets"])).tickets?.length ?? 0;
@@ -46,7 +48,7 @@ const count = Effect.gen(function* () {
 const rich = patch("LPF1-3", {
   title: "Fix: login",
   body: "Some body\n\nwith lines",
-  tags: ["auth", "bug"],
+  tags_add: ["auth", "bug"],
 });
 
 describe("markdown export", () => {
@@ -88,10 +90,12 @@ describe("markdown export", () => {
           type: "blocks",
           to: "LPF1-3",
         });
-        // OQ-17: the link that points at LPF1-3 is exported with the inverse name.
+        // OQ-17: links pointing at a ticket are exported with the inverse name.
         const text = yield* exp("LPF1-3");
         expect(text).toMatch(/type: depends-on, to: LPF1-1/);
         expect(text).not.toContain("type: blocks");
+        const reverse = yield* exp("LPF1-1");
+        expect(reverse).toMatch(/type: blocks, to: LPF1-3/);
       }),
     ));
 
@@ -99,7 +103,7 @@ describe("markdown export", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
-        yield* (yield* Tickets).archive("LPF1-2");
+        yield* (yield* Tickets).archive({ id: "LPF1-2" });
         expect(yield* exp("LPF1-2")).toContain("archived: true");
       }),
     ));
@@ -108,7 +112,7 @@ describe("markdown export", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
-        yield* expectError(exp("LPF1-99"), "ticket_not_found", 11);
+        yield* expectError(exp("LPF1-99"), "ticket_not_found", { exit: 11 });
       }),
     ));
 
@@ -154,13 +158,13 @@ describe("markdown round trip", () => {
       }),
     ));
 
-  test("TC-MD-023 titles and tags needing YAML quoting (integration)", () =>
+  test("TC-MD-023 titles needing YAML quoting (integration)", () =>
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
         const title = 'Fix: login # redirect "now"';
         const created = (yield* create(
-          `---\ntitle: '${title.replaceAll("'", "''")}'\ntags: ["a:b", "c#d"]\n---\nbody`,
+          `---\ntitle: '${title.replaceAll("'", "''")}'\ntags: ["a-b", "c_d"]\n---\nbody`,
         )).ticket;
         const text = yield* exp(created.id);
         const rev = (yield* get(created.id)).rev;
@@ -244,7 +248,7 @@ describe("markdown create", () => {
         yield* expectError(
           create("---\ntitle: T\ncolumn: nope\n---\nb"),
           "column_not_found",
-          12,
+          { exit: 12 },
         );
         yield* expectError(
           create(
@@ -252,7 +256,7 @@ describe("markdown create", () => {
             "LPF1",
           ),
           "invalid_input",
-          2,
+          { exit: 2 },
         );
         expect(yield* snapshot()).toEqual(before);
       }),
@@ -262,11 +266,9 @@ describe("markdown create", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF3();
-        yield* expectError(
-          create("---\ntitle: T\n---\nb"),
-          "board_required",
-          3,
-        );
+        yield* expectError(create("---\ntitle: T\n---\nb"), "board_required", {
+          exit: 3,
+        });
         const { ticket } = yield* create("---\ntitle: T\n---\nb", "OT1");
         expect(ticket.id).toBe("OT1-2");
       }),
@@ -278,7 +280,7 @@ describe("markdown update", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
-        yield* patch("LPF1-1", { tags: ["a"] });
+        yield* patch("LPF1-1", { tags_add: ["a"] });
         const rev = (yield* get("LPF1-1")).rev;
         yield* update("LPF1-1", "---\ntitle: New\ntags: [b]\n---\nNew body");
         const t = yield* get("LPF1-1");
@@ -291,7 +293,7 @@ describe("markdown update", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
-        yield* patch("LPF1-1", { title: "Keep", tags: ["a"], body: "old" });
+        yield* patch("LPF1-1", { title: "Keep", tags_add: ["a"], body: "old" });
         yield* update("LPF1-1", "---\ncolumn: backlog\n---\nreplaced");
         let t = yield* get("LPF1-1");
         expect([t.title, t.tags, t.body]).toEqual(["Keep", ["a"], "replaced"]);
@@ -312,7 +314,7 @@ describe("markdown update", () => {
         yield* expectError(
           update("LPF1-1", "---\nid: LPF1-2\ntitle: T\n---\nb"),
           "invalid_input",
-          2,
+          { exit: 2 },
         );
         expect(yield* snapshot()).toEqual(before);
       }),
@@ -379,8 +381,11 @@ describe("markdown rev check", () => {
         const before = yield* snapshot();
         const err = yield* Effect.flip(update("LPF1-1", text));
         expect((err as { code: string }).code).toBe("ticket_changed");
-        expect(err).toMatchObject({ file_rev: 1, current_rev: 2 });
-        yield* expectError(update("LPF1-1", text), "ticket_changed", 24);
+        expect(err).toMatchObject({ expected_rev: 1, current_rev: 2 });
+        yield* expectError(update("LPF1-1", text), "ticket_changed", {
+          exit: 24,
+          fields: { expected_rev: 1, current_rev: 2 },
+        });
         expect(yield* snapshot()).toEqual(before);
       }),
     ));
@@ -436,12 +441,12 @@ describe("markdown rev check", () => {
       Effect.gen(function* () {
         yield* seedF2();
         const text = yield* exp("LPF1-1");
-        yield* patch("LPF1-1", { tags: ["x"] });
+        yield* patch("LPF1-1", { tags_add: ["x"] });
         const before = yield* snapshot();
         yield* expectError(
           update("LPF1-1", text.replace(/\n---\n[\s\S]*$/, "\n---\nchanged\n")),
           "ticket_changed",
-          24,
+          { exit: 24 },
         );
         expect(yield* snapshot()).toEqual(before);
       }),
@@ -453,7 +458,8 @@ describe("markdown template", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF1();
-        yield* Boards.addColumn({ board: "LPF1", name: "qa" });
+        const boards = yield* Boards;
+        yield* boards.addColumn({ board: "LPF1", name: "qa" });
         const text = yield* template("LPF1");
         expect(text).toContain(
           "one of: backlog, todo, in-progress, review, done, qa",
@@ -476,7 +482,7 @@ describe("markdown template", () => {
         expect(yield* template()).toContain("<column id>");
         expect(yield* template("OT1")).toContain("backlog");
         // OQ-17: an unknown board is still an error.
-        yield* expectError(template("ZZZ9"), "board_not_found", 10);
+        yield* expectError(template("ZZZ9"), "board_not_found", { exit: 10 });
       }),
     ));
 

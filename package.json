@@ -22,7 +22,8 @@
     "db:dev": "bun run scripts/db-dev.ts",
     "lint:biome": "biome check .",
     "lint:sql": "bun run scripts/check-queries-lint.ts",
-    "db:generate": "bun run db:dev && reylo generate 'src/queries/**/*.sql' -g typescript --out src/queries/generated.ts"
+    "db:generate": "bun run db:dev && reylo generate 'src/queries/**/*.sql' -g typescript --out src/queries/generated.ts",
+    "contract:generate": "bun run scripts/generate-contract.ts"
   },
   "dependencies": {
     "@effect/platform-bun": "4.2.1",

@@ -65,15 +65,30 @@ describe("MCP claim tools", () => {
         (await mcp.callTool("get_ticket", { id: "LPF1-4" }))
           .structuredContent as { claim?: unknown };
 
-      await mcp.callTool("move_ticket", {
+      // Put a second ticket in in-progress so LPF1-4 can move within the column.
+      const add = await mcp.callTool("move_ticket", {
+        id: "LPF1-3",
+        column: "in-progress",
+      });
+      expect(add.isError).toBeFalsy();
+      const within = await mcp.callTool("move_ticket", {
         id: "LPF1-4",
         column: "in-progress",
-        position: "top",
+        before: "LPF1-3",
       });
+      expect(within.isError).toBeFalsy();
       expect((await held()).claim).toBeTruthy();
-      await mcp.callTool("move_ticket", { id: "LPF1-4", column: "review" });
+      const review = await mcp.callTool("move_ticket", {
+        id: "LPF1-4",
+        column: "review",
+      });
+      expect(review.isError).toBeFalsy();
       expect((await held()).claim).toBeTruthy();
-      await mcp.callTool("move_ticket", { id: "LPF1-4", column: "done" });
+      const done = await mcp.callTool("move_ticket", {
+        id: "LPF1-4",
+        column: "done",
+      });
+      expect(done.isError).toBeFalsy();
       expect((await held()).claim ?? null).toBeNull();
     });
   });
@@ -91,8 +106,17 @@ describe("MCP claim tools", () => {
       await mcp.callTool("claim_ticket", { id: "LPF1-2", holder: "agent-b" });
       const r = await mcp.callTool("get_claim_history", { id: "LPF1-2" });
       expect(r.isError).toBeFalsy();
+      // Output Schema (RFC-0004 §4, RFC-0006 §3): {entries: [{ticket_id, action, holder, performed_by, at}]}.
       const entries = (
-        r.structuredContent as { entries: Record<string, unknown>[] }
+        r.structuredContent as {
+          entries: {
+            ticket_id: string;
+            action: string;
+            holder: string;
+            performed_by: string;
+            at: string;
+          }[];
+        }
       ).entries;
       expect(entries.map((e) => e.action)).toEqual([
         "claim",
@@ -101,15 +125,11 @@ describe("MCP claim tools", () => {
         "claim",
       ]);
       for (const e of entries) {
-        for (const k of [
-          "ticket",
-          "action",
-          "holder",
-          "performed_by",
-          "time",
-        ]) {
-          expect(e, k).toHaveProperty(k);
-        }
+        expect(e.ticket_id).toBe("LPF1-2");
+        expect(typeof e.action).toBe("string");
+        expect(typeof e.holder).toBe("string");
+        expect(typeof e.performed_by).toBe("string");
+        expect(typeof e.at).toBe("string");
       }
     });
   });
@@ -117,7 +137,7 @@ describe("MCP claim tools", () => {
   test("TC-MCP-026 start in two calls", async () => {
     const store = await seedF2();
     await withMcp({ store, env }, async (mcp) => {
-      const next = await mcp.callTool("next_ticket", {});
+      const next = await mcp.callTool("next_ticket", { column: "todo" });
       const id = (next.structuredContent as { id: string }).id;
       expect(id).toBeTruthy();
       const claim = await mcp.callTool("claim_ticket", {

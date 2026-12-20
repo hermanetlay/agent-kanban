@@ -583,12 +583,12 @@ export const deleteBoard = reylo.defineSqliteQuery({
   checks: reylo.checks,
   drivers: [reylo.effectSqliteDriver, reylo.durableObjectDriver, reylo.syncSqliteDriver, reylo.bunSqliteDriver, reylo.d1Driver],
 }) as Query<{ id: string }, never, "none", "sqlite", import("reylo").SqliteQueryError<{
-  "SQLITE_CONSTRAINT": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["board_id", "number"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["done"] | readonly ["from_id"] | readonly ["from_id", "type", "to_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["rowid"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["ticket_id", "tag"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
-  "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["done"] | readonly ["from_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
-  "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["done"] | readonly ["from_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
+  "SQLITE_CONSTRAINT": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["board_id", "number"] | readonly ["board_id", "position"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["from_id"] | readonly ["from_id", "type", "to_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["rowid"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["ticket_id", "tag"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
+  "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["from_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
+  "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["from_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
   "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["board_id", "id"] | readonly ["from_id", "type", "to_id"] | readonly ["id"] | readonly ["ticket_id"] | readonly ["ticket_id", "tag"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
   "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
-  "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "number"] | readonly ["name"]; table: "boards" | "tickets" };
+  "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "number"] | readonly ["board_id", "position"] | readonly ["name"]; table: "boards" | "columns" | "tickets" };
 }>> & QueryColumns<deleteBoard.Row> & {
   readonly source: string;
   readonly "~standard": deleteBoard.StandardQuery;
@@ -597,12 +597,12 @@ export declare namespace deleteBoard {
   type Params = { id: string };
   type Row = never;
   type QueryError = import("reylo").SqliteQueryError<{
-    "SQLITE_CONSTRAINT": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["board_id", "number"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["done"] | readonly ["from_id"] | readonly ["from_id", "type", "to_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["rowid"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["ticket_id", "tag"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
-    "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["done"] | readonly ["from_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
-    "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["done"] | readonly ["from_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
+    "SQLITE_CONSTRAINT": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["board_id", "number"] | readonly ["board_id", "position"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["from_id"] | readonly ["from_id", "type", "to_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["rowid"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["ticket_id", "tag"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
+    "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["from_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
+    "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["from_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
     "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["board_id", "id"] | readonly ["from_id", "type", "to_id"] | readonly ["id"] | readonly ["ticket_id"] | readonly ["ticket_id", "tag"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
     "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
-    "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "number"] | readonly ["name"]; table: "boards" | "tickets" };
+    "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "number"] | readonly ["board_id", "position"] | readonly ["name"]; table: "boards" | "columns" | "tickets" };
   }>;
   interface StandardQuery { readonly query: { readonly columns: readonly [] } }
 }
@@ -923,35 +923,35 @@ export declare namespace getClaim {
 
 /**
  * ```sql
- * select board_id, id, name, position, done, auto_release from columns where board_id = :board_id::text and id = :id::text
+ * select board_id, id, name, position, auto_release from columns where board_id = :board_id::text and id = :id::text
  * ```
  */
 export const getColumn = reylo.defineSqliteQuery({
-  sql: "select board_id, id, name, position, done, auto_release from columns where board_id = :board_id::text and id = :id::text\n",
+  sql: "select board_id, id, name, position, auto_release from columns where board_id = :board_id::text and id = :id::text\n",
   params: ["board_id","id"],
   cardinality: "maybeOne",
   readOnly: true,
-  text: "select board_id, id, name, position, done, auto_release from columns where board_id = CAST(? AS TEXT) and id = CAST(? AS TEXT)",
+  text: "select board_id, id, name, position, auto_release from columns where board_id = CAST(? AS TEXT) and id = CAST(? AS TEXT)",
   order: ["board_id","id"],
-  marks: [[91,92],[116,117]],
+  marks: [[85,86],[110,111]],
   inputs: {"board_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false}},
-  columns: [["board_id","text"],["id","text"],["name","text"],["position","int"],["done","int"],["auto_release","int"]],
-  row: (v) => ({ "board_id": v[0], "id": v[1], "name": v[2], "position": v[3], "done": v[4], "auto_release": v[5] }),
+  columns: [["board_id","text"],["id","text"],["name","text"],["position","int"],["auto_release","int"]],
+  row: (v) => ({ "board_id": v[0], "id": v[1], "name": v[2], "position": v[3], "auto_release": v[4] }),
   valueChecks: { nonFinite: reylo.nonFiniteCheck },
   outer: {},
   source: "src/queries/columns/get_column.sql",
   sqlcommenter: true,
   checks: reylo.checks,
   drivers: [reylo.effectSqliteDriver, reylo.durableObjectDriver, reylo.syncSqliteDriver, reylo.bunSqliteDriver, reylo.d1Driver],
-}) as Query<{ board_id: string; id: string }, { board_id: string; id: string; name: string; position: number; done: number; auto_release: number }, "maybeOne", "sqlite", import("reylo").SqliteQueryError<{}>> & QueryColumns<getColumn.Row> & {
+}) as Query<{ board_id: string; id: string }, { board_id: string; id: string; name: string; position: number; auto_release: number }, "maybeOne", "sqlite", import("reylo").SqliteQueryError<{}>> & QueryColumns<getColumn.Row> & {
   readonly source: string;
   readonly "~standard": getColumn.StandardQuery;
 };
 export declare namespace getColumn {
   type Params = { board_id: string; id: string };
-  type Row = { board_id: string; id: string; name: string; position: number; done: number; auto_release: number };
+  type Row = { board_id: string; id: string; name: string; position: number; auto_release: number };
   type QueryError = import("reylo").SqliteQueryError<{}>;
-  interface StandardQuery { readonly query: { readonly columns: readonly [{ readonly name: "board_id"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "id"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "name"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "position"; decode(value: string | number | bigint | Uint8Array): number }, { readonly name: "done"; decode(value: string | number | bigint | Uint8Array): number }, { readonly name: "auto_release"; decode(value: string | number | bigint | Uint8Array): number }] } }
+  interface StandardQuery { readonly query: { readonly columns: readonly [{ readonly name: "board_id"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "id"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "name"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "position"; decode(value: string | number | bigint | Uint8Array): number }, { readonly name: "auto_release"; decode(value: string | number | bigint | Uint8Array): number }] } }
 }
 
 /**
@@ -1022,72 +1022,74 @@ export declare namespace getTicketBody {
 
 /**
  * ```sql
- * insert into columns (board_id, id, name, position, done, auto_release)
- * values (:board_id::text, :id::text, :name::text, :position::integer, :done::integer, :auto_release::integer)
- * returning board_id, id, name, position, done, auto_release
+ * insert into columns (board_id, id, name, position, auto_release)
+ * values (:board_id::text, :id::text, :name::text, :position::integer, :auto_release::integer)
+ * returning board_id, id, name, position, auto_release
  * ```
  */
 export const insertColumn = reylo.defineSqliteQuery({
-  sql: "insert into columns (board_id, id, name, position, done, auto_release)\nvalues (:board_id::text, :id::text, :name::text, :position::integer, :done::integer, :auto_release::integer)\nreturning board_id, id, name, position, done, auto_release\n",
-  params: ["board_id","id","name","position","done","auto_release"],
+  sql: "insert into columns (board_id, id, name, position, auto_release)\nvalues (:board_id::text, :id::text, :name::text, :position::integer, :auto_release::integer)\nreturning board_id, id, name, position, auto_release\n",
+  params: ["board_id","id","name","position","auto_release"],
   cardinality: "one",
-  text: "insert into columns (board_id, id, name, position, done, auto_release)\nvalues (CAST(? AS TEXT), CAST(? AS TEXT), CAST(? AS TEXT), CAST(? AS INTEGER), CAST(? AS INTEGER), CAST(? AS INTEGER))\nreturning board_id, id, name, position, done, auto_release",
-  order: ["board_id","id","name","position","done","auto_release"],
-  marks: [[84,85],[101,102],[118,119],[135,136],[155,156],[175,176]],
-  inputs: {"board_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"name":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"position":{"type":{"kind":"integer","bits":64},"kind":"int","cast":"integer","nullable":false},"done":{"type":{"kind":"integer","bits":64},"kind":"int","cast":"integer","nullable":false},"auto_release":{"type":{"kind":"integer","bits":64},"kind":"int","cast":"integer","nullable":false}},
-  columns: [["board_id","text"],["id","text"],["name","text"],["position","int"],["done","int"],["auto_release","int"]],
-  row: (v) => ({ "board_id": v[0], "id": v[1], "name": v[2], "position": v[3], "done": v[4], "auto_release": v[5] }),
+  text: "insert into columns (board_id, id, name, position, auto_release)\nvalues (CAST(? AS TEXT), CAST(? AS TEXT), CAST(? AS TEXT), CAST(? AS INTEGER), CAST(? AS INTEGER))\nreturning board_id, id, name, position, auto_release",
+  order: ["board_id","id","name","position","auto_release"],
+  marks: [[78,79],[95,96],[112,113],[129,130],[149,150]],
+  inputs: {"board_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"name":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"position":{"type":{"kind":"integer","bits":64},"kind":"int","cast":"integer","nullable":false},"auto_release":{"type":{"kind":"integer","bits":64},"kind":"int","cast":"integer","nullable":false}},
+  columns: [["board_id","text"],["id","text"],["name","text"],["position","int"],["auto_release","int"]],
+  row: (v) => ({ "board_id": v[0], "id": v[1], "name": v[2], "position": v[3], "auto_release": v[4] }),
   valueChecks: { nonFinite: reylo.nonFiniteCheck },
   source: "src/queries/columns/insert_column.sql",
   sqlcommenter: true,
   checks: reylo.checks,
   drivers: [reylo.effectSqliteDriver, reylo.durableObjectDriver, reylo.syncSqliteDriver, reylo.bunSqliteDriver, reylo.d1Driver],
-}) as Query<{ board_id: string; id: string; name: string; position: number; done: number; auto_release: number }, { board_id: string; id: string; name: string; position: number; done: number; auto_release: number }, "one", "sqlite", import("reylo").SqliteQueryError<{
-  "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
-  "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
-  "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+}) as Query<{ board_id: string; id: string; name: string; position: number; auto_release: number }, { board_id: string; id: string; name: string; position: number; auto_release: number }, "one", "sqlite", import("reylo").SqliteQueryError<{
+  "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["board_id", "position"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
+  "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+  "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
   "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["board_id", "id"]; table: "columns" };
   "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "columns" };
+  "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "position"]; table: "columns" };
 }>> & QueryColumns<insertColumn.Row> & {
   readonly source: string;
   readonly "~standard": insertColumn.StandardQuery;
 };
 export declare namespace insertColumn {
-  type Params = { board_id: string; id: string; name: string; position: number; done: number; auto_release: number };
-  type Row = { board_id: string; id: string; name: string; position: number; done: number; auto_release: number };
+  type Params = { board_id: string; id: string; name: string; position: number; auto_release: number };
+  type Row = { board_id: string; id: string; name: string; position: number; auto_release: number };
   type QueryError = import("reylo").SqliteQueryError<{
-    "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
-    "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
-    "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+    "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["board_id", "position"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
+    "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+    "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
     "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["board_id", "id"]; table: "columns" };
     "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "columns" };
+    "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "position"]; table: "columns" };
   }>;
-  interface StandardQuery { readonly query: { readonly columns: readonly [{ readonly name: "board_id"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "id"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "name"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "position"; decode(value: string | number | bigint | Uint8Array): number }, { readonly name: "done"; decode(value: string | number | bigint | Uint8Array): number }, { readonly name: "auto_release"; decode(value: string | number | bigint | Uint8Array): number }] } }
+  interface StandardQuery { readonly query: { readonly columns: readonly [{ readonly name: "board_id"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "id"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "name"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "position"; decode(value: string | number | bigint | Uint8Array): number }, { readonly name: "auto_release"; decode(value: string | number | bigint | Uint8Array): number }] } }
 }
 
 /**
- * The stock columns of a new board (FR5a). Only Done is flagged: done and auto_release.
+ * The stock columns of a new board (FR5a). Only Done is flagged auto_release.
  * A global config that changes the defaults goes through insert_column instead.
  *
  * ```sql
- * insert into columns (board_id, id, name, position, done, auto_release)
- * select :board_id::text, v.id, v.name, v.position, v.done, v.auto_release
+ * insert into columns (board_id, id, name, position, auto_release)
+ * select :board_id::text, v.id, v.name, v.position, v.auto_release
  * from (
- *   select 'backlog' as id, 'Backlog' as name, 0 as position, 0 as done, 0 as auto_release
- *   union all select 'todo', 'Todo', 1, 0, 0
- *   union all select 'in-progress', 'In Progress', 2, 0, 0
- *   union all select 'review', 'Review', 3, 0, 0
- *   union all select 'done', 'Done', 4, 1, 1
+ *   select 'backlog' as id, 'Backlog' as name, 0 as position, 0 as auto_release
+ *   union all select 'todo', 'Todo', 1, 0
+ *   union all select 'in-progress', 'In Progress', 2, 0
+ *   union all select 'review', 'Review', 3, 0
+ *   union all select 'done', 'Done', 4, 1
  * ) as v
  * ```
  */
 export const insertDefaultColumns = reylo.defineSqliteQuery({
-  sql: "-- The stock columns of a new board (FR5a). Only Done is flagged: done and auto_release.\n-- A global config that changes the defaults goes through insert_column instead.\ninsert into columns (board_id, id, name, position, done, auto_release)\nselect :board_id::text, v.id, v.name, v.position, v.done, v.auto_release\nfrom (\n  select 'backlog' as id, 'Backlog' as name, 0 as position, 0 as done, 0 as auto_release\n  union all select 'todo', 'Todo', 1, 0, 0\n  union all select 'in-progress', 'In Progress', 2, 0, 0\n  union all select 'review', 'Review', 3, 0, 0\n  union all select 'done', 'Done', 4, 1, 1\n) as v\n",
+  sql: "-- The stock columns of a new board (FR5a). Only Done is flagged auto_release.\n-- A global config that changes the defaults goes through insert_column instead.\ninsert into columns (board_id, id, name, position, auto_release)\nselect :board_id::text, v.id, v.name, v.position, v.auto_release\nfrom (\n  select 'backlog' as id, 'Backlog' as name, 0 as position, 0 as auto_release\n  union all select 'todo', 'Todo', 1, 0\n  union all select 'in-progress', 'In Progress', 2, 0\n  union all select 'review', 'Review', 3, 0\n  union all select 'done', 'Done', 4, 1\n) as v\n",
   params: ["board_id"],
   cardinality: "none",
-  text: "-- The stock columns of a new board (FR5a). Only Done is flagged: done and auto_release.\n-- A global config that changes the defaults goes through insert_column instead.\ninsert into columns (board_id, id, name, position, done, auto_release)\nselect CAST(? AS TEXT), v.id, v.name, v.position, v.done, v.auto_release\nfrom (\n  select 'backlog' as id, 'Backlog' as name, 0 as position, 0 as done, 0 as auto_release\n  union all select 'todo', 'Todo', 1, 0, 0\n  union all select 'in-progress', 'In Progress', 2, 0, 0\n  union all select 'review', 'Review', 3, 0, 0\n  union all select 'done', 'Done', 4, 1, 1\n) as v",
+  text: "-- The stock columns of a new board (FR5a). Only Done is flagged auto_release.\n-- A global config that changes the defaults goes through insert_column instead.\ninsert into columns (board_id, id, name, position, auto_release)\nselect CAST(? AS TEXT), v.id, v.name, v.position, v.auto_release\nfrom (\n  select 'backlog' as id, 'Backlog' as name, 0 as position, 0 as auto_release\n  union all select 'todo', 'Todo', 1, 0\n  union all select 'in-progress', 'In Progress', 2, 0\n  union all select 'review', 'Review', 3, 0\n  union all select 'done', 'Done', 4, 1\n) as v",
   order: ["board_id"],
-  marks: [[253,254]],
+  marks: [[237,238]],
   inputs: {"board_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false}},
   columns: [],
   valueChecks: { nonFinite: reylo.nonFiniteCheck },
@@ -1096,11 +1098,12 @@ export const insertDefaultColumns = reylo.defineSqliteQuery({
   checks: reylo.checks,
   drivers: [reylo.effectSqliteDriver, reylo.durableObjectDriver, reylo.syncSqliteDriver, reylo.bunSqliteDriver, reylo.d1Driver],
 }) as Query<{ board_id: string }, never, "none", "sqlite", import("reylo").SqliteQueryError<{
-  "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
-  "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
-  "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+  "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["board_id", "position"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
+  "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+  "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
   "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["board_id", "id"]; table: "columns" };
   "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "columns" };
+  "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "position"]; table: "columns" };
 }>> & QueryColumns<insertDefaultColumns.Row> & {
   readonly source: string;
   readonly "~standard": insertDefaultColumns.StandardQuery;
@@ -1109,17 +1112,18 @@ export declare namespace insertDefaultColumns {
   type Params = { board_id: string };
   type Row = never;
   type QueryError = import("reylo").SqliteQueryError<{
-    "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
-    "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
-    "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+    "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["board_id", "position"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
+    "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+    "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
     "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["board_id", "id"]; table: "columns" };
     "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "columns" };
+    "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "position"]; table: "columns" };
   }>;
   interface StandardQuery { readonly query: { readonly columns: readonly [] } }
 }
 
 /**
- * The stock relationship types of a new board (FR14, RFC-0002 section 3): one row per pair.
+ * The stock relationship types of a new board (FR14, RFC-0002 section 3): depends-on/blocks and relates-to. One row per pair.
  * links.type stores the row id; the inverse name is for display and input only.
  *
  * ```sql
@@ -1128,17 +1132,16 @@ export declare namespace insertDefaultColumns {
  * from (
  *   select 'depends-on' as id, 'depends on' as name, 'blocks' as inverse, 1 as blocking
  *   union all select 'relates-to', 'relates to', 'relates-to', 0
- *   union all select 'duplicates', 'duplicates', 'duplicated-by', 0
  * ) as v
  * ```
  */
 export const insertDefaultReltypes = reylo.defineSqliteQuery({
-  sql: "-- The stock relationship types of a new board (FR14, RFC-0002 section 3): one row per pair.\n-- links.type stores the row id; the inverse name is for display and input only.\ninsert into reltypes (board_id, id, name, inverse, blocking)\nselect :board_id::text, v.id, v.name, v.inverse, v.blocking\nfrom (\n  select 'depends-on' as id, 'depends on' as name, 'blocks' as inverse, 1 as blocking\n  union all select 'relates-to', 'relates to', 'relates-to', 0\n  union all select 'duplicates', 'duplicates', 'duplicated-by', 0\n) as v\n",
+  sql: "-- The stock relationship types of a new board (FR14, RFC-0002 section 3): depends-on/blocks and relates-to. One row per pair.\n-- links.type stores the row id; the inverse name is for display and input only.\ninsert into reltypes (board_id, id, name, inverse, blocking)\nselect :board_id::text, v.id, v.name, v.inverse, v.blocking\nfrom (\n  select 'depends-on' as id, 'depends on' as name, 'blocks' as inverse, 1 as blocking\n  union all select 'relates-to', 'relates to', 'relates-to', 0\n) as v\n",
   params: ["board_id"],
   cardinality: "none",
-  text: "-- The stock relationship types of a new board (FR14, RFC-0002 section 3): one row per pair.\n-- links.type stores the row id; the inverse name is for display and input only.\ninsert into reltypes (board_id, id, name, inverse, blocking)\nselect CAST(? AS TEXT), v.id, v.name, v.inverse, v.blocking\nfrom (\n  select 'depends-on' as id, 'depends on' as name, 'blocks' as inverse, 1 as blocking\n  union all select 'relates-to', 'relates to', 'relates-to', 0\n  union all select 'duplicates', 'duplicates', 'duplicated-by', 0\n) as v",
+  text: "-- The stock relationship types of a new board (FR14, RFC-0002 section 3): depends-on/blocks and relates-to. One row per pair.\n-- links.type stores the row id; the inverse name is for display and input only.\ninsert into reltypes (board_id, id, name, inverse, blocking)\nselect CAST(? AS TEXT), v.id, v.name, v.inverse, v.blocking\nfrom (\n  select 'depends-on' as id, 'depends on' as name, 'blocks' as inverse, 1 as blocking\n  union all select 'relates-to', 'relates to', 'relates-to', 0\n) as v",
   order: ["board_id"],
-  marks: [[247,248]],
+  marks: [[281,282]],
   inputs: {"board_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false}},
   columns: [],
   valueChecks: { nonFinite: reylo.nonFiniteCheck },
@@ -1426,35 +1429,35 @@ export declare namespace listColumnRanks {
 
 /**
  * ```sql
- * select board_id, id, name, position, done, auto_release from columns where board_id = :board_id::text order by position
+ * select board_id, id, name, position, auto_release from columns where board_id = :board_id::text order by position
  * ```
  */
 export const listColumns = reylo.defineSqliteQuery({
-  sql: "select board_id, id, name, position, done, auto_release from columns where board_id = :board_id::text order by position\n",
+  sql: "select board_id, id, name, position, auto_release from columns where board_id = :board_id::text order by position\n",
   params: ["board_id"],
   cardinality: "many",
   readOnly: true,
-  text: "select board_id, id, name, position, done, auto_release from columns where board_id = CAST(? AS TEXT) order by position",
+  text: "select board_id, id, name, position, auto_release from columns where board_id = CAST(? AS TEXT) order by position",
   order: ["board_id"],
-  marks: [[91,92]],
+  marks: [[85,86]],
   inputs: {"board_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false}},
-  columns: [["board_id","text"],["id","text"],["name","text"],["position","int"],["done","int"],["auto_release","int"]],
-  row: (v) => ({ "board_id": v[0], "id": v[1], "name": v[2], "position": v[3], "done": v[4], "auto_release": v[5] }),
+  columns: [["board_id","text"],["id","text"],["name","text"],["position","int"],["auto_release","int"]],
+  row: (v) => ({ "board_id": v[0], "id": v[1], "name": v[2], "position": v[3], "auto_release": v[4] }),
   valueChecks: { nonFinite: reylo.nonFiniteCheck },
   outer: {"order":true},
   source: "src/queries/columns/list_columns.sql",
   sqlcommenter: true,
   checks: reylo.checks,
   drivers: [reylo.effectSqliteDriver, reylo.durableObjectDriver, reylo.syncSqliteDriver, reylo.bunSqliteDriver, reylo.d1Driver],
-}) as Query<{ board_id: string }, { board_id: string; id: string; name: string; position: number; done: number; auto_release: number }, "many", "sqlite", import("reylo").SqliteQueryError<{}>> & QueryColumns<listColumns.Row> & {
+}) as Query<{ board_id: string }, { board_id: string; id: string; name: string; position: number; auto_release: number }, "many", "sqlite", import("reylo").SqliteQueryError<{}>> & QueryColumns<listColumns.Row> & {
   readonly source: string;
   readonly "~standard": listColumns.StandardQuery;
 };
 export declare namespace listColumns {
   type Params = { board_id: string };
-  type Row = { board_id: string; id: string; name: string; position: number; done: number; auto_release: number };
+  type Row = { board_id: string; id: string; name: string; position: number; auto_release: number };
   type QueryError = import("reylo").SqliteQueryError<{}>;
-  interface StandardQuery { readonly query: { readonly columns: readonly [{ readonly name: "board_id"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "id"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "name"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "position"; decode(value: string | number | bigint | Uint8Array): number }, { readonly name: "done"; decode(value: string | number | bigint | Uint8Array): number }, { readonly name: "auto_release"; decode(value: string | number | bigint | Uint8Array): number }] } }
+  interface StandardQuery { readonly query: { readonly columns: readonly [{ readonly name: "board_id"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "id"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "name"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "position"; decode(value: string | number | bigint | Uint8Array): number }, { readonly name: "auto_release"; decode(value: string | number | bigint | Uint8Array): number }] } }
 }
 
 /**
@@ -1603,8 +1606,11 @@ export declare namespace listTicketTags {
 /**
  * A page of ticket summaries in board order: column position, rank, ID (FR22a).
  * Keyset paging, no OFFSET: pass the last row's column position, rank and ID as the cursor.
+ * The first page passes a start cursor below every row: position -1, rank '' and id ''.
+ * That keeps one query shape, so SQLite seeks columns by position and tickets by (column, rank, ID).
  * Never reads ticket_bodies (NFR3). Null filters are off.
  * claimed: 1 only claimed, 0 only unclaimed. stale: 1 only stale claims.
+ * tags: a JSON array of tags, any of them matches. Null (or an empty list, which the core turns into null) is no filter.
  *
  * ```sql
  * select
@@ -1620,30 +1626,28 @@ export declare namespace listTicketTags {
  * where t.board_id = :board_id::text
  *   and (:include_archived::integer = 1 or t.archived = 0)
  *   and (:column_id::nullable(text) is null or t.column_id = :column_id::nullable(text))
- *   and (:tag::nullable(text) is null
- *        or exists (select 1 from tags g where g.ticket_id = t.id and g.tag = :tag::nullable(text)))
+ *   and (:tags::nullable(text) is null
+ *        or exists (select 1 from tags g, json_each(:tags::nullable(text)) j
+ *                   where g.ticket_id = t.id and g.tag = j.value))
  *   and (:claimed::nullable(integer) is null or (cl.ticket_id is not null) = (:claimed::nullable(integer) = 1))
  *   and (:stale::nullable(integer) is null
  *        or coalesce(unixepoch(cl.claimed_at) + b.stale_threshold_minutes * 60 < unixepoch(:now::text), 0) = :stale::nullable(integer))
- *   and (:linked_to::nullable(text) is null
- *        or exists (select 1 from links l
- *                   where (l.from_id = t.id and l.to_id = :linked_to::nullable(text))
- *                      or (l.to_id = t.id and l.from_id = :linked_to::nullable(text))))
- *   and (:cursor_id::nullable(text) is null
- *        or (c.position, t.rank, t.id) > (:cursor_position::nullable(integer), :cursor_rank::nullable(text), :cursor_id::nullable(text)))
+ *   and c.position >= :cursor_position::integer
+ *   and (t.rank, t.id) > (case when c.position = :cursor_position::integer then :cursor_rank::text else '' end,
+ *                         case when c.position = :cursor_position::integer then :cursor_id::text else '' end)
  * order by c.position, t.rank, t.id
  * limit :limit::integer
  * ```
  */
 export const listTickets = reylo.defineSqliteQuery({
-  sql: "-- A page of ticket summaries in board order: column position, rank, ID (FR22a).\n-- Keyset paging, no OFFSET: pass the last row's column position, rank and ID as the cursor.\n-- Never reads ticket_bodies (NFR3). Null filters are off.\n-- claimed: 1 only claimed, 0 only unclaimed. stale: 1 only stale claims.\nselect\n  t.id, t.title, t.column_id, c.position as column_position, t.rank, t.archived, t.rev,\n  (select json_group_array(g.tag) from (select tag from tags where ticket_id = t.id order by tag) as g) as tags,\n  cl.holder as claim_holder,\n  cl.claimed_at as claimed_at,\n  coalesce(unixepoch(cl.claimed_at) + b.stale_threshold_minutes * 60 < unixepoch(:now::text), 0) as stale\nfrom tickets t\njoin boards b on b.id = t.board_id\njoin columns c on c.board_id = t.board_id and c.id = t.column_id\nleft join claims cl on cl.ticket_id = t.id\nwhere t.board_id = :board_id::text\n  and (:include_archived::integer = 1 or t.archived = 0)\n  and (:column_id::nullable(text) is null or t.column_id = :column_id::nullable(text))\n  and (:tag::nullable(text) is null\n       or exists (select 1 from tags g where g.ticket_id = t.id and g.tag = :tag::nullable(text)))\n  and (:claimed::nullable(integer) is null or (cl.ticket_id is not null) = (:claimed::nullable(integer) = 1))\n  and (:stale::nullable(integer) is null\n       or coalesce(unixepoch(cl.claimed_at) + b.stale_threshold_minutes * 60 < unixepoch(:now::text), 0) = :stale::nullable(integer))\n  and (:linked_to::nullable(text) is null\n       or exists (select 1 from links l\n                  where (l.from_id = t.id and l.to_id = :linked_to::nullable(text))\n                     or (l.to_id = t.id and l.from_id = :linked_to::nullable(text))))\n  and (:cursor_id::nullable(text) is null\n       or (c.position, t.rank, t.id) > (:cursor_position::nullable(integer), :cursor_rank::nullable(text), :cursor_id::nullable(text)))\norder by c.position, t.rank, t.id\nlimit :limit::integer\n",
-  params: ["now","board_id","include_archived","column_id","tag","claimed","stale","linked_to","cursor_id","cursor_position","cursor_rank","limit"],
+  sql: "-- A page of ticket summaries in board order: column position, rank, ID (FR22a).\n-- Keyset paging, no OFFSET: pass the last row's column position, rank and ID as the cursor.\n-- The first page passes a start cursor below every row: position -1, rank '' and id ''.\n-- That keeps one query shape, so SQLite seeks columns by position and tickets by (column, rank, ID).\n-- Never reads ticket_bodies (NFR3). Null filters are off.\n-- claimed: 1 only claimed, 0 only unclaimed. stale: 1 only stale claims.\n-- tags: a JSON array of tags, any of them matches. Null (or an empty list, which the core turns into null) is no filter.\nselect\n  t.id, t.title, t.column_id, c.position as column_position, t.rank, t.archived, t.rev,\n  (select json_group_array(g.tag) from (select tag from tags where ticket_id = t.id order by tag) as g) as tags,\n  cl.holder as claim_holder,\n  cl.claimed_at as claimed_at,\n  coalesce(unixepoch(cl.claimed_at) + b.stale_threshold_minutes * 60 < unixepoch(:now::text), 0) as stale\nfrom tickets t\njoin boards b on b.id = t.board_id\njoin columns c on c.board_id = t.board_id and c.id = t.column_id\nleft join claims cl on cl.ticket_id = t.id\nwhere t.board_id = :board_id::text\n  and (:include_archived::integer = 1 or t.archived = 0)\n  and (:column_id::nullable(text) is null or t.column_id = :column_id::nullable(text))\n  and (:tags::nullable(text) is null\n       or exists (select 1 from tags g, json_each(:tags::nullable(text)) j\n                  where g.ticket_id = t.id and g.tag = j.value))\n  and (:claimed::nullable(integer) is null or (cl.ticket_id is not null) = (:claimed::nullable(integer) = 1))\n  and (:stale::nullable(integer) is null\n       or coalesce(unixepoch(cl.claimed_at) + b.stale_threshold_minutes * 60 < unixepoch(:now::text), 0) = :stale::nullable(integer))\n  and c.position >= :cursor_position::integer\n  and (t.rank, t.id) > (case when c.position = :cursor_position::integer then :cursor_rank::text else '' end,\n                        case when c.position = :cursor_position::integer then :cursor_id::text else '' end)\norder by c.position, t.rank, t.id\nlimit :limit::integer\n",
+  params: ["now","board_id","include_archived","column_id","tags","claimed","stale","cursor_position","cursor_rank","cursor_id","limit"],
   cardinality: "many",
   readOnly: true,
-  text: "-- A page of ticket summaries in board order: column position, rank, ID (FR22a).\n-- Keyset paging, no OFFSET: pass the last row's column position, rank and ID as the cursor.\n-- Never reads ticket_bodies (NFR3). Null filters are off.\n-- claimed: 1 only claimed, 0 only unclaimed. stale: 1 only stale claims.\nselect\n  t.id, t.title, t.column_id, c.position as column_position, t.rank, t.archived, t.rev,\n  (select json_group_array(g.tag) from (select tag from tags where ticket_id = t.id order by tag) as g) as tags,\n  cl.holder as claim_holder,\n  cl.claimed_at as claimed_at,\n  coalesce(unixepoch(cl.claimed_at) + b.stale_threshold_minutes * 60 < unixepoch(CAST(? AS TEXT)), 0) as stale\nfrom tickets t\njoin boards b on b.id = t.board_id\njoin columns c on c.board_id = t.board_id and c.id = t.column_id\nleft join claims cl on cl.ticket_id = t.id\nwhere t.board_id = CAST(? AS TEXT)\n  and (CAST(? AS INTEGER) = 1 or t.archived = 0)\n  and (CAST(? AS TEXT) is null or t.column_id = CAST(? AS TEXT))\n  and (CAST(? AS TEXT) is null\n       or exists (select 1 from tags g where g.ticket_id = t.id and g.tag = CAST(? AS TEXT)))\n  and (CAST(? AS INTEGER) is null or (cl.ticket_id is not null) = (CAST(? AS INTEGER) = 1))\n  and (CAST(? AS INTEGER) is null\n       or coalesce(unixepoch(cl.claimed_at) + b.stale_threshold_minutes * 60 < unixepoch(CAST(? AS TEXT)), 0) = CAST(? AS INTEGER))\n  and (CAST(? AS TEXT) is null\n       or exists (select 1 from links l\n                  where (l.from_id = t.id and l.to_id = CAST(? AS TEXT))\n                     or (l.to_id = t.id and l.from_id = CAST(? AS TEXT))))\n  and (CAST(? AS TEXT) is null\n       or (c.position, t.rank, t.id) > (CAST(? AS INTEGER), CAST(? AS TEXT), CAST(? AS TEXT)))\norder by c.position, t.rank, t.id\nlimit CAST(? AS INTEGER)",
-  order: ["now","board_id","include_archived","column_id","column_id","tag","tag","claimed","claimed","stale","now","stale","linked_to","linked_to","linked_to","cursor_id","cursor_position","cursor_rank","cursor_id","limit"],
-  marks: [[661,662],[868,869],[891,892],[940,941],[981,982],[1005,1006],[1105,1106],[1130,1131],[1190,1191],[1222,1223],[1338,1339],[1361,1362],[1388,1389],[1508,1509],[1581,1582],[1607,1608],[1671,1672],[1691,1692],[1708,1709],[1766,1767]],
-  inputs: {"now":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"board_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"include_archived":{"type":{"kind":"integer","bits":64},"kind":"int","cast":"integer","nullable":false},"column_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":true},"tag":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":true},"claimed":{"type":{"kind":"integer","bits":64},"kind":"int","cast":"integer","nullable":true},"stale":{"type":{"kind":"integer","bits":64},"kind":"int","cast":"integer","nullable":true},"linked_to":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":true},"cursor_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":true},"cursor_position":{"type":{"kind":"integer","bits":64},"kind":"int","cast":"integer","nullable":true},"cursor_rank":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":true},"limit":{"type":{"kind":"integer","bits":64},"kind":"int","cast":"integer","nullable":false}},
+  text: "-- A page of ticket summaries in board order: column position, rank, ID (FR22a).\n-- Keyset paging, no OFFSET: pass the last row's column position, rank and ID as the cursor.\n-- The first page passes a start cursor below every row: position -1, rank '' and id ''.\n-- That keeps one query shape, so SQLite seeks columns by position and tickets by (column, rank, ID).\n-- Never reads ticket_bodies (NFR3). Null filters are off.\n-- claimed: 1 only claimed, 0 only unclaimed. stale: 1 only stale claims.\n-- tags: a JSON array of tags, any of them matches. Null (or an empty list, which the core turns into null) is no filter.\nselect\n  t.id, t.title, t.column_id, c.position as column_position, t.rank, t.archived, t.rev,\n  (select json_group_array(g.tag) from (select tag from tags where ticket_id = t.id order by tag) as g) as tags,\n  cl.holder as claim_holder,\n  cl.claimed_at as claimed_at,\n  coalesce(unixepoch(cl.claimed_at) + b.stale_threshold_minutes * 60 < unixepoch(CAST(? AS TEXT)), 0) as stale\nfrom tickets t\njoin boards b on b.id = t.board_id\njoin columns c on c.board_id = t.board_id and c.id = t.column_id\nleft join claims cl on cl.ticket_id = t.id\nwhere t.board_id = CAST(? AS TEXT)\n  and (CAST(? AS INTEGER) = 1 or t.archived = 0)\n  and (CAST(? AS TEXT) is null or t.column_id = CAST(? AS TEXT))\n  and (CAST(? AS TEXT) is null\n       or exists (select 1 from tags g, json_each(CAST(? AS TEXT)) j\n                  where g.ticket_id = t.id and g.tag = j.value))\n  and (CAST(? AS INTEGER) is null or (cl.ticket_id is not null) = (CAST(? AS INTEGER) = 1))\n  and (CAST(? AS INTEGER) is null\n       or coalesce(unixepoch(cl.claimed_at) + b.stale_threshold_minutes * 60 < unixepoch(CAST(? AS TEXT)), 0) = CAST(? AS INTEGER))\n  and c.position >= CAST(? AS INTEGER)\n  and (t.rank, t.id) > (case when c.position = CAST(? AS INTEGER) then CAST(? AS TEXT) else '' end,\n                        case when c.position = CAST(? AS INTEGER) then CAST(? AS TEXT) else '' end)\norder by c.position, t.rank, t.id\nlimit CAST(? AS INTEGER)",
+  order: ["now","board_id","include_archived","column_id","column_id","tags","tags","claimed","claimed","stale","now","stale","cursor_position","cursor_position","cursor_rank","cursor_position","cursor_id","limit"],
+  marks: [[974,975],[1181,1182],[1204,1205],[1253,1254],[1294,1295],[1318,1319],[1392,1393],[1483,1484],[1543,1544],[1575,1576],[1691,1692],[1714,1715],[1754,1755],[1820,1821],[1844,1845],[1920,1921],[1944,1945],[2013,2014]],
+  inputs: {"now":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"board_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"include_archived":{"type":{"kind":"integer","bits":64},"kind":"int","cast":"integer","nullable":false},"column_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":true},"tags":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":true},"claimed":{"type":{"kind":"integer","bits":64},"kind":"int","cast":"integer","nullable":true},"stale":{"type":{"kind":"integer","bits":64},"kind":"int","cast":"integer","nullable":true},"cursor_position":{"type":{"kind":"integer","bits":64},"kind":"int","cast":"integer","nullable":false},"cursor_rank":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"cursor_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"limit":{"type":{"kind":"integer","bits":64},"kind":"int","cast":"integer","nullable":false}},
   columns: [["id","text"],["title","text"],["column_id","text"],["column_position","int"],["rank","text"],["archived","int"],["rev","int"],["tags","json"],["claim_holder","text"],["claimed_at","text"],["stale","int"]],
   row: (v) => ({ "id": v[0], "title": v[1], "column_id": v[2], "column_position": v[3], "rank": v[4], "archived": v[5], "rev": v[6], "tags": v[7], "claim_holder": v[8], "claimed_at": v[9], "stale": v[10] }),
   valueChecks: { nonFinite: reylo.nonFiniteCheck },
@@ -1652,12 +1656,12 @@ export const listTickets = reylo.defineSqliteQuery({
   sqlcommenter: true,
   checks: reylo.checks,
   drivers: [reylo.effectSqliteDriver, reylo.durableObjectDriver, reylo.syncSqliteDriver, reylo.bunSqliteDriver, reylo.d1Driver],
-}) as Query<{ now: string; board_id: string; include_archived: number; column_id?: string | null; tag?: string | null; claimed?: number | null; stale?: number | null; linked_to?: string | null; cursor_id?: string | null; cursor_position?: number | null; cursor_rank?: string | null; limit: number }, { id: string; title: string; column_id: string; column_position: number; rank: string; archived: number; rev: number; tags: string[]; claim_holder: string | null; claimed_at: string | null; stale: number }, "many", "sqlite", import("reylo").SqliteQueryError<{}>> & QueryColumns<listTickets.Row> & {
+}) as Query<{ now: string; board_id: string; include_archived: number; column_id?: string | null; tags?: string | null; claimed?: number | null; stale?: number | null; cursor_position: number; cursor_rank: string; cursor_id: string; limit: number }, { id: string; title: string; column_id: string; column_position: number; rank: string; archived: number; rev: number; tags: string[]; claim_holder: string | null; claimed_at: string | null; stale: number }, "many", "sqlite", import("reylo").SqliteQueryError<{}>> & QueryColumns<listTickets.Row> & {
   readonly source: string;
   readonly "~standard": listTickets.StandardQuery;
 };
 export declare namespace listTickets {
-  type Params = { now: string; board_id: string; include_archived: number; column_id?: string | null; tag?: string | null; claimed?: number | null; stale?: number | null; linked_to?: string | null; cursor_id?: string | null; cursor_position?: number | null; cursor_rank?: string | null; limit: number };
+  type Params = { now: string; board_id: string; include_archived: number; column_id?: string | null; tags?: string | null; claimed?: number | null; stale?: number | null; cursor_position: number; cursor_rank: string; cursor_id: string; limit: number };
   type Row = { id: string; title: string; column_id: string; column_position: number; rank: string; archived: number; rev: number; tags: string[]; claim_holder: string | null; claimed_at: string | null; stale: number };
   type QueryError = import("reylo").SqliteQueryError<{}>;
   interface StandardQuery { readonly query: { readonly columns: readonly [{ readonly name: "id"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "title"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "column_id"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "column_position"; decode(value: string | number | bigint | Uint8Array): number }, { readonly name: "rank"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "archived"; decode(value: string | number | bigint | Uint8Array): number }, { readonly name: "rev"; decode(value: string | number | bigint | Uint8Array): number }, { readonly name: "tags"; decode(value: string | number | bigint | Uint8Array): string[] }, { readonly name: "claim_holder"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "claimed_at"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "stale"; decode(value: string | number | bigint | Uint8Array): number }] } }
@@ -1807,17 +1811,16 @@ export declare namespace moveTicket {
 }
 
 /**
- * The first ticket by column position, then rank (FR22): not archived, not in a done column,
- * unclaimed, with at least one of the tags when tags (a JSON array) is given, and with no
- * blocking link to a ticket outside a done column.
+ * The first ticket by rank in one column (FR22, decided 2026-12-20): not archived, unclaimed,
+ * with at least one of the tags when tags (a JSON array) is given, and with no blocking link to
+ * a ticket that is not archived. A purged blocker takes its links with it.
  *
  * ```sql
  * select t.id, t.title, t.column_id, t.rank, t.rev
  * from tickets t
- * join columns c on c.board_id = t.board_id and c.id = t.column_id
  * where t.board_id = :board_id::text
+ *   and t.column_id = :column_id::text
  *   and t.archived = 0
- *   and c.done = 0
  *   and not exists (select 1 from claims cl where cl.ticket_id = t.id)
  *   and (:tags::nullable(text) is null
  *        or exists (select 1 from tags g where g.ticket_id = t.id and g.tag in (select value from json_each(:tags::nullable(text)))))
@@ -1825,21 +1828,20 @@ export declare namespace moveTicket {
  *     select 1 from links l
  *     join reltypes r on r.board_id = t.board_id and r.id = l.type and r.blocking = 1
  *     join tickets b on b.id = l.to_id
- *     join columns bc on bc.board_id = b.board_id and bc.id = b.column_id
- *     where l.from_id = t.id and bc.done = 0)
- * order by c.position, t.rank, t.id
+ *     where l.from_id = t.id and b.archived = 0)
+ * order by t.rank, t.id
  * limit 1
  * ```
  */
 export const nextTicket = reylo.defineSqliteQuery({
-  sql: "-- The first ticket by column position, then rank (FR22): not archived, not in a done column,\n-- unclaimed, with at least one of the tags when tags (a JSON array) is given, and with no\n-- blocking link to a ticket outside a done column.\nselect t.id, t.title, t.column_id, t.rank, t.rev\nfrom tickets t\njoin columns c on c.board_id = t.board_id and c.id = t.column_id\nwhere t.board_id = :board_id::text\n  and t.archived = 0\n  and c.done = 0\n  and not exists (select 1 from claims cl where cl.ticket_id = t.id)\n  and (:tags::nullable(text) is null\n       or exists (select 1 from tags g where g.ticket_id = t.id and g.tag in (select value from json_each(:tags::nullable(text)))))\n  and not exists (\n    select 1 from links l\n    join reltypes r on r.board_id = t.board_id and r.id = l.type and r.blocking = 1\n    join tickets b on b.id = l.to_id\n    join columns bc on bc.board_id = b.board_id and bc.id = b.column_id\n    where l.from_id = t.id and bc.done = 0)\norder by c.position, t.rank, t.id\nlimit 1\n",
-  params: ["board_id","tags"],
+  sql: "-- The first ticket by rank in one column (FR22, decided 2026-12-20): not archived, unclaimed,\n-- with at least one of the tags when tags (a JSON array) is given, and with no blocking link to\n-- a ticket that is not archived. A purged blocker takes its links with it.\nselect t.id, t.title, t.column_id, t.rank, t.rev\nfrom tickets t\nwhere t.board_id = :board_id::text\n  and t.column_id = :column_id::text\n  and t.archived = 0\n  and not exists (select 1 from claims cl where cl.ticket_id = t.id)\n  and (:tags::nullable(text) is null\n       or exists (select 1 from tags g where g.ticket_id = t.id and g.tag in (select value from json_each(:tags::nullable(text)))))\n  and not exists (\n    select 1 from links l\n    join reltypes r on r.board_id = t.board_id and r.id = l.type and r.blocking = 1\n    join tickets b on b.id = l.to_id\n    where l.from_id = t.id and b.archived = 0)\norder by t.rank, t.id\nlimit 1\n",
+  params: ["board_id","column_id","tags"],
   cardinality: "maybeOne",
   readOnly: true,
-  text: "-- The first ticket by column position, then rank (FR22): not archived, not in a done column,\n-- unclaimed, with at least one of the tags when tags (a JSON array) is given, and with no\n-- blocking link to a ticket outside a done column.\nselect t.id, t.title, t.column_id, t.rank, t.rev\nfrom tickets t\njoin columns c on c.board_id = t.board_id and c.id = t.column_id\nwhere t.board_id = CAST(? AS TEXT)\n  and t.archived = 0\n  and c.done = 0\n  and not exists (select 1 from claims cl where cl.ticket_id = t.id)\n  and (CAST(? AS TEXT) is null\n       or exists (select 1 from tags g where g.ticket_id = t.id and g.tag in (select value from json_each(CAST(? AS TEXT)))))\n  and not exists (\n    select 1 from links l\n    join reltypes r on r.board_id = t.board_id and r.id = l.type and r.blocking = 1\n    join tickets b on b.id = l.to_id\n    join columns bc on bc.board_id = b.board_id and bc.id = b.column_id\n    where l.from_id = t.id and bc.done = 0)\norder by c.position, t.rank, t.id\nlimit 1",
-  order: ["board_id","tags","tags"],
-  marks: [[390,391],[520,521],[650,651]],
-  inputs: {"board_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"tags":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":true}},
+  text: "-- The first ticket by rank in one column (FR22, decided 2026-12-20): not archived, unclaimed,\n-- with at least one of the tags when tags (a JSON array) is given, and with no blocking link to\n-- a ticket that is not archived. A purged blocker takes its links with it.\nselect t.id, t.title, t.column_id, t.rank, t.rev\nfrom tickets t\nwhere t.board_id = CAST(? AS TEXT)\n  and t.column_id = CAST(? AS TEXT)\n  and t.archived = 0\n  and not exists (select 1 from claims cl where cl.ticket_id = t.id)\n  and (CAST(? AS TEXT) is null\n       or exists (select 1 from tags g where g.ticket_id = t.id and g.tag in (select value from json_each(CAST(? AS TEXT)))))\n  and not exists (\n    select 1 from links l\n    join reltypes r on r.board_id = t.board_id and r.id = l.type and r.blocking = 1\n    join tickets b on b.id = l.to_id\n    where l.from_id = t.id and b.archived = 0)\norder by t.rank, t.id\nlimit 1",
+  order: ["board_id","column_id","tags","tags"],
+  marks: [[356,357],[392,393],[505,506],[635,636]],
+  inputs: {"board_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"column_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"tags":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":true}},
   columns: [["id","text"],["title","text"],["column_id","text"],["rank","text"],["rev","int"]],
   row: (v) => ({ "id": v[0], "title": v[1], "column_id": v[2], "rank": v[3], "rev": v[4] }),
   valueChecks: { nonFinite: reylo.nonFiniteCheck },
@@ -1848,12 +1850,12 @@ export const nextTicket = reylo.defineSqliteQuery({
   sqlcommenter: true,
   checks: reylo.checks,
   drivers: [reylo.effectSqliteDriver, reylo.durableObjectDriver, reylo.syncSqliteDriver, reylo.bunSqliteDriver, reylo.d1Driver],
-}) as Query<{ board_id: string; tags?: string | null }, { id: string; title: string; column_id: string; rank: string; rev: number }, "maybeOne", "sqlite", import("reylo").SqliteQueryError<{}>> & QueryColumns<nextTicket.Row> & {
+}) as Query<{ board_id: string; column_id: string; tags?: string | null }, { id: string; title: string; column_id: string; rank: string; rev: number }, "maybeOne", "sqlite", import("reylo").SqliteQueryError<{}>> & QueryColumns<nextTicket.Row> & {
   readonly source: string;
   readonly "~standard": nextTicket.StandardQuery;
 };
 export declare namespace nextTicket {
-  type Params = { board_id: string; tags?: string | null };
+  type Params = { board_id: string; column_id: string; tags?: string | null };
   type Row = { id: string; title: string; column_id: string; rank: string; rev: number };
   type QueryError = import("reylo").SqliteQueryError<{}>;
   interface StandardQuery { readonly query: { readonly columns: readonly [{ readonly name: "id"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "title"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "column_id"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "rank"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "rev"; decode(value: string | number | bigint | Uint8Array): number }] } }
@@ -1883,12 +1885,12 @@ export const nextTicketNumber = reylo.defineSqliteQuery({
   checks: reylo.checks,
   drivers: [reylo.effectSqliteDriver, reylo.durableObjectDriver, reylo.syncSqliteDriver, reylo.bunSqliteDriver, reylo.d1Driver],
 }) as Query<{ id: string }, { next_number: number }, "maybeOne", "sqlite", import("reylo").SqliteQueryError<{
-  "SQLITE_CONSTRAINT": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["board_id", "number"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["done"] | readonly ["from_id"] | readonly ["from_id", "type", "to_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["rowid"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["ticket_id", "tag"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
-  "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["done"] | readonly ["from_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
-  "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["done"] | readonly ["from_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
+  "SQLITE_CONSTRAINT": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["board_id", "number"] | readonly ["board_id", "position"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["from_id"] | readonly ["from_id", "type", "to_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["rowid"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["ticket_id", "tag"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
+  "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["from_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
+  "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["from_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
   "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["board_id", "id"] | readonly ["from_id", "type", "to_id"] | readonly ["id"] | readonly ["ticket_id"] | readonly ["ticket_id", "tag"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
   "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
-  "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "number"] | readonly ["name"]; table: "boards" | "tickets" };
+  "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "number"] | readonly ["board_id", "position"] | readonly ["name"]; table: "boards" | "columns" | "tickets" };
 }>> & QueryColumns<nextTicketNumber.Row> & {
   readonly source: string;
   readonly "~standard": nextTicketNumber.StandardQuery;
@@ -1897,12 +1899,12 @@ export declare namespace nextTicketNumber {
   type Params = { id: string };
   type Row = { next_number: number };
   type QueryError = import("reylo").SqliteQueryError<{
-    "SQLITE_CONSTRAINT": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["board_id", "number"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["done"] | readonly ["from_id"] | readonly ["from_id", "type", "to_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["rowid"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["ticket_id", "tag"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
-    "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["done"] | readonly ["from_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
-    "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["done"] | readonly ["from_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
+    "SQLITE_CONSTRAINT": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["board_id", "number"] | readonly ["board_id", "position"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["from_id"] | readonly ["from_id", "type", "to_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["rowid"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["ticket_id", "tag"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
+    "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["from_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
+    "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["from_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
     "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["board_id", "id"] | readonly ["from_id", "type", "to_id"] | readonly ["id"] | readonly ["ticket_id"] | readonly ["ticket_id", "tag"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
     "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
-    "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "number"] | readonly ["name"]; table: "boards" | "tickets" };
+    "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "number"] | readonly ["board_id", "position"] | readonly ["name"]; table: "boards" | "columns" | "tickets" };
   }>;
   interface StandardQuery { readonly query: { readonly columns: readonly [{ readonly name: "next_number"; decode(value: string | number | bigint | Uint8Array): number }] } }
 }
@@ -2112,11 +2114,12 @@ export const removeColumn = reylo.defineSqliteQuery({
   checks: reylo.checks,
   drivers: [reylo.effectSqliteDriver, reylo.durableObjectDriver, reylo.syncSqliteDriver, reylo.bunSqliteDriver, reylo.d1Driver],
 }) as Query<{ board_id: string; id: string }, never, "none", "sqlite", import("reylo").SqliteQueryError<{
-  "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
-  "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
-  "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+  "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["board_id", "position"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
+  "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+  "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
   "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["board_id", "id"]; table: "columns" };
   "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "columns" };
+  "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "position"]; table: "columns" };
 }>> & QueryColumns<removeColumn.Row> & {
   readonly source: string;
   readonly "~standard": removeColumn.StandardQuery;
@@ -2125,11 +2128,12 @@ export declare namespace removeColumn {
   type Params = { board_id: string; id: string };
   type Row = never;
   type QueryError = import("reylo").SqliteQueryError<{
-    "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
-    "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
-    "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+    "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["board_id", "position"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
+    "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+    "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
     "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["board_id", "id"]; table: "columns" };
     "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "columns" };
+    "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "position"]; table: "columns" };
   }>;
   interface StandardQuery { readonly query: { readonly columns: readonly [] } }
 }
@@ -2284,12 +2288,12 @@ export const renameBoard = reylo.defineSqliteQuery({
   checks: reylo.checks,
   drivers: [reylo.effectSqliteDriver, reylo.durableObjectDriver, reylo.syncSqliteDriver, reylo.bunSqliteDriver, reylo.d1Driver],
 }) as Query<{ name: string; id: string }, { id: string; name: string }, "maybeOne", "sqlite", import("reylo").SqliteQueryError<{
-  "SQLITE_CONSTRAINT": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["board_id", "number"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["done"] | readonly ["from_id"] | readonly ["from_id", "type", "to_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["rowid"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["ticket_id", "tag"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
-  "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["done"] | readonly ["from_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
-  "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["done"] | readonly ["from_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
+  "SQLITE_CONSTRAINT": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["board_id", "number"] | readonly ["board_id", "position"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["from_id"] | readonly ["from_id", "type", "to_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["rowid"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["ticket_id", "tag"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
+  "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["from_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
+  "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["from_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
   "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["board_id", "id"] | readonly ["from_id", "type", "to_id"] | readonly ["id"] | readonly ["ticket_id"] | readonly ["ticket_id", "tag"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
   "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
-  "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "number"] | readonly ["name"]; table: "boards" | "tickets" };
+  "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "number"] | readonly ["board_id", "position"] | readonly ["name"]; table: "boards" | "columns" | "tickets" };
 }>> & QueryColumns<renameBoard.Row> & {
   readonly source: string;
   readonly "~standard": renameBoard.StandardQuery;
@@ -2298,12 +2302,12 @@ export declare namespace renameBoard {
   type Params = { name: string; id: string };
   type Row = { id: string; name: string };
   type QueryError = import("reylo").SqliteQueryError<{
-    "SQLITE_CONSTRAINT": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["board_id", "number"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["done"] | readonly ["from_id"] | readonly ["from_id", "type", "to_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["rowid"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["ticket_id", "tag"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
-    "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["done"] | readonly ["from_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
-    "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["done"] | readonly ["from_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
+    "SQLITE_CONSTRAINT": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["board_id", "number"] | readonly ["board_id", "position"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["from_id"] | readonly ["from_id", "type", "to_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["rowid"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["ticket_id", "tag"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
+    "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["from_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
+    "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["archived"] | readonly ["auto_release"] | readonly ["blocking"] | readonly ["board_id"] | readonly ["body"] | readonly ["claimed_at"] | readonly ["column_id"] | readonly ["created"] | readonly ["from_id"] | readonly ["holder"] | readonly ["id"] | readonly ["inverse"] | readonly ["name"] | readonly ["next_number"] | readonly ["number"] | readonly ["position"] | readonly ["rank"] | readonly ["rev"] | readonly ["stale_threshold_minutes"] | readonly ["tag"] | readonly ["ticket_id"] | readonly ["title"] | readonly ["to_id"] | readonly ["type"] | readonly ["updated"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
     "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["board_id", "id"] | readonly ["from_id", "type", "to_id"] | readonly ["id"] | readonly ["ticket_id"] | readonly ["ticket_id", "tag"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
     "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "boards" | "claims" | "columns" | "links" | "reltypes" | "tags" | "ticket_bodies" | "tickets" };
-    "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "number"] | readonly ["name"]; table: "boards" | "tickets" };
+    "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "number"] | readonly ["board_id", "position"] | readonly ["name"]; table: "boards" | "columns" | "tickets" };
   }>;
   interface StandardQuery { readonly query: { readonly columns: readonly [{ readonly name: "id"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "name"; decode(value: string | number | bigint | Uint8Array): string }] } }
 }
@@ -2329,11 +2333,12 @@ export const renameColumn = reylo.defineSqliteQuery({
   checks: reylo.checks,
   drivers: [reylo.effectSqliteDriver, reylo.durableObjectDriver, reylo.syncSqliteDriver, reylo.bunSqliteDriver, reylo.d1Driver],
 }) as Query<{ name: string; board_id: string; id: string }, { id: string; name: string }, "maybeOne", "sqlite", import("reylo").SqliteQueryError<{
-  "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
-  "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
-  "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+  "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["board_id", "position"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
+  "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+  "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
   "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["board_id", "id"]; table: "columns" };
   "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "columns" };
+  "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "position"]; table: "columns" };
 }>> & QueryColumns<renameColumn.Row> & {
   readonly source: string;
   readonly "~standard": renameColumn.StandardQuery;
@@ -2342,11 +2347,12 @@ export declare namespace renameColumn {
   type Params = { name: string; board_id: string; id: string };
   type Row = { id: string; name: string };
   type QueryError = import("reylo").SqliteQueryError<{
-    "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
-    "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
-    "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+    "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["board_id", "position"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
+    "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+    "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
     "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["board_id", "id"]; table: "columns" };
     "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "columns" };
+    "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "position"]; table: "columns" };
   }>;
   interface StandardQuery { readonly query: { readonly columns: readonly [{ readonly name: "id"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "name"; decode(value: string | number | bigint | Uint8Array): string }] } }
 }
@@ -2398,48 +2404,49 @@ export declare namespace renameTag {
  *
  * ```sql
  * update columns
- * set done = coalesce(:done::nullable(integer), done),
- *     auto_release = coalesce(:auto_release::nullable(integer), auto_release)
+ * set auto_release = coalesce(:auto_release::nullable(integer), auto_release)
  * where board_id = :board_id::text and id = :id::text
- * returning id, done, auto_release
+ * returning id, auto_release
  * ```
  */
 export const setColumnFlags = reylo.defineSqliteQuery({
-  sql: "-- A null flag is left as it is.\nupdate columns\nset done = coalesce(:done::nullable(integer), done),\n    auto_release = coalesce(:auto_release::nullable(integer), auto_release)\nwhere board_id = :board_id::text and id = :id::text\nreturning id, done, auto_release\n",
-  params: ["done","auto_release","board_id","id"],
+  sql: "-- A null flag is left as it is.\nupdate columns\nset auto_release = coalesce(:auto_release::nullable(integer), auto_release)\nwhere board_id = :board_id::text and id = :id::text\nreturning id, auto_release\n",
+  params: ["auto_release","board_id","id"],
   cardinality: "maybeOne",
-  text: "-- A null flag is left as it is.\nupdate columns\nset done = coalesce(CAST(? AS INTEGER), done),\n    auto_release = coalesce(CAST(? AS INTEGER), auto_release)\nwhere board_id = CAST(? AS TEXT) and id = CAST(? AS TEXT)\nreturning id, done, auto_release",
-  order: ["done","auto_release","board_id","id"],
-  marks: [[73,74],[128,129],[179,180],[204,205]],
-  inputs: {"done":{"type":{"kind":"integer","bits":64},"kind":"int","cast":"integer","nullable":true},"auto_release":{"type":{"kind":"integer","bits":64},"kind":"int","cast":"integer","nullable":true},"board_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false}},
-  columns: [["id","text"],["done","int"],["auto_release","int"]],
-  row: (v) => ({ "id": v[0], "done": v[1], "auto_release": v[2] }),
+  text: "-- A null flag is left as it is.\nupdate columns\nset auto_release = coalesce(CAST(? AS INTEGER), auto_release)\nwhere board_id = CAST(? AS TEXT) and id = CAST(? AS TEXT)\nreturning id, auto_release",
+  order: ["auto_release","board_id","id"],
+  marks: [[81,82],[132,133],[157,158]],
+  inputs: {"auto_release":{"type":{"kind":"integer","bits":64},"kind":"int","cast":"integer","nullable":true},"board_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false}},
+  columns: [["id","text"],["auto_release","int"]],
+  row: (v) => ({ "id": v[0], "auto_release": v[1] }),
   valueChecks: { nonFinite: reylo.nonFiniteCheck },
   source: "src/queries/columns/set_column_flags.sql",
   sqlcommenter: true,
   checks: reylo.checks,
   drivers: [reylo.effectSqliteDriver, reylo.durableObjectDriver, reylo.syncSqliteDriver, reylo.bunSqliteDriver, reylo.d1Driver],
-}) as Query<{ done?: number | null; auto_release?: number | null; board_id: string; id: string }, { id: string; done: number; auto_release: number }, "maybeOne", "sqlite", import("reylo").SqliteQueryError<{
-  "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
-  "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
-  "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+}) as Query<{ auto_release?: number | null; board_id: string; id: string }, { id: string; auto_release: number }, "maybeOne", "sqlite", import("reylo").SqliteQueryError<{
+  "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["board_id", "position"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
+  "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+  "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
   "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["board_id", "id"]; table: "columns" };
   "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "columns" };
+  "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "position"]; table: "columns" };
 }>> & QueryColumns<setColumnFlags.Row> & {
   readonly source: string;
   readonly "~standard": setColumnFlags.StandardQuery;
 };
 export declare namespace setColumnFlags {
-  type Params = { done?: number | null; auto_release?: number | null; board_id: string; id: string };
-  type Row = { id: string; done: number; auto_release: number };
+  type Params = { auto_release?: number | null; board_id: string; id: string };
+  type Row = { id: string; auto_release: number };
   type QueryError = import("reylo").SqliteQueryError<{
-    "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
-    "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
-    "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+    "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["board_id", "position"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
+    "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+    "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
     "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["board_id", "id"]; table: "columns" };
     "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "columns" };
+    "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "position"]; table: "columns" };
   }>;
-  interface StandardQuery { readonly query: { readonly columns: readonly [{ readonly name: "id"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "done"; decode(value: string | number | bigint | Uint8Array): number }, { readonly name: "auto_release"; decode(value: string | number | bigint | Uint8Array): number }] } }
+  interface StandardQuery { readonly query: { readonly columns: readonly [{ readonly name: "id"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "auto_release"; decode(value: string | number | bigint | Uint8Array): number }] } }
 }
 
 /**
@@ -2463,11 +2470,12 @@ export const setColumnPosition = reylo.defineSqliteQuery({
   checks: reylo.checks,
   drivers: [reylo.effectSqliteDriver, reylo.durableObjectDriver, reylo.syncSqliteDriver, reylo.bunSqliteDriver, reylo.d1Driver],
 }) as Query<{ position: number; board_id: string; id: string }, { id: string; position: number }, "maybeOne", "sqlite", import("reylo").SqliteQueryError<{
-  "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
-  "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
-  "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+  "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["board_id", "position"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
+  "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+  "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
   "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["board_id", "id"]; table: "columns" };
   "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "columns" };
+  "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "position"]; table: "columns" };
 }>> & QueryColumns<setColumnPosition.Row> & {
   readonly source: string;
   readonly "~standard": setColumnPosition.StandardQuery;
@@ -2476,11 +2484,12 @@ export declare namespace setColumnPosition {
   type Params = { position: number; board_id: string; id: string };
   type Row = { id: string; position: number };
   type QueryError = import("reylo").SqliteQueryError<{
-    "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
-    "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
-    "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+    "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["board_id", "position"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
+    "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+    "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
     "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["board_id", "id"]; table: "columns" };
     "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "columns" };
+    "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "position"]; table: "columns" };
   }>;
   interface StandardQuery { readonly query: { readonly columns: readonly [{ readonly name: "id"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "position"; decode(value: string | number | bigint | Uint8Array): number }] } }
 }
@@ -2581,46 +2590,97 @@ export declare namespace setTicketBody {
 }
 
 /**
- * Makes room for a column: moves every column at or after from_position by delta.
+ * Step 1 of making room for a column or closing a gap: moves every column at or after
+ * from_position to a negative position (-(position + delta) - 1). Positions are unique per board,
+ * and SQLite checks that row by row, so a column can't shift straight onto another's position.
  *
  * ```sql
- * update columns set position = position + :delta::integer
+ * update columns set position = -(position + :delta::integer) - 1
  * where board_id = :board_id::text and position >= :from_position::integer
  * ```
  */
-export const shiftColumns = reylo.defineSqliteQuery({
-  sql: "-- Makes room for a column: moves every column at or after from_position by delta.\nupdate columns set position = position + :delta::integer\nwhere board_id = :board_id::text and position >= :from_position::integer\n",
+export const shiftColumnsPark = reylo.defineSqliteQuery({
+  sql: "-- Step 1 of making room for a column or closing a gap: moves every column at or after\n-- from_position to a negative position (-(position + delta) - 1). Positions are unique per board,\n-- and SQLite checks that row by row, so a column can't shift straight onto another's position.\nupdate columns set position = -(position + :delta::integer) - 1\nwhere board_id = :board_id::text and position >= :from_position::integer\n",
   params: ["delta","board_id","from_position"],
   cardinality: "none",
-  text: "-- Makes room for a column: moves every column at or after from_position by delta.\nupdate columns set position = position + CAST(? AS INTEGER)\nwhere board_id = CAST(? AS TEXT) and position >= CAST(? AS INTEGER)",
+  text: "-- Step 1 of making room for a column or closing a gap: moves every column at or after\n-- from_position to a negative position (-(position + delta) - 1). Positions are unique per board,\n-- and SQLite checks that row by row, so a column can't shift straight onto another's position.\nupdate columns set position = -(position + CAST(? AS INTEGER)) - 1\nwhere board_id = CAST(? AS TEXT) and position >= CAST(? AS INTEGER)",
   order: ["delta","board_id","from_position"],
-  marks: [[129,130],[165,166],[197,198]],
+  marks: [[330,331],[371,372],[403,404]],
   inputs: {"delta":{"type":{"kind":"integer","bits":64},"kind":"int","cast":"integer","nullable":false},"board_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"from_position":{"type":{"kind":"integer","bits":64},"kind":"int","cast":"integer","nullable":false}},
   columns: [],
   valueChecks: { nonFinite: reylo.nonFiniteCheck },
-  source: "src/queries/columns/shift_columns.sql",
+  source: "src/queries/columns/shift_columns_park.sql",
   sqlcommenter: true,
   checks: reylo.checks,
   drivers: [reylo.effectSqliteDriver, reylo.durableObjectDriver, reylo.syncSqliteDriver, reylo.bunSqliteDriver, reylo.d1Driver],
 }) as Query<{ delta: number; board_id: string; from_position: number }, never, "none", "sqlite", import("reylo").SqliteQueryError<{
-  "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
-  "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
-  "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+  "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["board_id", "position"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
+  "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+  "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
   "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["board_id", "id"]; table: "columns" };
   "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "columns" };
-}>> & QueryColumns<shiftColumns.Row> & {
+  "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "position"]; table: "columns" };
+}>> & QueryColumns<shiftColumnsPark.Row> & {
   readonly source: string;
-  readonly "~standard": shiftColumns.StandardQuery;
+  readonly "~standard": shiftColumnsPark.StandardQuery;
 };
-export declare namespace shiftColumns {
+export declare namespace shiftColumnsPark {
   type Params = { delta: number; board_id: string; from_position: number };
   type Row = never;
   type QueryError = import("reylo").SqliteQueryError<{
-    "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
-    "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
-    "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["done"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+    "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["board_id", "position"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
+    "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+    "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
     "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["board_id", "id"]; table: "columns" };
     "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "columns" };
+    "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "position"]; table: "columns" };
+  }>;
+  interface StandardQuery { readonly query: { readonly columns: readonly [] } }
+}
+
+/**
+ * Step 2: brings the parked columns back to their final positions: -position - 1.
+ *
+ * ```sql
+ * update columns set position = -position - 1
+ * where board_id = :board_id::text and position < 0
+ * ```
+ */
+export const shiftColumnsSettle = reylo.defineSqliteQuery({
+  sql: "-- Step 2: brings the parked columns back to their final positions: -position - 1.\nupdate columns set position = -position - 1\nwhere board_id = :board_id::text and position < 0\n",
+  params: ["board_id"],
+  cardinality: "none",
+  text: "-- Step 2: brings the parked columns back to their final positions: -position - 1.\nupdate columns set position = -position - 1\nwhere board_id = CAST(? AS TEXT) and position < 0",
+  order: ["board_id"],
+  marks: [[149,150]],
+  inputs: {"board_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false}},
+  columns: [],
+  valueChecks: { nonFinite: reylo.nonFiniteCheck },
+  source: "src/queries/columns/shift_columns_settle.sql",
+  sqlcommenter: true,
+  checks: reylo.checks,
+  drivers: [reylo.effectSqliteDriver, reylo.durableObjectDriver, reylo.syncSqliteDriver, reylo.bunSqliteDriver, reylo.d1Driver],
+}) as Query<{ board_id: string }, never, "none", "sqlite", import("reylo").SqliteQueryError<{
+  "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["board_id", "position"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
+  "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+  "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+  "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["board_id", "id"]; table: "columns" };
+  "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "columns" };
+  "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "position"]; table: "columns" };
+}>> & QueryColumns<shiftColumnsSettle.Row> & {
+  readonly source: string;
+  readonly "~standard": shiftColumnsSettle.StandardQuery;
+};
+export declare namespace shiftColumnsSettle {
+  type Params = { board_id: string };
+  type Row = never;
+  type QueryError = import("reylo").SqliteQueryError<{
+    "SQLITE_CONSTRAINT": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["board_id", "id"] | readonly ["board_id", "position"] | readonly ["id"] | readonly ["name"] | readonly ["position"] | readonly ["rowid"]; table: "columns" };
+    "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+    "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["auto_release"] | readonly ["board_id"] | readonly ["id"] | readonly ["name"] | readonly ["position"]; table: "columns" };
+    "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["board_id", "id"]; table: "columns" };
+    "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "columns" };
+    "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "position"]; table: "columns" };
   }>;
   interface StandardQuery { readonly query: { readonly columns: readonly [] } }
 }

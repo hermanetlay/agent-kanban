@@ -44,9 +44,10 @@ describe("backup", () => {
     await withCore(
       Effect.gen(function* () {
         yield* seedF2();
+        const backup = yield* Backup;
         const home = yield* tmpKbHome();
         const dir = yield* storeDir();
-        const path = yield* Backup.create();
+        const path = (yield* backup.create({})) as string;
         expect(path).toMatch(/kb-backup-.+\.sqlite$/);
         expect(existsSync(path)).toBe(true);
         expect(path.startsWith(dir)).toBe(false);
@@ -60,26 +61,29 @@ describe("backup", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
+        const backup = yield* Backup;
         const to = tmp();
         chmodSync(to, 0o555);
         try {
-          yield* expectError(Backup.create({ to }), "backup_failed", 50);
+          yield* expectError(backup.create({ to }), "backup_failed", 50);
         } finally {
           chmodSync(to, 0o755);
         }
         expect(readdirSync(to)).toEqual([]);
       }),
-    ));
+    ),
+  );
 
   test("TC-BAK-005 an existing destination is never overwritten", () =>
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
+        const backup = yield* Backup;
         const to = tmp();
-        const first = yield* Backup.create({ to });
+        const first = (yield* backup.create({ to })) as string;
         const before = readFileSync(first);
         // Same clock => same name. OQ-33: same-second collision is pinned as failure.
-        yield* expectError(Backup.create({ to }), "backup_failed", 50);
+        yield* expectError(backup.create({ to }), "backup_failed", 50);
         expect(readFileSync(first).equals(before)).toBe(true);
         expect(readdirSync(to)).toHaveLength(1);
       }),
@@ -89,11 +93,12 @@ describe("backup", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
+        const backup = yield* Backup;
         const to = tmp();
-        const path = yield* Backup.create({ to });
+        const path = (yield* backup.create({ to })) as string;
         expect(path.startsWith(to)).toBe(true);
         yield* expectError(
-          Backup.create({ to: join(to, "missing", "deeper") }),
+          backup.create({ to: join(to, "missing", "deeper") }),
           "invalid_input",
           2,
         );
@@ -105,11 +110,12 @@ describe("backup", () => {
       Effect.gen(function* () {
         yield* seedF2();
         yield* claimAs("LPF1-2", "agent-a");
+        const backup = yield* Backup;
         const dir = yield* storeDir();
         mkdirSync(join(dir, "migrations-backup"), { recursive: true });
         writeFileSync(join(dir, "kb-backup-old.sqlite"), "old");
         const to = tmp();
-        const path = yield* Backup.create({ to });
+        const path = (yield* backup.create({ to })) as string;
         expect(readdirSync(to)).toEqual([path.split("/").pop() as string]);
         const copy = counts(path);
         expect(copy.tickets).toBeGreaterThan(0);
@@ -122,7 +128,8 @@ describe("backup", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
-        const path = yield* Backup.create({ to: tmp() });
+        const backup = yield* Backup;
+        const path = (yield* backup.create({ to: tmp() })) as string;
         const db = new Database(path, { readonly: true });
         const v = (
           db.query("PRAGMA user_version").get() as { user_version: number }
@@ -131,7 +138,14 @@ describe("backup", () => {
         expect(v).toBeGreaterThanOrEqual(1);
         // A build that expects version 2 refuses it with schema_outdated.
         yield* expectError(
-          withExpectedVersion(2, path, Backup.create({ to: tmp() })),
+          withExpectedVersion(
+            2,
+            path,
+            Effect.gen(function* () {
+              const b = yield* Backup;
+              return yield* b.create({ to: tmp() });
+            }),
+          ),
           "schema_outdated",
           30,
         );

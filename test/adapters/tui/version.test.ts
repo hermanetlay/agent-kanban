@@ -22,13 +22,12 @@ describe("TUI version check", () => {
       const before = await dbSnapshot();
       await tui.start();
       const state = tui.state();
-      expect(state.status).toContain(String(v));
-      expect(state.status).toContain("1");
+      expect(state.status).toMatch(new RegExp(`\\b${v}\\b`));
+      expect(state.status).toMatch(/\b1\b/);
       expect(tui.exitRequest()).toEqual({ code: exit, error: code });
       const calls: string[] = tui.calls().map((c: any) => c.operation);
-      expect(
-        calls.every((c) => c === "schemaStatus") || calls.length <= 1,
-      ).toBe(true);
+      expect(calls.length).toBeGreaterThan(0);
+      expect(calls.every((c) => c === "schemaStatus")).toBe(true);
       expect(await dbSnapshot()).toEqual(before);
     },
   );

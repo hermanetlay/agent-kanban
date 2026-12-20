@@ -19,7 +19,7 @@ describe("ticket commands", () => {
       "--tag",
       "b",
       "--link",
-      "depends-on:LPF1-1",
+      "depends-on:LPF1-1", // RFC-0005 §2: --link <type>:<target-id>
     ]);
     expect(r.exit).toBe(0);
     const id = json(r.stdout).id ?? json(r.stdout).ticket?.id;
@@ -35,17 +35,27 @@ describe("ticket commands", () => {
 
   test("TC-CLI-014 the ten ticket commands", async () => {
     const home = await seedF2();
+    // claim first so history has an entry to compare
+    const claim = await kb(home, [
+      "ticket",
+      "claim",
+      "LPF1-1",
+      "--as",
+      "agent-a",
+    ]);
+    expect(claim.exit).toBe(0);
+
     const cmds: string[][] = [
       ["ticket", "list"],
       ["ticket", "get", "LPF1-1"],
       ["ticket", "update", "LPF1-1", "--title", "Renamed"],
       ["ticket", "move", "LPF1-1", "--column", "todo"],
-      ["ticket", "comment", "LPF1-1", "hello"],
+      ["ticket", "link", "LPF1-3", "depends-on", "LPF1-1"],
+      ["ticket", "unlink", "LPF1-3", "depends-on", "LPF1-1"],
+      ["ticket", "next", "--column", "todo"], // OQ-12: next takes no holder
+      ["ticket", "archive", "LPF1-4"],
       ["ticket", "history", "LPF1-1"],
       ["ticket", "stale"],
-      ["ticket", "export", "LPF1-1"],
-      ["ticket", "archive", "LPF1-4"],
-      ["ticket", "next", "--as", "agent-a"],
     ];
     for (const c of cmds) {
       const t = await kb(home, c, { tty: true });
@@ -54,9 +64,31 @@ describe("ticket commands", () => {
       expect(p.exit).toBe(0);
       expect(t.stdout.length).toBeGreaterThan(0);
     }
+
     const stale = await kb(home, ["ticket", "stale"]);
     const listStale = await kb(home, ["ticket", "list", "--stale"]);
     expect(stale.stdout).toBe(listStale.stdout);
+
+    // history equals getClaimHistory (RFC-0005 §2 / TC-CLI-014)
+    // TODO: compare with getClaimHistory (client-vs-CLI deep-equal) once the CLI harness
+    // exposes a client on the same store (C-H1/C-M25).
+    const history = await kb(home, ["ticket", "history", "LPF1-1", "--json"]);
+    expect(history.exit).toBe(0);
+    const h = json(history.stdout);
+    const entries = Array.isArray(h) ? h : (h.entries ?? h.history ?? []);
+    expect(entries.length).toBeGreaterThan(0);
+    // the claim we made is present: a claim by agent-a for LPF1-1 (ticket_id per RFC-0002 §3)
+    const claimEntry = entries.find((e: any) => {
+      const holder = e.holder ?? e.by ?? e.agent ?? e.claimed_by ?? e.claimedBy;
+      const ticket =
+        e.ticket_id ?? e.ticketId ?? e.ticket ?? e.id ?? e.ticketID;
+      const isClaimByA = holder === "agent-a";
+      const isForTicket = ticket === "LPF1-1";
+      return isClaimByA && isForTicket;
+    });
+    expect(claimEntry).toBeDefined();
+    const action = claimEntry.action ?? claimEntry.type ?? claimEntry.event;
+    if (action !== undefined) expect(String(action)).toMatch(/claim/i);
   });
 
   test("TC-CLI-015 archive and purge are separate commands", async () => {
@@ -81,25 +113,20 @@ describe("ticket commands", () => {
   });
 
   test("TC-CLI-018 ticket next output", async () => {
-    const r = await kb(await seedF2(), [
-      "ticket",
-      "next",
-      "--as",
-      "a",
-      "--json",
-    ]);
+    // OQ-12: next takes no holder. It is scoped to one column (decided 2026-12-20).
+    const next = ["ticket", "next", "--column", "todo", "--json"];
+    const r = await kb(await seedF2(), next);
     expect(r.exit).toBe(0);
     const v = json(r.stdout);
-    expect((v.ticket ?? v).id).toBe("LPF1-1");
+    expect((v.ticket ?? v).id).toBe("LPF1-2");
 
-    const empty = await kb(await seedF1(), [
-      "ticket",
-      "next",
-      "--as",
-      "a",
-      "--json",
-    ]);
+    const empty = await kb(await seedF1(), next);
     expect(empty.exit).toBe(0);
     expect(empty.stdout.trim()).toBe("null");
+
+    // Without a column there is nothing to scope to.
+    const noColumn = await kb(await seedF2(), ["ticket", "next", "--json"]);
+    expect(noColumn.exit).toBe(2);
+    expect(errOf(noColumn).code).toBe("invalid_input");
   });
 });

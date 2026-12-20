@@ -5,9 +5,13 @@ import { errOf, kb } from "./helpers.ts";
 describe("board selection", () => {
   test("TC-CLI-008 flag, environment, only board", async () => {
     const f3 = await seedF3();
-    const flag = await kb(f3, ["ticket", "list", "--board", "LPF1"]);
+    // flag wins over KB_BOARD (OQ-3 / RFC-0005 §3)
+    const flag = await kb(f3, ["ticket", "list", "--board", "LPF1"], {
+      env: { KB_BOARD: "OT1" },
+    });
     expect(flag.exit).toBe(0);
     expect(flag.stdout).toContain("LPF1");
+    expect(flag.stdout).not.toContain("OT1-");
 
     const env = await kb(f3, ["ticket", "list"], { env: { KB_BOARD: "OT1" } });
     expect(env.exit).toBe(0);
@@ -28,13 +32,15 @@ describe("board selection", () => {
     expect(unknownId.exit).toBe(10);
     expect(errOf(unknownId).code).toBe("board_not_found");
 
+    // a board name is not an ID (even if it exists)
     const unknownName = await kb(f3, [
       "ticket",
       "list",
       "--board",
-      "No Such Board",
+      "Learning Platform FE",
     ]);
     expect(unknownName.exit).toBe(10);
+    expect(errOf(unknownName).code).toBe("board_not_found");
   });
 
   test("TC-CLI-038 a name that looks like an ID, and IDs in lowercase", async () => {

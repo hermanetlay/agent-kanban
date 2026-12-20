@@ -55,23 +55,41 @@ describe("schema version check", () => {
   test.each([0, 2])(
     "TC-VER-004 kb --version and kb migrate run regardless (user_version %i)",
     async (version) => {
-      const { withCore, seedF2, dbSnapshot, expectError } = await sup();
-      const { versionInfo } = await load("../../src/version.ts");
-      await withCore(async (core: any) => {
-        await seedF2();
-        await setVersion(version);
-        const before = await dbSnapshot();
-        const info = await versionInfo();
-        expect(info).toHaveProperty("app");
-        expect(info).toHaveProperty("schema");
-        const status = await core.client.schemaStatus();
-        expect(status.stored).toBe(version);
-        expect(status.expected).toBe(1);
-        expect(typeof status.state).toBe("string");
-        // errors.md section 2: kb migrate is reserved, fails not_available (exit 9)
-        await expectError(core.migrateHandler(), "not_available", 9);
-        expect(await dbSnapshot()).toEqual(before);
-      });
+      const { withCore, seedF2, dbSnapshot, runCli, Handle, rawSql } =
+        await sup();
+      const { versionLine } = await load("../../src/version.ts");
+      const { Effect } = await load("effect");
+      await withCore(
+        Effect.gen(function* () {
+          const h = yield* Handle;
+          yield* seedF2();
+          yield* rawSql(`PRAGMA user_version = ${version}`);
+          const before = yield* dbSnapshot();
+          const line = versionLine();
+          expect(typeof line).toBe("string");
+          expect(line).toMatch(/^kb \S+/);
+          // schemaStatus is a version-exempt operation and must run against this seeded store.
+          // Keep the PRAGMA read as a setup check on this store's version.
+          const [row] = (yield* rawSql("PRAGMA user_version")) as Array<{
+            user_version: number;
+          }>;
+          expect((row as any)?.user_version).toBe(version);
+          const status = yield* Effect.promise(async () => {
+            const mod = await load("../../src/client/index.ts");
+            return mod.schemaStatus();
+          });
+          expect(status.stored).toBe(version);
+          expect(status.expected).toBe(1);
+          expect(typeof status.state).toBe("string");
+          // errors.md section 2: kb migrate is reserved, fails not_available (exit 9)
+          // Pass the seeded store's home so migrate runs against this store, not a fresh one.
+          const migrateRes = yield* Effect.promise(() =>
+            runCli(["migrate"], { home: h.kb }),
+          );
+          expect(migrateRes.exit).toBe(9);
+          expect(yield* dbSnapshot()).toEqual(before);
+        }),
+      );
     },
   );
 

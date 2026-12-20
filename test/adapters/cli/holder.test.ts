@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { seedF2 } from "../../support/index.ts";
 import { errOf, kb } from "./helpers.ts";
 
+// `ticket next` takes no holder (OQ-12), so it is not in this list.
 const commands: Array<[string, string[]]> = [
   ["claim", ["ticket", "claim", "LPF1-1"]],
   ["release", ["ticket", "release", "LPF1-1"]],
-  ["next", ["ticket", "next"]],
   ["board release-claims", ["board", "release-claims"]],
 ];
 

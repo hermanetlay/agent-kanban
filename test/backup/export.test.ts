@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { cliCommandTree } from "../../src/adapters/cli/index.ts";
-import { Boards, Export, Links, Tags, Tickets } from "../../src/core/index.ts";
+import { Boards, Export, Links, Tickets } from "../../src/core/index.ts";
 import {
   claimAs,
   expectError,
@@ -29,11 +29,12 @@ const countIn = (column: string, count: number) =>
 
 const seedExport = Effect.gen(function* () {
   yield* seedF2();
-  yield* Tickets.update("LPF1-1", { tags_add: ["ui"] });
+  const tickets = yield* Tickets;
   const links = yield* Links;
+  yield* tickets.update({ id: "LPF1-1", tags_add: ["ui"] });
   yield* links.link({ from: "LPF1-1", type: "depends-on", to: "LPF1-2" });
   yield* claimAs("LPF1-2", "agent-zed");
-  yield* Tickets.archive("LPF1-3");
+  yield* tickets.archive({ id: "LPF1-3" });
 });
 
 describe("export", () => {
@@ -41,8 +42,9 @@ describe("export", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedExport;
+        const exp = yield* Export;
         const to = tmp();
-        yield* Export.board("LPF1", { to });
+        yield* exp.board({ board: "LPF1", to });
         const readme = readFileSync(join(to, "LPF1", "README.md"), "utf8");
         expect(readme).toContain("Learning Platform FE");
         expect(readme).toContain("LPF1");
@@ -69,8 +71,9 @@ describe("export", () => {
     await withCore(
       Effect.gen(function* () {
         yield* seedF1();
+        const exp = yield* Export;
         yield* expectError(
-          Export.board(undefined as never, { to: tmp() }),
+          exp.board({ board: undefined as never, to: tmp() }),
           "board_required",
           3,
         );
@@ -79,13 +82,14 @@ describe("export", () => {
     await withCore(
       Effect.gen(function* () {
         yield* seedF3();
+        const exp = yield* Export;
         yield* expectError(
-          Export.board(undefined as never, { to: tmp() }),
+          exp.board({ board: undefined as never, to: tmp() }),
           "board_required",
           3,
         );
         yield* expectError(
-          Export.board("ZZZ9", { to: tmp() }),
+          exp.board({ board: "ZZZ9", to: tmp() }),
           "board_not_found",
           10,
         );
@@ -97,28 +101,40 @@ describe("export", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
+        const exp = yield* Export;
+        const tickets = yield* Tickets;
         const to = tmp();
-        yield* Export.board("LPF1", { to });
+        yield* exp.board({ board: "LPF1", to });
         for (const name of files(to)) {
           const id = /^(LPF1-\d+)-/.exec(name)?.[1] as string;
           const text = readFileSync(join(to, "LPF1", name), "utf8");
-          expect(text).toBe(yield* Tickets.export(id));
-          const rev = (yield* Tickets.get(id)).rev;
-          yield* Tickets.updateFromMarkdown(text);
-          expect((yield* Tickets.get(id)).rev).toBe(rev);
+          expect(text).toBe(yield* tickets.export({ id }));
+          const rev = ((yield* tickets.get({ id })) as { rev: number }).rev;
+          yield* tickets.updateFromMarkdown({ id, text });
+          expect(((yield* tickets.get({ id })) as { rev: number }).rev).toBe(
+            rev,
+          );
         }
         const first = readFileSync(
           join(to, "LPF1", files(to)[0] as string),
           "utf8",
         );
-        const before = (yield* rawSql("SELECT count(*) AS n FROM tickets"))[0]
-          .n;
-        yield* Tickets.createFromMarkdown(
-          first.replace(/^id:.*\n/m, "").replace(/^rev:.*\n/m, ""),
-        );
-        expect((yield* rawSql("SELECT count(*) AS n FROM tickets"))[0].n).toBe(
-          before + 1,
-        );
+        const before = (
+          (yield* rawSql("SELECT count(*) AS n FROM tickets"))[0] as {
+            n: number;
+          }
+        ).n;
+        yield* tickets.createFromMarkdown({
+          board: "LPF1",
+          text: first.replace(/^id:.*\n/m, "").replace(/^rev:.*\n/m, ""),
+        });
+        expect(
+          (
+            (yield* rawSql("SELECT count(*) AS n FROM tickets"))[0] as {
+              n: number;
+            }
+          ).n,
+        ).toBe(before + 1);
       }),
     ));
 
@@ -126,8 +142,9 @@ describe("export", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedExport;
+        const exp = yield* Export;
         const to = tmp();
-        yield* Export.board("LPF1", { to, includeArchived: true });
+        yield* exp.board({ board: "LPF1", to, includeArchived: true });
         const name = files(to).find((n) => n.startsWith("LPF1-3-"));
         expect(name).toBeDefined();
         expect(
@@ -140,11 +157,12 @@ describe("export", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedExport;
+        const exp = yield* Export;
         const claim = (yield* rawSql(
           "SELECT holder, claimed_at FROM claims",
-        ))[0];
+        ))[0] as { holder: string; claimed_at: string };
         const to = tmp();
-        yield* Export.board("LPF1", { to, includeArchived: true });
+        yield* exp.board({ board: "LPF1", to, includeArchived: true });
         for (const n of readdirSync(join(to, "LPF1"))) {
           const text = readFileSync(join(to, "LPF1", n), "utf8");
           expect(text).not.toContain(claim.holder);
@@ -157,23 +175,34 @@ describe("export", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF1();
-        for (const title of ["日本語", "!!!", "x".repeat(300)])
-          yield* Tickets.create({ board: "LPF1", title });
-        yield* Boards.create({ name: "Empty Board" });
+        const tickets = yield* Tickets;
+        const boards = yield* Boards;
+        const exp = yield* Export;
+        // 300-char title is over the 200-char limit (OQ-18 / B14); use the max valid length.
+        for (const title of ["日本語", "!!!", "x".repeat(200)])
+          yield* tickets.create({ board: "LPF1", title });
+        yield* boards.create({ name: "Empty Board" });
         const to = tmp();
-        yield* Export.board("LPF1", { to });
+        yield* exp.board({ board: "LPF1", to });
         const f = files(to);
         expect(new Set(f).size).toBe(f.length);
         for (const n of f) {
           expect(n).toMatch(/^LPF1-\d+/);
           expect(Buffer.byteLength(n)).toBeLessThanOrEqual(255);
         }
-        const emptyId = (yield* Boards.list())[1]?.id as string;
-        yield* Export.board(emptyId, { to });
+        const emptyId = ((yield* boards.list()) as { id: string }[])[1]
+          ?.id as string;
+        yield* exp.board({ board: emptyId, to });
         const emptyReadme = join(to, emptyId, "README.md");
         expect(existsSync(emptyReadme)).toBe(true);
         const emptyText = readFileSync(emptyReadme, "utf8");
-        for (const column of ["backlog", "todo", "in-progress", "review", "done"])
+        for (const column of [
+          "backlog",
+          "todo",
+          "in-progress",
+          "review",
+          "done",
+        ])
           expect(emptyText).toMatch(countIn(column, 0));
         expect(files(to, emptyId)).toHaveLength(0);
       }),

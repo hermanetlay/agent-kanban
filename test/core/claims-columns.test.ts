@@ -3,11 +3,11 @@ import { Effect } from "effect";
 import { Boards, Tickets } from "../../src/core/index.ts";
 import {
   claimAs,
+  expectFault,
   rawSql,
   seedF2,
   snapshot,
   withCore,
-  withFault,
 } from "../support/index.ts";
 
 const claimRow = (id: string) =>
@@ -20,8 +20,9 @@ describe("claims and flagged columns", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
+        const tickets = yield* Tickets;
         yield* claimAs("LPF1-4", "agent-a");
-        yield* Tickets.move({ id: "LPF1-4", column: "done" });
+        yield* tickets.move({ id: "LPF1-4", column: "done" });
         expect(yield* claimRow("LPF1-4")).toEqual([]);
         const log = (yield* logRows("LPF1-4")).filter(
           (r) => r.action === "auto-release",
@@ -39,14 +40,10 @@ describe("claims and flagged columns", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
+        const tickets = yield* Tickets;
         yield* claimAs("LPF1-4", "agent-a");
         const before = yield* snapshot();
-        const exit = yield* Effect.exit(
-          Tickets.move({ id: "LPF1-4", column: "done" }).pipe(
-            Effect.provide(withFault("tickets.move.after-claim-delete")),
-          ),
-        );
-        expect(exit._tag).toBe("Failure");
+        yield* expectFault(tickets.move({ id: "LPF1-4", column: "done" }));
         expect(yield* snapshot()).toEqual(before);
         const [t] = yield* rawSql(
           "select column_id from tickets where id='LPF1-4'",
@@ -54,28 +51,31 @@ describe("claims and flagged columns", () => {
         expect(t?.column_id).toBe("in-progress");
         expect(yield* claimRow("LPF1-4")).toHaveLength(1);
       }),
+      { fault: "tickets.move.after-claim-delete" },
     ));
 
   test("TC-COL-012 no release on a same-column reorder", () =>
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
+        const boards = yield* Boards;
+        const tickets = yield* Tickets;
         // Move first, while done has no auto-release, then claim and flag.
-        yield* Boards.setColumnFlags({
+        yield* boards.setColumnFlags({
           board: "LPF1",
           column: "done",
           auto_release: false,
         });
-        yield* Tickets.move({ id: "LPF1-4", column: "done" });
-        yield* Tickets.move({ id: "LPF1-3", column: "done" });
+        yield* tickets.move({ id: "LPF1-4", column: "done" });
+        yield* tickets.move({ id: "LPF1-3", column: "done" });
         yield* claimAs("LPF1-4", "agent-a");
-        yield* Boards.setColumnFlags({
+        yield* boards.setColumnFlags({
           board: "LPF1",
           column: "done",
           auto_release: true,
         });
         const logBefore = yield* logRows("LPF1-4");
-        yield* Tickets.reorder({ id: "LPF1-4", before: "LPF1-3" });
+        yield* tickets.move({ id: "LPF1-4", before: "LPF1-3" });
         expect(yield* claimRow("LPF1-4")).toHaveLength(1);
         expect(yield* logRows("LPF1-4")).toEqual(logBefore);
       }),
@@ -85,16 +85,18 @@ describe("claims and flagged columns", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
-        yield* Tickets.move({ id: "LPF1-4", column: "review" });
+        const boards = yield* Boards;
+        const tickets = yield* Tickets;
+        yield* tickets.move({ id: "LPF1-4", column: "review" });
         yield* claimAs("LPF1-4", "agent-a");
-        yield* Boards.setColumnFlags({
+        yield* boards.setColumnFlags({
           board: "LPF1",
           column: "review",
           auto_release: true,
         });
         expect(yield* claimRow("LPF1-4")).toHaveLength(1);
-        yield* Tickets.move({ id: "LPF1-4", column: "todo" });
-        yield* Tickets.move({ id: "LPF1-4", column: "review" });
+        yield* tickets.move({ id: "LPF1-4", column: "todo" });
+        yield* tickets.move({ id: "LPF1-4", column: "review" });
         expect(yield* claimRow("LPF1-4")).toEqual([]);
         const auto = (yield* logRows("LPF1-4")).filter(
           (r) => r.action === "auto-release",
@@ -107,9 +109,10 @@ describe("claims and flagged columns", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
+        const tickets = yield* Tickets;
         yield* claimAs("LPF1-4", "agent-a");
         for (const column of ["review", "todo"]) {
-          yield* Tickets.move({ id: "LPF1-4", column });
+          yield* tickets.move({ id: "LPF1-4", column });
           expect(yield* claimRow("LPF1-4")).toHaveLength(1);
         }
         const log = yield* logRows("LPF1-4");
@@ -121,7 +124,8 @@ describe("claims and flagged columns", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
-        yield* Tickets.move({ id: "LPF1-4", column: "done" });
+        const tickets = yield* Tickets;
+        yield* tickets.move({ id: "LPF1-4", column: "done" });
         expect(yield* claimRow("LPF1-4")).toEqual([]);
         expect(yield* logRows("LPF1-4")).toEqual([]);
       }),

@@ -1,8 +1,7 @@
 import { expect, test } from "bun:test";
-import { tmpKbHome, withMcp } from "../../support/index.ts";
+import { withMcp } from "../../support/index.ts";
 
 test("TC-MCP-004 create_board", async () => {
-  await tmpKbHome();
   await withMcp({}, async (mcp) => {
     const first = await mcp.callTool("create_board", {
       name: "Learning Platform FE",

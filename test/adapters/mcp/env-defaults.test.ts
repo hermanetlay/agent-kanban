@@ -36,18 +36,18 @@ describe("MCP environment defaults", () => {
       expect(e.message).toContain("LPF1");
       expect(e.message).toContain("OT1");
 
-      const claim = await mcp.callTool("claim_ticket", {
-        id: "LPF1-2",
-        board: "LPF1",
-      });
+      const claim = await mcp.callTool("claim_ticket", { id: "LPF1-2" });
       expect(claim.isError).toBe(true);
       expect((claim.structuredContent as Err).code).toBe("invalid_input");
       expect((claim.structuredContent as Err).message).toContain("holder");
 
       // next_ticket needs no holder: it fails on the board only
-      const next = await mcp.callTool("next_ticket", {});
+      const next = await mcp.callTool("next_ticket", { column: "todo" });
       expect((next.structuredContent as Err).code).toBe("board_required");
-      const nextOk = await mcp.callTool("next_ticket", { board: "LPF1" });
+      const nextOk = await mcp.callTool("next_ticket", {
+        board: "LPF1",
+        column: "todo",
+      });
       expect(nextOk.isError).toBeFalsy();
     });
     const f1 = await seedF1();

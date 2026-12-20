@@ -2,6 +2,7 @@
 // because the CLI, MCP, TUI and serve modules are not built yet. The assumed
 // entry points are named in each helper; the owners of the adapters adjust
 // them here if the real API differs.
+import { Database } from "bun:sqlite";
 import {
   chmodSync,
   readdirSync,
@@ -9,9 +10,10 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
-import { Effect } from "effect";
-import { loadCore, tmpKbHome } from "./core.ts";
+import { dirname, join } from "node:path";
+import { BunServices } from "@effect/platform-bun";
+import { Effect, Layer, ManagedRuntime } from "effect";
+import { Handle, type KbHome, loadCore, seedF3, tmpKbHome } from "./core.ts";
 import { tmpDirTracked } from "./tmp.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: adapters are loaded loosely until they exist
@@ -23,11 +25,32 @@ export interface CliResult {
   exit: number;
 }
 
+/** The environment for a `tmpKbHome()`, with `extra` applied (undefined removes a key). */
+const homeEnv = (
+  kb: KbHome,
+  extra: Record<string, string | undefined> = {},
+): Record<string, string> => {
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (v !== undefined) env[k] = v;
+  }
+  env.KB_HOME = kb.home;
+  env.HOME = join(dirname(kb.home), "home");
+  env.XDG_DATA_HOME = kb.xdgData;
+  env.XDG_CONFIG_HOME = kb.xdgConfig;
+  for (const [k, v] of Object.entries(extra)) {
+    if (v === undefined) delete env[k];
+    else env[k] = v;
+  }
+  return env;
+};
+
 /**
  * Calls the CLI entry point in-process against a `tmpKbHome()`. Assumes
  * `src/adapters/cli/index.ts` exports `run(argv, io): Promise<number>` where
- * `io = {stdout(s), stderr(s), tty, stdin, env}`. `tty: true` selects readable text,
- * `false` selects JSON. Pass `home` to reuse a store across calls.
+ * `io = {stdout(s), stderr(s), tty, stdin, env, client?}`. `tty: true` selects readable
+ * text, `false` selects JSON. Pass `home` to reuse a store across calls, and `client`
+ * (a `KanbanClient` layer) to inject a client for the unexpected-error case.
  */
 export const runCli = async (
   args: string[],
@@ -35,18 +58,16 @@ export const runCli = async (
     env?: Record<string, string | undefined>;
     tty?: boolean;
     stdin?: string;
-    home?: ReturnType<typeof tmpKbHome>;
+    home?: KbHome;
+    client?: Any;
   } = {},
 ): Promise<CliResult> => {
   const extra = Object.fromEntries(
     Object.entries(opts.env ?? {}).filter(([, v]) => v !== undefined),
   ) as Record<string, string>;
   const kb = opts.home ?? tmpKbHome(extra);
-  const savedEnv = new Map<string, string | undefined>();
-  for (const [k, v] of Object.entries(opts.env ?? {})) {
-    savedEnv.set(k, process.env[k]);
-    if (v === undefined) delete process.env[k];
-    else process.env[k] = v;
+  if (typeof kb.home !== "string") {
+    throw new Error("runCli: home must be a KbHome from tmpKbHome()");
   }
   try {
     const cli = (await import("../../src/adapters/cli/index.ts")) as Any;
@@ -54,11 +75,6 @@ export const runCli = async (
       throw new Error("CLI entry point `run` is not built yet");
     let stdout = "";
     let stderr = "";
-    const env: Record<string, string> = { ...process.env };
-    for (const [k, v] of Object.entries(opts.env ?? {})) {
-      if (v === undefined) delete env[k];
-      else env[k] = v;
-    }
     const exit = await cli.run(args, {
       stdout: (s: string) => {
         stdout += s;
@@ -68,14 +84,11 @@ export const runCli = async (
       },
       tty: opts.tty ?? false,
       stdin: opts.stdin ?? "",
-      env,
+      env: homeEnv(kb, opts.env),
+      client: opts.client,
     });
     return { stdout, stderr, exit };
   } finally {
-    for (const [k, v] of savedEnv) {
-      if (v === undefined) delete process.env[k];
-      else process.env[k] = v;
-    }
     if (!opts.home) kb.restore();
   }
 };
@@ -90,34 +103,130 @@ export interface McpHandle {
   ) => Promise<{
     isError?: boolean;
     content: { type: string; text: string }[];
+    structuredContent?: unknown;
   }>;
   close: () => Promise<void>;
 }
 
+export interface McpOptions {
+  /** A store home (for example from `seedF2()`); `store` is an accepted alias. */
+  home?: KbHome;
+  store?: KbHome;
+  env?: Record<string, string | undefined>;
+  /** Sets `PRAGMA user_version` on the store before starting the server. */
+  userVersion?: number;
+  /** Store-level failure fixture: `outdated` (version 0), `too_new` (version 2), `locked` (exclusive write lock). */
+  storeState?: "outdated" | "too_new" | "locked";
+  /** A `KanbanClient` layer override. */
+  client?: Any;
+}
+
+const setUserVersion = (file: string, version: number): void => {
+  const db = new Database(file);
+  try {
+    db.run(`PRAGMA user_version = ${version}`);
+  } finally {
+    db.close();
+  }
+};
+
+const lockStore = (file: string): (() => void) => {
+  const db = new Database(file);
+  try {
+    db.run("PRAGMA busy_timeout = 0");
+    db.run("BEGIN EXCLUSIVE");
+  } catch (err) {
+    db.close();
+    throw err;
+  }
+  return () => {
+    try {
+      db.run("ROLLBACK");
+    } catch {
+      // already rolled back
+    }
+    db.close();
+  };
+};
+
+/** Seeds the store home `kb` with `seed` (for example `seedF2()`) at clock T0. */
+export const seedHome = async (kb: KbHome, seed: Any): Promise<void> => {
+  const { mkdirSync } = await import("node:fs");
+  const { withClock, T0 } = await import("./clock.ts");
+  const { SqliteLive } = await import("../../src/core/sqlite.ts");
+  const { migrate } = await import("../../src/core/migrations.ts");
+  const { BunServices } = await import("@effect/platform-bun");
+  mkdirSync(kb.home, { recursive: true });
+  const core = await loadCore();
+  const handle = Layer.succeed(Handle, { kb, core: core !== undefined });
+  let layer: Any;
+  if (core) {
+    const base = core.CoreLive.pipe(Layer.provide(BunServices.layer));
+    const own = SqliteLive(kb.file).pipe(Layer.provide(base));
+    layer = Layer.mergeAll(base, own, handle);
+  } else {
+    const own = Layer.effectDiscard(migrate).pipe(
+      Layer.provideMerge(SqliteLive(kb.file)),
+    );
+    layer = Layer.mergeAll(own, handle);
+  }
+  const run = Effect.gen(function* () {
+    yield* Handle;
+    yield* seed;
+  });
+  await Effect.runPromise(
+    Effect.scoped(
+      run.pipe(withClock(T0), Effect.provide(layer)),
+    ) as Effect.Effect<void, never>,
+  );
+};
+
 /**
- * Starts the MCP server in-process on a linked transport pair (McpTest, RFC-0006 §6).
- * Assumes `src/adapters/mcp/index.ts` exports `startTest({env}): Promise<McpHandle>`.
+ * Starts the MCP server in-process on a linked transport pair (McpTest, RFC-0006 §6),
+ * runs `body` with its handle, and closes the server (and the temp home, when it made
+ * one) in `finally`. Assumes `src/adapters/mcp/index.ts` exports
+ * `startTest({env, client?}): Promise<McpHandle>`.
  */
 export const withMcp = async (
-  opts: { env?: Record<string, string> } = {},
-): Promise<McpHandle & { kb: ReturnType<typeof tmpKbHome> }> => {
-  const kb = tmpKbHome(opts.env);
-  const mcp = (await import("../../src/adapters/mcp/index.ts")) as Any;
-  if (typeof mcp.startTest !== "function") {
-    kb.restore();
-    throw new Error("MCP `startTest` is not built yet");
-  }
-  const h: McpHandle = await mcp.startTest({
-    env: { ...process.env, ...opts.env },
-  });
-  return {
-    ...h,
-    kb,
-    close: async () => {
+  opts: McpOptions = {},
+  body: (mcp: McpHandle) => Promise<void> | void,
+): Promise<void> => {
+  const extra = Object.fromEntries(
+    Object.entries(opts.env ?? {}).filter(([, v]) => v !== undefined),
+  ) as Record<string, string>;
+  const supplied = opts.home ?? (opts.store as Any);
+  const isHome = supplied !== undefined && typeof supplied?.home === "string";
+  const kb: KbHome = isHome ? (supplied as KbHome) : tmpKbHome(extra);
+  const seed = supplied !== undefined && !isHome ? supplied : undefined;
+  const ownsHome = !isHome;
+  let unlock: (() => void) | undefined;
+  try {
+    if (seed !== undefined) await seedHome(kb, seed);
+    const version =
+      opts.userVersion ??
+      (opts.storeState === "outdated"
+        ? 0
+        : opts.storeState === "too_new"
+          ? 2
+          : undefined);
+    if (version !== undefined) setUserVersion(kb.file, version);
+    if (opts.storeState === "locked") unlock = lockStore(kb.file);
+    const mcp = (await import("../../src/adapters/mcp/index.ts")) as Any;
+    if (typeof mcp.startTest !== "function")
+      throw new Error("MCP `startTest` is not built yet");
+    const h: McpHandle = await mcp.startTest({
+      env: homeEnv(kb, opts.env),
+      client: opts.client,
+    });
+    try {
+      await body(h);
+    } finally {
       await h.close();
-      kb.restore();
-    },
-  };
+    }
+  } finally {
+    unlock?.();
+    if (ownsHome) kb.restore();
+  }
 };
 
 /**
@@ -172,44 +281,159 @@ export const withServe = async (
   };
 };
 
+type SetupName =
+  "claim-LPF1-1" | "link-LPF1-3-depends-LPF1-1" | "tag-a-on-LPF1-1";
+
+type Exec = <A>(eff: Effect.Effect<A, any, any>) => Promise<A>;
+
+const runSetup = async (
+  client: Any,
+  setup: SetupName,
+  exec: Exec,
+): Promise<void> => {
+  switch (setup) {
+    case "claim-LPF1-1":
+      await exec(
+        client.claimTicket({
+          id: "LPF1-1",
+          holder: "agent-a",
+        }) as Effect.Effect<Any>,
+      );
+      return;
+    case "link-LPF1-3-depends-LPF1-1":
+      await exec(
+        client.linkTickets({
+          from: "LPF1-3",
+          type: "depends-on",
+          to: "LPF1-1",
+        }) as Effect.Effect<Any>,
+      );
+      return;
+    case "tag-a-on-LPF1-1":
+      await exec(
+        client.updateTicket({
+          id: "LPF1-1",
+          tags_add: ["a"],
+        }) as Effect.Effect<Any>,
+      );
+      return;
+  }
+};
+
+/**
+ * Disposable local client over a fresh F3 store (RFC-0004 §8 / plan §1.2).
+ * Each call creates its own temp KB_HOME + runtime; `close` disposes both.
+ */
+export const makeLocalClient = async (): Promise<{
+  client: Any;
+  run: <A>(eff: Effect.Effect<A, any, any>) => Promise<A>;
+  close: () => Promise<void>;
+}> => {
+  const kb = tmpKbHome();
+  const core = await loadCore();
+  if (!core?.CoreLive) {
+    kb.restore();
+    throw new Error("core services not built yet");
+  }
+  const { KanbanClient } = (await import("../../src/client/index.ts")) as Any;
+  if (!KanbanClient?.local) {
+    kb.restore();
+    throw new Error("KanbanClient.local is not built yet");
+  }
+  const base = (core.CoreLive as Layer.Layer<any, any, any>).pipe(
+    Layer.provide(BunServices.layer),
+  );
+  // provideMerge keeps CoreLive services visible for seedF3(); Handle is needed by seed helpers.
+  const layer = Layer.mergeAll(
+    (KanbanClient.local as Layer.Layer<any, any, any>).pipe(
+      Layer.provideMerge(base),
+    ),
+    Layer.succeed(Handle, { kb, core: true }),
+  );
+  const runtime = ManagedRuntime.make(layer);
+  const run = <A>(eff: Effect.Effect<A, any, any>) => runtime.runPromise(eff);
+  try {
+    await run(seedF3() as Effect.Effect<void>);
+    const client = await run(
+      Effect.gen(function* () {
+        return yield* KanbanClient as Any;
+      }) as unknown as Effect.Effect<Any>,
+    );
+    return {
+      client,
+      run,
+      close: async () => {
+        await runtime.dispose();
+        kb.restore();
+      },
+    };
+  } catch (e) {
+    await runtime.dispose().catch(() => {});
+    kb.restore();
+    throw e;
+  }
+};
+
 /**
  * The RFC-0004 §9 contract tests as a function of a `KanbanClient`, so the same suite runs
- * against `local` now and `remote` in M8. `make` builds a client over a fresh store.
+ * against `local` now and `remote` in M8. `make` builds a client over a fresh F3 store.
  * Each case is a plain async function; the caller registers them with `test`.
  */
 export const contractSuite = (
-  make: () => Promise<{ client: Any; close: () => Promise<void> }>,
-): { name: string; run: () => Promise<void> }[] => [
-  {
-    name: "reports its contract version",
-    run: async () => {
-      const { client, close } = await make();
-      try {
-        const v = await Effect.runPromise(
-          client.version() as Effect.Effect<Any>,
-        );
-        if (typeof v.contractVersion !== "number")
-          throw new Error("contractVersion missing");
-      } finally {
-        await close();
-      }
-    },
+  make: () => Promise<{
+    client: Any;
+    run?: <A>(eff: Effect.Effect<A, any, any>) => Promise<A>;
+    close: () => Promise<void>;
+  }>,
+  inputs?: {
+    valid: Record<
+      string,
+      { input?: Record<string, unknown>; setup?: SetupName }
+    >;
   },
-  {
-    name: "lists no boards on a new store",
-    run: async () => {
-      const { client, close } = await make();
-      try {
-        const boards = await Effect.runPromise(
-          client.listBoards() as Effect.Effect<Any>,
-        );
-        if (boards.length !== 0) throw new Error("expected no boards");
-      } finally {
-        await close();
-      }
+): { name: string; run: () => Promise<void> }[] => {
+  const cases: { name: string; run: () => Promise<void> }[] = [
+    {
+      name: "reports its contract version",
+      run: async () => {
+        const { client, run, close } = await make();
+        const exec = run ?? ((eff: any) => Effect.runPromise(eff));
+        try {
+          // `schemaStatus` is the RFC-0004 operation (version is not).
+          const v = await exec(client.schemaStatus() as Effect.Effect<Any>);
+          if (typeof (v as Any).expected !== "number")
+            throw new Error("schemaStatus.expected missing");
+        } finally {
+          await close();
+        }
+      },
     },
-  },
-];
+  ];
+
+  if (inputs?.valid) {
+    for (const [op, spec] of Object.entries(inputs.valid)) {
+      cases.push({
+        name: `${op} accepts a valid input`,
+        run: async () => {
+          const { client, run, close } = await make();
+          const exec = run ?? ((eff: any) => Effect.runPromise(eff));
+          try {
+            if (spec.setup) await runSetup(client, spec.setup, exec);
+            const eff =
+              spec.input === undefined
+                ? (client as any)[op]()
+                : (client as any)[op](spec.input);
+            await exec(eff as Effect.Effect<Any>);
+          } finally {
+            await close();
+          }
+        },
+      });
+    }
+  }
+
+  return cases;
+};
 
 const importRe =
   /(?:import|export)\s[^'"]*?from\s*["']([^"']+)["']|import\s*["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)|require\(\s*["']([^"']+)["']\s*\)/g;

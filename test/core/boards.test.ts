@@ -3,6 +3,7 @@ import { Effect, Option } from "effect";
 import { Boards, Query, Tickets } from "../../src/core/index.ts";
 import {
   expectError,
+  expectFault,
   rawSql,
   recordStatements,
   seedExtras,
@@ -11,7 +12,6 @@ import {
   snapshot,
   T0,
   withCore,
-  withFault,
 } from "../support/index.ts";
 import { tmpDirTracked } from "../support/tmp.ts";
 
@@ -24,10 +24,11 @@ describe("boards: create and ids", () => {
   test("TC-BRD-001 first board gets LPF1, default columns and reltypes", () =>
     withCore(
       Effect.gen(function* () {
-        const r = yield* Boards.create({ name: "Learning Platform FE" });
+        const boards = yield* Boards;
+        const r = yield* boards.create({ name: "Learning Platform FE" });
         expect(r).toEqual({ board_id: "LPF1", created: T0 });
         const cols = yield* rawSql(
-          "select id, done, auto_release from columns where board_id = 'LPF1' order by position",
+          "select id, auto_release from columns where board_id = 'LPF1' order by position",
         );
         expect(cols.map((c) => c.id)).toEqual([
           "backlog",
@@ -36,10 +37,8 @@ describe("boards: create and ids", () => {
           "review",
           "done",
         ]);
-        for (const c of cols) {
-          const flagged = c.id === "done" ? 1 : 0;
-          expect([c.done, c.auto_release]).toEqual([flagged, flagged]);
-        }
+        for (const c of cols)
+          expect(c.auto_release).toBe(c.id === "done" ? 1 : 0);
         const [b] = yield* rawSql(
           "select next_number, stale_threshold_minutes from boards where id = 'LPF1'",
         );
@@ -60,28 +59,26 @@ describe("boards: create and ids", () => {
   test("TC-BRD-001 atomic: a fault after the columns leaves no board", () =>
     withCore(
       Effect.gen(function* () {
-        const exit = yield* Effect.exit(
-          Boards.create({ name: "Learning Platform FE" }).pipe(
-            Effect.provide(withFault("boards.create.after-columns")),
-          ),
-        );
-        expect(exit._tag).toBe("Failure");
+        const boards = yield* Boards;
+        yield* expectFault(boards.create({ name: "Learning Platform FE" }));
         expect(yield* rawSql("select id from boards")).toEqual([]);
       }),
+      { fault: "boards.create.after-columns" },
     ));
 
   test("TC-BRD-003 same initials get the next number", () =>
     withCore(
       Effect.gen(function* () {
         yield* seedF1();
+        const boards = yield* Boards;
         const before = yield* rawSql("select * from boards where id='LPF1'");
         const ids: string[] = [];
         for (const name of [
+          "learning-platform-fe",
           "Local Pizza Finder",
-          "Lost Pets Finder",
-          "Lazy Penguin Fan",
+          "Last Pass File",
         ]) {
-          ids.push((yield* Boards.create({ name })).board_id);
+          ids.push((yield* boards.create({ name })).board_id);
         }
         expect(ids).toEqual(["LPF2", "LPF3", "LPF4"]);
         expect(yield* rawSql("select * from boards where id='LPF1'")).toEqual(
@@ -93,15 +90,17 @@ describe("boards: create and ids", () => {
   test("TC-BRD-004 a deleted board's number is never reused", () =>
     withCore(
       Effect.gen(function* () {
-        yield* Boards.create({ name: "Learning Platform FE" });
-        yield* Boards.create({ name: "Local Pizza Finder" });
+        const boards = yield* Boards;
+        const tickets = yield* Tickets;
+        yield* boards.create({ name: "Learning Platform FE" });
+        yield* boards.create({ name: "Local Pizza Finder" });
         expect(yield* counter("LPF")).toBe(2);
-        yield* Boards.delete("LPF1");
+        yield* boards.delete({ board: "LPF1" });
         expect(yield* counter("LPF")).toBe(2);
-        const r = yield* Boards.create({ name: "Lost Pets Finder" });
+        const r = yield* boards.create({ name: "Lost Pets Finder" });
         expect(r.board_id).toBe("LPF3");
         expect(yield* counter("LPF")).toBe(3);
-        const t = yield* Tickets.create({
+        const t = yield* tickets.create({
           board: "LPF3",
           title: "first",
         });
@@ -113,16 +112,17 @@ describe("boards: create and ids", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF3();
+        const boards = yield* Boards;
         const ids = () =>
           rawSql("select id from tickets order by id").pipe(
             Effect.map((r) => r.map((x) => x.id)),
           );
         const before = yield* ids();
-        yield* Boards.rename({ board: "LPF1", name: "Renamed Board" });
+        yield* boards.rename({ board: "LPF1", name: "Renamed Board" });
         expect(yield* ids()).toEqual(before);
         const [row] = yield* rawSql("select name from boards where id='LPF1'");
         expect(row?.name).toBe("Renamed Board");
-        const r = yield* Boards.create({ name: "Learning Platform FE" });
+        const r = yield* boards.create({ name: "Learning Platform FE" });
         expect(r.board_id).toBe("LPF2");
       }),
     ));
@@ -131,15 +131,16 @@ describe("boards: create and ids", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF1();
+        const boards = yield* Boards;
         const before = yield* snapshot();
         const e1 = yield* Effect.flip(
-          Boards.create({ name: "Learning Platform FE" }),
+          boards.create({ name: "Learning Platform FE" }),
         );
         expect(e1).toMatchObject({ _tag: "BoardExists", board_id: "LPF1" });
         expect(yield* snapshot()).toEqual(before);
         // OQ-3: the check ignores case.
         const e2 = yield* Effect.flip(
-          Boards.create({ name: "learning platform fe" }),
+          boards.create({ name: "learning platform fe" }),
         );
         expect(e2).toMatchObject({ _tag: "BoardExists", board_id: "LPF1" });
         expect(yield* snapshot()).toEqual(before);
@@ -150,17 +151,16 @@ describe("boards: create and ids", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF3();
+        const boards = yield* Boards;
         const before = yield* snapshot();
-        const exit = yield* Effect.exit(
-          Boards.rename({ board: "OT1", name: "Learning Platform FE" }),
+        yield* expectError(
+          boards.rename({ board: "OT1", name: "Learning Platform FE" }),
+          "board_exists",
+          { exit: 4, fields: { board_id: "LPF1" } },
         );
-        expect(exit._tag).toBe("Failure");
         expect(yield* snapshot()).toEqual(before);
       }),
     ));
-  test.todo(
-    "TC-BRD-007 rename to a name in use fails with board_exists (exit 4), errors.md §2",
-  );
 });
 
 describe("boards: the board rule", () => {
@@ -168,7 +168,8 @@ describe("boards: the board rule", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF1();
-        expect(yield* Boards.resolve({})).toBe("LPF1");
+        const boards = yield* Boards;
+        expect(yield* boards.resolve({})).toBe("LPF1");
       }),
     ));
 
@@ -176,7 +177,10 @@ describe("boards: the board rule", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF3();
-        const e = yield* expectError(Boards.resolve({}), "board_required", 3);
+        const boards = yield* Boards;
+        const e = yield* expectError(boards.resolve({}), "board_required", {
+          exit: 3,
+        });
         expect(e.boards.map((b: { id: string }) => b.id).sort()).toEqual([
           "LPF1",
           "OT1",
@@ -192,10 +196,11 @@ describe("boards: the board rule", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF3();
+        const boards = yield* Boards;
         const e = yield* expectError(
-          Boards.resolve({ board: "ZZZ9" }),
+          boards.resolve({ board: "ZZZ9" }),
           "board_not_found",
-          10,
+          { exit: 10 },
         );
         expect(e.boards).toHaveLength(2);
       }),
@@ -205,10 +210,11 @@ describe("boards: the board rule", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF1();
+        const boards = yield* Boards;
         const e = yield* expectError(
-          Boards.resolve({ board: "Learning Platform FE" }),
+          boards.resolve({ board: "Learning Platform FE" }),
           "board_not_found",
-          10,
+          { exit: 10 },
         );
         expect(e.boards).toContainEqual({
           id: "LPF1",
@@ -221,11 +227,12 @@ describe("boards: the board rule", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF1();
+        const boards = yield* Boards;
         // Follows exact-text matching until OQ-3 is answered.
         yield* expectError(
-          Boards.resolve({ board: "lpf1" }),
+          boards.resolve({ board: "lpf1" }),
           "board_not_found",
-          10,
+          { exit: 10 },
         );
       }),
     ));
@@ -233,14 +240,15 @@ describe("boards: the board rule", () => {
   test("TC-BRD-013 empty store: board-needing request", () =>
     withCore(
       Effect.gen(function* () {
+        const query = yield* Query;
         // OQ-4: both fail the same way with an empty list.
-        const a = yield* Effect.flip(Query.list({}));
+        const a = yield* Effect.flip(query.list({}));
         expect(a).toMatchObject({
           _tag: "BoardNotFound",
           boards: [],
           message: expect.stringContaining("kb board create"),
         });
-        const b = yield* Effect.flip(Query.list({ board: "LPF1" }));
+        const b = yield* Effect.flip(query.list({ board: "LPF1" }));
         expect(b).toMatchObject({
           _tag: "BoardNotFound",
           boards: [],
@@ -253,16 +261,15 @@ describe("boards: the board rule", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF3();
-        const r = yield* Boards.resolveForTemplate({});
+        const boards = yield* Boards;
+        const r = yield* boards.resolveForTemplate({});
         expect(Option.isNone(r)).toBe(true);
-        yield* expectError(Boards.resolve({}), "board_required", 3);
+        yield* expectError(boards.resolve({}), "board_required", { exit: 3 });
       }),
     ));
 
   test("TC-BRD-015 the current directory is never used to choose a board", async () => {
-    const { mkdirSync, writeFileSync, readdirSync } = await import(
-      "node:fs"
-    );
+    const { mkdirSync, writeFileSync, readdirSync } = await import("node:fs");
     const { tmpdir } = await import("node:os");
     const { join } = await import("node:path");
     const dir = join(tmpDirTracked("kb-cwd-"), "ops-team");
@@ -277,8 +284,12 @@ describe("boards: the board rule", () => {
       await withCore(
         Effect.gen(function* () {
           yield* seedF3();
-          yield* expectError(Boards.resolve({}), "board_required", 3);
-          yield* Effect.flip(Query.list({}));
+          const boards = yield* Boards;
+          const query = yield* Query;
+          yield* expectError(boards.resolve({}), "board_required", {
+            exit: 3,
+          });
+          yield* Effect.flip(query.list({}));
         }),
       );
     } finally {
@@ -292,9 +303,10 @@ describe("boards: list, delete, counters", () => {
   test("TC-BRD-016 list boards", () =>
     withCore(
       Effect.gen(function* () {
-        expect(yield* Boards.list()).toEqual([]);
+        const boards = yield* Boards;
+        expect(yield* boards.list()).toEqual([]);
         yield* seedF3();
-        const l = yield* Boards.list();
+        const l = yield* boards.list();
         expect(l.map((b: { id: string }) => b.id).sort()).toEqual([
           "LPF1",
           "OT1",
@@ -309,6 +321,7 @@ describe("boards: list, delete, counters", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF3();
+        const boards = yield* Boards;
         yield* seedExtras("LPF1");
         const ot = () => rawSql("select * from tickets where board_id = 'OT1'");
         const otBefore = yield* ot();
@@ -316,7 +329,7 @@ describe("boards: list, delete, counters", () => {
           "select * from board_id_counters order by prefix",
         );
         // The service deletes without asking (OQ-5).
-        yield* Boards.delete("LPF1");
+        yield* boards.delete({ board: "LPF1" });
         const tables = [
           "columns",
           "reltypes",
@@ -354,6 +367,7 @@ describe("boards: list, delete, counters", () => {
   test("TC-BRD-022 the board ID counter is per set of initials", () =>
     withCore(
       Effect.gen(function* () {
+        const boards = yield* Boards;
         const rec = yield* recordStatements();
         const ids: string[] = [];
         for (const name of [
@@ -361,7 +375,7 @@ describe("boards: list, delete, counters", () => {
           "Ops",
           "Local Pizza Finder",
         ]) {
-          ids.push((yield* Boards.create({ name })).board_id);
+          ids.push((yield* boards.create({ name })).board_id);
         }
         expect(ids).toEqual(["LPF1", "O1", "LPF2"]);
         const rows = yield* rawSql(
@@ -381,11 +395,12 @@ describe("boards: list, delete, counters", () => {
   test("TC-BRD-023 deleting every board keeps the counter", () =>
     withCore(
       Effect.gen(function* () {
+        const boards = yield* Boards;
         yield* seedF1();
-        yield* Boards.delete("LPF1");
-        expect(yield* Boards.list()).toEqual([]);
+        yield* boards.delete({ board: "LPF1" });
+        expect(yield* boards.list()).toEqual([]);
         expect(yield* counter("LPF")).toBe(1);
-        const r = yield* Boards.create({ name: "Learning Platform FE" });
+        const r = yield* boards.create({ name: "Learning Platform FE" });
         expect(r.board_id).toBe("LPF2");
         expect(yield* counter("LPF")).toBe(2);
       }),

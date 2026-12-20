@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { Effect, Option } from "effect";
-import * as Contract from "../../src/client/contract.ts";
 import { Markdown } from "../../src/core/index.ts";
 import { schemaFieldNames } from "../support/index.ts";
 
@@ -28,6 +27,12 @@ describe("TC-MD-021 unparseable input fails with invalid_input and the line", ()
   const cases: ReadonlyArray<readonly [string, string, number]> = [
     ["no closing ---", "---\ntitle: x\nBody", 3],
     ["bad yaml on line 3", "---\ntitle: x\ntags: [a, \n---\nBody", 3],
+    ["tags value is not a list", "---\ntitle: x\ntags: auth\n---\nBody", 3],
+    [
+      "links entry without to",
+      "---\ntitle: x\nlinks:\n  - { type: depends-on }\n---\nBody",
+      4,
+    ],
     ["frontmatter is a list", "---\n- a\n- b\n---\nBody", 2],
     ["tab indentation", "---\ntitle: x\n\tcolumn: todo\n---\nBody", 3],
     ["unclosed quote", '---\ntitle: "x\n---\nBody', 2],
@@ -92,13 +97,22 @@ describe("TC-MD-031 markdown carries text only", () => {
     "createFromMarkdown",
     "updateFromMarkdown",
   ] as const;
+  const operations = async () => {
+    const client = (await import("../../src/client/index.ts")) as {
+      operations?: Record<string, { input?: unknown; output?: unknown }>;
+    };
+    return client.operations;
+  };
   for (const op of ops) {
-    test(`TC-MD-031 ${op} has no path field`, () => {
-      const schema = (
-        Contract as never as Record<string, Record<string, unknown>>
-      ).operations?.[op]?.payload;
-      expect(schema).toBeDefined();
-      const names = schemaFieldNames(schema as never);
+    test(`TC-MD-031 ${op} has no path field`, async () => {
+      const operation = (await operations())?.[op];
+      expect(operation).toBeDefined();
+      expect(operation?.input).toBeDefined();
+      expect(operation?.output).toBeDefined();
+      const names = [
+        ...schemaFieldNames(operation?.input as never),
+        ...schemaFieldNames(operation?.output as never),
+      ];
       for (const bad of ["path", "file", "filename", "dir"])
         expect(names).not.toContain(bad);
     });
@@ -167,10 +181,11 @@ describe("TC-MD-022 --- and odd text inside the description (unit part)", () => 
   });
 });
 
-describe("TC-MD-023 titles and tags needing YAML quoting (unit part)", () => {
+// Tags only hold a-z, 0-9, `-` and `_` (OQ-44), so only the title can need quoting.
+describe("TC-MD-023 titles needing YAML quoting (unit part)", () => {
   test("TC-MD-023 title and tags are identical after write then parse", () => {
     const title = 'Fix: login # redirect "now"';
-    const tags = ["a:b", "c#d"];
+    const tags = ["a-b", "c_d"];
     const text = Markdown.write({ ...view, title, tags });
     const parsed = Effect.runSync(Markdown.parse(text));
     expect(parsed.title).toBe(title);

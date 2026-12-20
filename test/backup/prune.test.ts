@@ -23,12 +23,13 @@ describe("prune", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
+        const backup = yield* Backup;
         const to = folder();
-        yield* Backup.create({ to });
+        yield* backup.create({ to });
         expect(backups(to)).toHaveLength(6); // nothing deleted by default
 
         yield* TestClock.adjust("1 minute");
-        yield* Backup.create({ to, keep: 3 });
+        yield* backup.create({ to, keep: 3 });
         expect(backups(to)).toHaveLength(3);
         expect(readdirSync(to)).toContain("notes.txt");
         expect(readdirSync(to)).toContain(
@@ -40,7 +41,7 @@ describe("prune", () => {
         try {
           yield* TestClock.adjust("1 minute");
           yield* expectError(
-            Backup.create({ to, keep: 1 }),
+            backup.create({ to, keep: 1 }),
             "backup_failed",
             50,
           );
@@ -51,8 +52,9 @@ describe("prune", () => {
 
         // --keep 0 and negative: invalid_input, nothing deleted.
         for (const keep of [0, -1])
-          yield* expectError(Backup.create({ to, keep }), "invalid_input", 2);
+          yield* expectError(backup.create({ to, keep }), "invalid_input", 2);
         expect(backups(to)).toHaveLength(3);
       }),
-    ));
+    ),
+  );
 });

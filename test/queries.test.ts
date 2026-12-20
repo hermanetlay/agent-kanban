@@ -12,7 +12,6 @@ import {
   listReltypes,
   listTickets,
   mergeTags,
-  moveTicket,
   nextTicket,
   setTicketArchived,
 } from "../src/queries/generated.ts";
@@ -24,26 +23,30 @@ const page = (over: Partial<Parameters<typeof listTickets.run>[1]> = {}) =>
     now: NOW,
     include_archived: 0,
     limit: 50,
+    // The start cursor sits below every row (RFC-0003 section 4, Query).
+    cursor_position: -1,
+    cursor_rank: "",
+    cursor_id: "",
     ...over,
   });
 
 describe("next_ticket", () => {
-  test("skips claimed, archived, done and blocked tickets, in board order", async () => {
+  test("returns the top free ticket of one column, skipping claimed, archived and blocked ones", async () => {
     const result = await withStore(() =>
       Effect.gen(function* () {
         yield* seedBoard();
         const claimed = yield* addTicket("LPF1", "claimed", { rank: "a" });
         const archived = yield* addTicket("LPF1", "archived", { rank: "b" });
-        const done = yield* addTicket("LPF1", "done", {
-          column: "done",
-          rank: "a",
-        });
         const blocked = yield* addTicket("LPF1", "blocked", { rank: "c" });
+        const free = yield* addTicket("LPF1", "free", { rank: "d" });
         const blocker = yield* addTicket("LPF1", "blocker", {
           column: "backlog",
           rank: "z",
         });
-        const free = yield* addTicket("LPF1", "free", { rank: "d" });
+        const elsewhere = yield* addTicket("LPF1", "elsewhere", {
+          column: "in-progress",
+          rank: "0",
+        });
         yield* effect(claimTicket, {
           ticket_id: claimed,
           holder: "h",
@@ -59,45 +62,36 @@ describe("next_ticket", () => {
           type: "depends-on",
           to_id: blocker,
         });
-        const first = yield* effect(nextTicket, {
-          board_id: "LPF1",
-          tags: null,
-        });
-        // the blocker sits in backlog (position 0), so it comes first and is itself free
-        yield* effect(claimTicket, {
-          ticket_id: blocker,
-          holder: "h",
-          now: NOW,
-        });
-        const second = yield* effect(nextTicket, {
-          board_id: "LPF1",
-          tags: null,
-        });
-        // finish the blocker: moving it to done unblocks the dependent
-        yield* effect(moveTicket, {
+        const next = (column_id: string) =>
+          effect(nextTicket, { board_id: "LPF1", column_id, tags: null });
+        // Only the named column counts: `elsewhere` ranks first on the board but is not in todo.
+        const first = yield* next("todo");
+        const backlog = yield* next("backlog");
+        yield* effect(claimTicket, { ticket_id: free, holder: "h", now: NOW });
+        // `blocked` still depends on an unarchived blocker, so todo has nothing left.
+        const second = yield* next("todo");
+        // A blocker stops blocking once it is archived, whatever column it is in.
+        yield* effect(setTicketArchived, {
           id: blocker,
-          column_id: "done",
-          rank: "b",
+          archived: 1,
           now: NOW,
         });
-        const third = yield* effect(nextTicket, {
-          board_id: "LPF1",
-          tags: null,
-        });
+        const third = yield* next("todo");
         return {
           first: first?.id,
-          second: second?.id,
+          backlog: backlog?.id,
+          second,
           third: third?.id,
           blocked,
           free,
           blocker,
-          done,
+          elsewhere,
         };
       }),
     );
-    expect(result.first).toBe(result.blocker);
-    expect(result.second).not.toBe(result.blocked);
-    expect(result.second).toBe(result.free);
+    expect(result.first).toBe(result.free);
+    expect(result.backlog).toBe(result.blocker);
+    expect(result.second).toBeNull();
     expect(result.third).toBe(result.blocked);
   });
 
@@ -114,10 +108,12 @@ describe("next_ticket", () => {
         });
         const withTag = yield* effect(nextTicket, {
           board_id: "LPF1",
+          column_id: "todo",
           tags: JSON.stringify(["backend", "x"]),
         });
         const none = yield* effect(nextTicket, {
           board_id: "LPF1",
+          column_id: "todo",
           tags: JSON.stringify(["nope"]),
         });
         return { a, b, withTag: withTag?.id, none };
@@ -159,7 +155,7 @@ describe("list_tickets", () => {
     expect(ids).toEqual(["LPF1-1", "LPF1-2", "LPF1-3", "LPF1-4", "LPF1-5"]);
   });
 
-  test("filters by column, tag, claim state, staleness and link, and hides archived", async () => {
+  test("filters by column, tags, claim state and staleness, and hides archived", async () => {
     const r = await withStore(() =>
       Effect.gen(function* () {
         yield* seedBoard();
@@ -188,12 +184,12 @@ describe("list_tickets", () => {
             yield* page({ column_id: "review", include_archived: 1 }),
           ),
           hidden: ids(yield* page({ column_id: "review" })),
-          tag: ids(yield* page({ tag: "ui" })),
+          tag: ids(yield* page({ tags: '["ui"]' })),
+          tags: ids(yield* page({ tags: '["ui","zz"]' })),
           claimed: ids(yield* page({ claimed: 1 })),
           unclaimed: ids(yield* page({ claimed: 0 })),
           stale: ids(yield* page({ stale: 1 })),
           fresh: ids(yield* page({ claimed: 1, stale: 0 })),
-          linked: ids(yield* page({ linked_to: c, include_archived: 1 })),
           summary: (yield* page()).find((x) => x.id === a),
         };
       }),
@@ -201,11 +197,11 @@ describe("list_tickets", () => {
     expect(r.column).toEqual([r.b]);
     expect(r.hidden).toEqual([]);
     expect(r.tag).toEqual([r.a]);
+    expect(r.tags).toEqual([r.a]);
     expect(r.claimed).toEqual([r.a, r.c]);
     expect(r.unclaimed).toEqual([]);
     expect(r.stale).toEqual([r.a]); // claimed two hours ago, threshold 30 minutes
     expect(r.fresh).toEqual([r.c]);
-    expect(r.linked).toEqual([r.b]);
     expect(r.summary).toMatchObject({
       tags: ["ui"],
       claim_holder: "old",
@@ -283,7 +279,7 @@ describe("tags", () => {
 });
 
 describe("default relationship types", () => {
-  test("a new board gets three rows, one per pair", async () => {
+  test("a new board gets two rows, one per pair", async () => {
     const rows = await withStore(() =>
       Effect.gen(function* () {
         yield* seedBoard();
@@ -292,7 +288,6 @@ describe("default relationship types", () => {
     );
     expect(rows.map((r) => [r.id, r.inverse, r.blocking])).toEqual([
       ["depends-on", "blocks", 1],
-      ["duplicates", "duplicated-by", 0],
       ["relates-to", "relates-to", 0],
     ]);
   });

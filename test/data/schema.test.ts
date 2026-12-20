@@ -139,25 +139,17 @@ describe("schema", () => {
       Effect.gen(function* () {
         yield* seedF1();
         let i = 0;
-        for (const done of [false, true])
-          for (const auto_release of [false, true])
-            yield* addColumnVia("LPF1", `Extra ${i++}`, { done, auto_release });
-        return yield* rawSql<{
-          done: number;
-          auto_release: number;
-          t1: string;
-          t2: string;
-        }>(
-          "select done, auto_release, typeof(done) as t1, typeof(auto_release) as t2 from columns",
+        for (const auto_release of [false, true])
+          yield* addColumnVia("LPF1", `Extra ${i++}`, { auto_release });
+        return yield* rawSql<{ auto_release: number; t: string }>(
+          "select auto_release, typeof(auto_release) as t from columns",
         );
       }),
     );
-    expect(rows.length).toBeGreaterThanOrEqual(9);
+    expect(rows.length).toBeGreaterThanOrEqual(7);
     for (const r of rows) {
-      expect([0, 1]).toContain(r.done);
       expect([0, 1]).toContain(r.auto_release);
-      expect(r.t1).toBe("integer");
-      expect(r.t2).toBe("integer");
+      expect(r.t).toBe("integer");
     }
   });
 });

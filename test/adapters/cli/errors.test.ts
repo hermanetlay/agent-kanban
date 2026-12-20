@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { errorCases, seedF3 } from "../../support/index.ts";
+import {
+  errorCases,
+  exitCodes,
+  otherExits,
+  runCli,
+  seedF3,
+} from "../../support/index.ts";
 import { errOf, kb } from "./helpers.ts";
 
 describe("CLI errors", () => {
@@ -19,34 +25,47 @@ describe("CLI errors", () => {
     expect(e).toHaveProperty("boards");
   });
 
-  // errors.md §1; the accepted §2 codes are asserted in the tests that raise them.
-  const exits: Record<string, number> = {
-    invalid_input: 2,
-    board_required: 3,
-    board_exists: 4,
-    confirmation_required: 5,
-    board_not_found: 10,
-    ticket_not_found: 11,
-    already_claimed: 20,
-    not_claim_holder: 21,
-    cycle_detected: 22,
-    tag_in_use: 23,
-    ticket_changed: 24,
-    schema_outdated: 30,
-    schema_too_new: 31,
-    db_busy: 32,
-    db_corrupt: 33,
-    sqlite_unsupported: 34,
-    unexpected: 1,
-  };
+  // TC-CLI-028: errors.md §1 local v1 codes, plus unexpected (1) and doctor findings (60).
+  // The exit numbers come from the shared table in test/support/errors.ts.
+  const cliCodes = [
+    "invalid_input",
+    "board_required",
+    "board_exists",
+    "confirmation_required",
+    "board_not_found",
+    "ticket_not_found",
+    "already_claimed",
+    "not_claim_holder",
+    "cycle_detected",
+    "tag_in_use",
+    "ticket_changed",
+    "schema_outdated",
+    "schema_too_new",
+    "db_busy",
+    "db_corrupt",
+    "sqlite_unsupported",
+  ] as const;
+  const cases: [string, number][] = [
+    ...cliCodes.map((code): [string, number] => [code, exitCodes[code]]),
+    ["unexpected", otherExits.unexpected],
+    ["findings_left", otherExits.findings_left],
+  ];
 
-  test.each(Object.entries(exits))(
-    "TC-CLI-028 %s exits %i",
-    async (code, exit) => {
-      const c = await errorCases(code);
-      const r = await kb(c.home, c.args, { env: c.env });
+  test.each(cases)("TC-CLI-028 %s exits %i", async (code, exit) => {
+    const c = await errorCases(code);
+    try {
+      const r = await runCli(c.args, {
+        home: c.home,
+        env: c.env,
+        client: c.client,
+        tty: false,
+      });
       expect(r.exit).toBe(exit);
-      if (code !== "unexpected") expect(errOf(r).code).toBe(code);
-    },
-  );
+      if (code === "unexpected") expect(r.stderr).not.toMatch(/"code"/);
+      else if (code !== "findings_left") expect(errOf(r).code).toBe(code);
+    } finally {
+      await c.cleanup?.();
+      await c.home.restore?.();
+    }
+  });
 });

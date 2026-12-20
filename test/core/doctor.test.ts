@@ -66,7 +66,7 @@ describe("doctor", () => {
     await withCore(async (core: any) => {
       await seedF2();
       await rawFkOff(
-        "insert into tags (ticket_id, tag) values ('LPF1-99', 'x')",
+        "insert into tags (board_id, ticket_id, tag) values ('LPF1','LPF1-99','x')",
       );
       const count = async () =>
         (await rawSql("select count(*) as n from tags"))[0].n;
@@ -168,9 +168,24 @@ describe("doctor", () => {
         `update tickets set rank = '${rank(40)}' where id = 'LPF1-3'`,
       );
       await rawFkOff(
-        "insert into tags (ticket_id, tag) values ('LPF1-99', 'x')",
+        "insert into tags (board_id, ticket_id, tag) values ('LPF1','LPF1-99','x')",
       );
       const r = await run(core, true);
+      expect(
+        await rawSql(
+          "select count(*) as n from ticket_bodies where ticket_id = 'LPF1-2'",
+        ),
+      ).toEqual([{ n: 1 }]);
+      expect(
+        await rawSql("select next_number from boards where id = 'LPF1'"),
+      ).toEqual([{ next_number: 4 }]);
+      expect(
+        (
+          await rawSql(
+            "select length(rank) as l from tickets where id = 'LPF1-3'",
+          )
+        )[0].l,
+      ).toBeLessThanOrEqual(32);
       expect(exitOf(r)).toBe(60);
       expect(r.findings.map((f: any) => f.check)).toEqual([
         "foreign_key_check",
@@ -180,7 +195,7 @@ describe("doctor", () => {
   });
 
   test("TC-DOC-009 Doctor never deletes tickets or rows", async () => {
-    const { withCore, seedF2, rawSql } = await sup();
+    const { withCore, seedF2, rawSql, rawFkOff } = await sup();
     const tables = [
       "boards",
       "tickets",
@@ -190,29 +205,70 @@ describe("doctor", () => {
       "claims",
       "claim_log",
     ];
-    const fixtures: [string, string][] = [
-      ["missing body", "delete from ticket_bodies where ticket_id = 'LPF1-2'"],
-      ["low counter", "update boards set next_number = 2"],
-      [
-        "long rank",
-        `update tickets set rank = '${rank(40)}' where id = 'LPF1-2'`,
-      ],
+    const fixtures: Array<{
+      name: string;
+      setup: (core: any) => Promise<void>;
+      deltas: Record<string, number>;
+    }> = [
+      {
+        name: "missing body",
+        setup: async () => {
+          await rawSql("delete from ticket_bodies where ticket_id = 'LPF1-2'");
+        },
+        deltas: { ticket_bodies: 1 },
+      },
+      {
+        name: "low counter",
+        setup: async () => {
+          await rawSql("update boards set next_number = 2 where id = 'LPF1'");
+        },
+        deltas: {},
+      },
+      {
+        name: "long rank",
+        setup: async () => {
+          await rawSql(
+            `update tickets set rank = '${rank(40)}' where id = 'LPF1-2'`,
+          );
+        },
+        deltas: {},
+      },
+      {
+        name: "dangling row",
+        setup: async () => {
+          await rawFkOff(
+            "insert into tags (board_id, ticket_id, tag) values ('LPF1','LPF1-99','x')",
+          );
+        },
+        deltas: {},
+      },
+      {
+        name: "board counter below highest number",
+        setup: async () => {
+          await rawSql(
+            "update board_id_counters set last_number = 0 where prefix = 'LPF'",
+          );
+        },
+        deltas: {},
+      },
     ];
-    for (const [name, sql] of fixtures) {
+    for (const f of fixtures) {
       await withCore(async (core: any) => {
         await seedF2();
-        await rawSql(sql);
+        await f.setup(core);
         const count = async (t: string) =>
           (await rawSql(`select count(*) as n from ${t}`))[0].n;
         const before: Record<string, number> = {};
         for (const t of tables) before[t] = await count(t);
         await run(core, true);
-        for (const t of tables)
-          expect([name, t, (await count(t)) >= (before[t] ?? 0)]).toEqual([
-            name,
+        for (const t of tables) {
+          const delta = f.deltas[t] ?? 0;
+          expect([f.name, t, await count(t)]).toEqual([
+            f.name,
             t,
-            true,
+            (before[t] ?? 0) + delta,
           ]);
+        }
       });
     }
   });
@@ -222,27 +278,31 @@ describe("doctor", () => {
     await withCore(async (core: any) => {
       await seedF2();
       await rawFkOff(
-        "insert into tags (ticket_id, tag) values ('LPF1-99', 'x')",
+        "insert into tags (board_id, ticket_id, tag) values ('LPF1','LPF1-99','x')",
       );
       expect(exitOf(await run(core, true))).toBe(60);
     });
   });
 
   test("TC-DOC-011 A failed fix changes nothing", async () => {
-    const { withCore, seedF2, rawSql, snapshot, withFault } = await sup();
-    await withCore(async (core: any) => {
-      await seedF2();
-      await rawSql("delete from ticket_bodies where ticket_id = 'LPF1-2'");
-      await rawSql(
-        `update tickets set rank = '${rank(33)}' where id = 'LPF1-3'`,
-      );
-      const before = await snapshot();
-      await expect(
-        withFault("doctor.fix.after-first-repair", () => run(core, true)),
-      ).rejects.toThrow();
-      expect(await snapshot()).toEqual(before);
-      expect((await run(core, false)).findings.length).toBe(2);
-    });
+    const { withCore, seedF2, rawSql, snapshot, expectFault } = await sup();
+    const { Effect } = await load("effect");
+    const { Doctor } = await load("../../src/core/index.ts");
+    await withCore(
+      Effect.gen(function* () {
+        yield* seedF2();
+        yield* rawSql("delete from ticket_bodies where ticket_id = 'LPF1-2'");
+        yield* rawSql(
+          `update tickets set rank = '${rank(33)}' where id = 'LPF1-3'`,
+        );
+        const before = yield* snapshot();
+        const doctor = yield* Doctor;
+        yield* expectFault(doctor.run({ fix: true }));
+        expect(yield* snapshot()).toEqual(before);
+        expect((yield* doctor.run({ fix: false })).findings.length).toBe(2);
+      }),
+      { fault: "doctor.fix.after-first-repair" },
+    );
   });
 
   test("TC-DOC-012 Doctor leaves claims, log and archived tickets alone", async () => {
@@ -266,13 +326,17 @@ describe("doctor", () => {
     const { randomBytes } = await load("node:crypto");
     const { join } = await load("node:path");
     const home = await tmpKbHome();
-    mkdirSync(home.data, { recursive: true });
-    const file = join(home.data, "kb.sqlite");
-    writeFileSync(file, randomBytes(8192));
-    const before = readFileSync(file);
-    const core = await openCore(home);
-    await expectError(core.doctor.run({ fix: true }), "db_corrupt", 33);
-    expect(readFileSync(file).equals(before)).toBe(true);
+    try {
+      mkdirSync(home.home, { recursive: true });
+      const file = join(home.home, "kb.sqlite");
+      writeFileSync(file, randomBytes(8192));
+      const before = readFileSync(file);
+      const core = await openCore(home);
+      await expectError(core.doctor.run({ fix: true }), "db_corrupt", 33);
+      expect(readFileSync(file).equals(before)).toBe(true);
+    } finally {
+      home.restore();
+    }
   });
 
   const counterCases = async () => {

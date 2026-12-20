@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { Effect, Ref, Stream } from "effect";
 import { TestClock } from "effect/testing";
-import { Changes, Tickets } from "../../src/core/index.ts";
+import { Changes } from "../../src/core/index.ts";
 import {
   pollCounter,
   rawSql,
@@ -37,10 +37,11 @@ describe("changes", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
+        const changes = yield* Changes;
         const seen = yield* Ref.make(0);
         const polls = yield* pollCounter();
         yield* Effect.forkScoped(
-          Changes.stream.pipe(
+          changes.stream.pipe(
             Stream.runForEach(() => Ref.update(seen, (n) => n + 1)),
           ),
         );
@@ -55,10 +56,11 @@ describe("changes", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
+        const changes = yield* Changes;
         const polls = yield* pollCounter();
         yield* Effect.scoped(
           Effect.gen(function* () {
-            yield* Effect.forkScoped(Stream.runDrain(Changes.stream));
+            yield* Effect.forkScoped(Stream.runDrain(changes.stream));
             yield* TestClock.adjust("1 second");
           }),
         );
@@ -78,8 +80,9 @@ describe("changes", () => {
         const holder = new Database(file);
         holder.run("BEGIN IMMEDIATE");
         holder.run("UPDATE tickets SET title = 'held' WHERE id = 'LPF1-1'");
+        const changes = yield* Changes;
         try {
-          yield* Effect.forkScoped(Stream.runDrain(Changes.stream));
+          yield* Effect.forkScoped(Stream.runDrain(changes.stream));
           const before = yield* polls.count();
           yield* TestClock.adjust("1 second");
           expect((yield* polls.count()) - before).toBe(4);
@@ -91,7 +94,6 @@ describe("changes", () => {
         // The poll never holds the writer lock because the Changes connection is
         // opened read-only (RFC-0003 §4): a write on it fails, and a second
         // connection can still take BEGIN IMMEDIATE right after a poll tick.
-        const changes = yield* Changes;
         const err = (yield* Effect.flip(
           changes.sql("CREATE TABLE changes_ro_probe (x integer)"),
         )) as { cause?: unknown };
@@ -104,8 +106,6 @@ describe("changes", () => {
           writer.run("COMMIT");
         }).not.toThrow();
         writer.close();
-        void Tickets;
-        void rawSql;
       }).pipe(Effect.scoped),
     ));
 });

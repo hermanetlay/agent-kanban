@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
+import { TestClock } from "effect/testing";
 import { Query, Tickets } from "../../src/core/index.ts";
 import {
   claimAs,
@@ -23,10 +24,11 @@ const nums = (p: Page) => p.tickets.map((t) => Number(t.id.split("-")[1]));
 
 const allPages = (filters: Record<string, unknown>, limit?: number) =>
   Effect.gen(function* () {
+    const query = yield* Query;
     const pages: Page[] = [];
     let cursor: string | undefined;
     do {
-      const page: Page = yield* Query.list({
+      const page: Page = yield* query.list({
         ...filters,
         limit,
         cursor,
@@ -41,11 +43,13 @@ describe("list_tickets", () => {
   test("TC-QRY-001 default list: summaries, board order, no archived", () =>
     withCore(
       Effect.gen(function* () {
+        const query = yield* Query;
+        const tickets = yield* Tickets;
         yield* seedF2();
-        yield* Tickets.update("LPF1-1", { tags_add: ["ui"] });
+        yield* tickets.update({ id: "LPF1-1", tags_add: ["ui"] });
         yield* claimAs("LPF1-2", "agent-a");
-        yield* Tickets.archive("LPF1-3");
-        const page = yield* Query.list({ board: "LPF1" });
+        yield* tickets.archive({ id: "LPF1-3" });
+        const page = yield* query.list({ board: "LPF1" });
         expect(nums(page)).toEqual([1, 2, 4]);
         for (const t of page.tickets) {
           expect(t).toHaveProperty("id");
@@ -57,6 +61,9 @@ describe("list_tickets", () => {
           expect(t).not.toHaveProperty("body");
           expect(t).not.toHaveProperty("description");
         }
+        const t2 = page.tickets.find((t) => t.id === "LPF1-2");
+        expect(t2?.holder).toBe("agent-a");
+        expect(t2?.stale).toBe(false);
         expect(ids(page)).not.toContain("LPF1-3");
       }),
     ));
@@ -64,15 +71,17 @@ describe("list_tickets", () => {
   test("TC-QRY-002 filters, alone and combined", () =>
     withCore(
       Effect.gen(function* () {
+        const query = yield* Query;
+        const tickets = yield* Tickets;
         yield* seedF2();
-        yield* Tickets.update("LPF1-1", { tags_add: ["ui"] });
-        yield* Tickets.update("LPF1-2", { tags_add: ["ui", "api"] });
-        yield* Tickets.update("LPF1-3", { tags_add: ["api"] });
+        yield* tickets.update({ id: "LPF1-1", tags_add: ["ui"] });
+        yield* tickets.update({ id: "LPF1-2", tags_add: ["ui", "api"] });
+        yield* tickets.update({ id: "LPF1-3", tags_add: ["api"] });
         yield* claimAs("LPF1-2", "agent-a");
         yield* claimAs("LPF1-4", "agent-a");
-        yield* Tickets.archive("LPF1-3");
+        yield* tickets.archive({ id: "LPF1-3" });
         const list = (f: Record<string, unknown>) =>
-          Effect.map(Query.list({ board: "LPF1", ...f } as never), (p) =>
+          Effect.map(query.list({ board: "LPF1", ...f } as never), (p) =>
             nums(p as Page).sort(),
           );
         expect(yield* list({ column: "todo" })).toEqual([2]);
@@ -84,24 +93,47 @@ describe("list_tickets", () => {
         // Combined = intersection.
         expect(yield* list({ tags: ["ui"], claimed: true })).toEqual([2]);
         expect(yield* list({ column: "todo", claimed: false })).toEqual([]);
+        expect(yield* list({ column: "backlog", tags: ["ui"] })).toEqual([1]);
         expect(yield* list({ tags: ["api"], include_archived: true })).toEqual([
           2, 3,
         ]);
+
+        // Stale filter (OQ-34): a claim in any column is included, the Done
+        // column too; archived claims are excluded unless include_archived is set.
+        yield* tickets.move({ id: "LPF1-4", column: "done" }); // moves to done, auto-releases claim
+        yield* claimAs("LPF1-4", "agent-a"); // reclaim inside done: the claim survives
+        yield* claimAs("LPF1-1", "agent-a"); // claim then archive below
+        yield* tickets.archive({ id: "LPF1-1" }); // claimed archived ticket
+        yield* TestClock.adjust("40 minutes");
+        // Fresh claim after the 40-minute jump: must appear in claimed but NOT stale.
+        const fresh = (yield* tickets.create({
+          board: "LPF1",
+          title: "Fresh",
+          column: "backlog",
+        })) as { id: string };
+        yield* claimAs(fresh.id, "agent-b");
+        expect(yield* list({ stale: true })).toEqual([2, 4]);
+        expect(yield* list({ stale: true, include_archived: true })).toEqual([
+          1, 2, 4,
+        ]);
+        // Discriminates stale from claimed: fresh claim is claimed but not stale.
+        expect(yield* list({ claimed: true })).toEqual([2, 4, 5]);
       }),
     ));
 
   test("TC-QRY-003 unknown filter values", () =>
     withCore(
       Effect.gen(function* () {
+        const query = yield* Query;
         yield* seedF2();
         // Part-specified: tag = zz gives an empty list; column = nope is column_not_found (12).
-        expect(ids(yield* Query.list({ board: "LPF1", tags: ["zz"] }))).toEqual(
+        expect(ids(yield* query.list({ board: "LPF1", tags: ["zz"] }))).toEqual(
           [],
         );
         yield* expectError(
-          Query.list({ board: "LPF1", column: "nope" }),
+          query.list({ board: "LPF1", column: "nope" }),
           "column_not_found",
-          12,
+          { exit: 12 },
         );
       }),
     ));
@@ -109,11 +141,14 @@ describe("list_tickets", () => {
   test("TC-QRY-004 one board and several boards", () =>
     withCore(
       Effect.gen(function* () {
+        const query = yield* Query;
         yield* seedF3();
-        const page = yield* Query.list({ board: "LPF1" });
+        const page = yield* query.list({ board: "LPF1" });
         for (const id of ids(page)) expect(id.startsWith("LPF1-")).toBe(true);
         expect(ids(page)).toHaveLength(4);
-        const err = yield* expectError(Query.list({}), "board_required", 3);
+        const err = yield* expectError(query.list({}), "board_required", {
+          exit: 3,
+        });
         expect(JSON.stringify(err)).toContain("OT1");
       }),
     ));
@@ -121,9 +156,11 @@ describe("list_tickets", () => {
   test("TC-QRY-005 the default page is 50", () =>
     withCore(
       Effect.gen(function* () {
+        const query = yield* Query;
+        const _tickets = yield* Tickets;
         yield* seedF1();
-        const all = yield* seedMany(120, { board: "LPF1" });
-        const page = yield* Query.list({ board: "LPF1" });
+        const all = yield* seedMany("LPF1", 120);
+        const page = yield* query.list({ board: "LPF1" });
         expect(page.tickets).toHaveLength(50);
         expect(ids(page)).toEqual(all.slice(0, 50));
         expect(page.next_cursor).toBeDefined();
@@ -133,9 +170,10 @@ describe("list_tickets", () => {
   test("TC-QRY-006 following cursors returns every ticket once", () =>
     withCore(
       Effect.gen(function* () {
+        const _query = yield* Query;
+        const _tickets = yield* Tickets;
         yield* seedF1();
-        const all = yield* seedMany(120, {
-          board: "LPF1",
+        const all = yield* seedMany("LPF1", 120, {
           columns: ["backlog", "todo", "review"],
         });
         const pages = yield* allPages({ board: "LPF1" });
@@ -151,12 +189,14 @@ describe("list_tickets", () => {
     test("TC-QRY-007 limits 1 and 200", () =>
       withCore(
         Effect.gen(function* () {
+          const query = yield* Query;
+          const _tickets = yield* Tickets;
           yield* seedF1();
-          yield* seedMany(250, { board: "LPF1" });
-          const one = yield* Query.list({ board: "LPF1", limit: 1 });
+          yield* seedMany("LPF1", 250);
+          const one = yield* query.list({ board: "LPF1", limit: 1 });
           expect(one.tickets).toHaveLength(1);
           expect(one.next_cursor).toBeDefined();
-          const max = yield* Query.list({ board: "LPF1", limit: 200 });
+          const max = yield* query.list({ board: "LPF1", limit: 200 });
           expect(max.tickets).toHaveLength(200);
           expect(max.next_cursor).toBeDefined();
         }),
@@ -164,12 +204,13 @@ describe("list_tickets", () => {
     test.each([201, 0, -1])("TC-QRY-007 limit %i is invalid_input", (limit) =>
       withCore(
         Effect.gen(function* () {
+          const query = yield* Query;
           yield* seedF1();
-          yield* seedMany(250, { board: "LPF1" });
+          yield* seedMany("LPF1", 250);
           yield* expectError(
-            Query.list({ board: "LPF1", limit }),
+            query.list({ board: "LPF1", limit }),
             "invalid_input",
-            2,
+            { exit: 2 },
           );
         }),
       ),
@@ -179,26 +220,31 @@ describe("list_tickets", () => {
   test("TC-QRY-008 exactly one page of results", () =>
     withCore(
       Effect.gen(function* () {
+        const query = yield* Query;
+        const _tickets = yield* Tickets;
         yield* seedF1();
-        yield* seedMany(50, { board: "LPF1" });
-        const first = yield* Query.list({ board: "LPF1" });
+        yield* seedMany("LPF1", 50);
+        const first = yield* query.list({ board: "LPF1" });
         expect(first.tickets).toHaveLength(50);
         expect(first.next_cursor).toBeUndefined();
-        yield* seedMany(1, { board: "LPF1" });
-        const p1 = yield* Query.list({ board: "LPF1" });
+        yield* seedMany("LPF1", 1);
+        const p1 = yield* query.list({ board: "LPF1" });
         expect(p1.tickets).toHaveLength(50);
         expect(p1.next_cursor).toBeDefined();
-        const p2 = yield* Query.list({ board: "LPF1", cursor: p1.next_cursor });
+        const p2 = yield* query.list({ board: "LPF1", cursor: p1.next_cursor });
         expect(p2.tickets).toHaveLength(1);
         expect(p2.next_cursor).toBeUndefined();
       }),
     ));
 
   describe("TC-QRY-009 a cursor stays valid when tickets change between pages", () => {
+    // biome-ignore lint/suspicious/noExplicitAny: service type resolved when src exists
+    type Tix = any;
     const changes: Array<
       [
         string,
         (
+          tickets: Tix,
           lastOnPage1: string,
           first: string,
           notYetReturned: string,
@@ -206,42 +252,48 @@ describe("list_tickets", () => {
         boolean?,
       ]
     > = [
-      ["archive the cursor row", (last) => Tickets.archive(last)],
-      ["purge the cursor row", (last) => Tickets.purge(last)],
+      [
+        "archive the cursor row",
+        (tickets, last) => tickets.archive({ id: last }),
+      ],
+      ["purge the cursor row", (tickets, last) => tickets.purge({ id: last })],
       [
         "move the cursor row to another column",
-        (last) => Tickets.move(last, { column: "review" }),
+        (tickets, last) => tickets.move({ id: last, column: "review" }),
       ],
       [
         "move a ticket already returned to another column",
-        (_l, first) => Tickets.move(first, { column: "review" }),
+        (tickets, _l, first) => tickets.move({ id: first, column: "review" }),
       ],
       [
         "move a ticket not yet returned to another column",
-        (_l, _f, later) => Tickets.move(later, { column: "review" }),
+        (tickets, _l, _f, later) =>
+          tickets.move({ id: later, column: "review" }),
         true,
       ],
       [
         "create a ticket",
-        () =>
-          Tickets.create({ board: "LPF1", title: "new", column: "backlog" }),
+        (tickets) =>
+          tickets.create({ board: "LPF1", title: "new", column: "backlog" }),
       ],
       [
         "update a title",
-        (_l, first) => Tickets.update(first, { title: "renamed" }),
+        (tickets, _l, first) => tickets.update({ id: first, title: "renamed" }),
       ],
     ];
     test.each(changes)("TC-QRY-009 %s", (_name, change, movesLater = false) =>
       withCore(
         Effect.gen(function* () {
+          const query = yield* Query;
+          const tickets = yield* Tickets;
           yield* seedF1();
-          const all = yield* seedMany(120, { board: "LPF1" });
-          const page1 = yield* Query.list({ board: "LPF1" });
+          const all = yield* seedMany("LPF1", 120);
+          const page1 = yield* query.list({ board: "LPF1" });
           const last = all[49] as string;
           const first = all[0] as string;
           const later = all[80] as string;
-          yield* change(last, first, later);
-          const page2 = yield* Query.list({
+          yield* change(tickets, last, first, later);
+          const page2 = yield* query.list({
             board: "LPF1",
             cursor: page1.next_cursor,
           });
@@ -262,46 +314,50 @@ describe("list_tickets", () => {
   describe("TC-QRY-010 a bad cursor, or a cursor with other filters", () => {
     // errors.md section 2: invalid_input (exit 2).
     const setup = Effect.gen(function* () {
+      const query = yield* Query;
       yield* seedF3();
-      yield* seedMany(120, { board: "LPF1", columns: ["todo"] });
-      const todo = yield* Query.list({
+      yield* seedMany("LPF1", 120, { columns: ["todo"] });
+      const todo = yield* query.list({
         board: "LPF1",
         column: "todo",
         limit: 10,
       });
-      const ot = yield* Query.list({ board: "OT1", limit: 1 });
+      const ot = yield* query.list({ board: "OT1", limit: 1 });
       return { todo: todo.next_cursor as string, ot: ot.next_cursor };
     });
     test("TC-QRY-010 a malformed cursor", () =>
       withCore(
         Effect.gen(function* () {
+          const query = yield* Query;
           yield* setup;
           yield* expectError(
-            Query.list({ board: "LPF1", cursor: "!!not-a-cursor" }),
+            query.list({ board: "LPF1", cursor: "!!not-a-cursor" }),
             "invalid_input",
-            2,
+            { exit: 2 },
           );
         }),
       ));
     test("TC-QRY-010 a cursor with other filters", () =>
       withCore(
         Effect.gen(function* () {
+          const query = yield* Query;
           const { todo } = yield* setup;
           yield* expectError(
-            Query.list({ board: "LPF1", column: "backlog", cursor: todo }),
+            query.list({ board: "LPF1", column: "backlog", cursor: todo }),
             "invalid_input",
-            2,
+            { exit: 2 },
           );
         }),
       ));
     test("TC-QRY-010 a cursor from another board", () =>
       withCore(
         Effect.gen(function* () {
+          const query = yield* Query;
           const { todo } = yield* setup;
           yield* expectError(
-            Query.list({ board: "OT1", cursor: todo }),
+            query.list({ board: "OT1", cursor: todo }),
             "invalid_input",
-            2,
+            { exit: 2 },
           );
         }),
       ));
@@ -310,13 +366,17 @@ describe("list_tickets", () => {
   test("TC-QRY-011 paging uses a keyset, with no OFFSET", () =>
     withCore(
       Effect.gen(function* () {
+        const _query = yield* Query;
+        const _tickets = yield* Tickets;
         yield* seedF1();
-        yield* seedMany(1000, { board: "LPF1" });
+        yield* seedMany("LPF1", 1000);
         const rec = yield* recordStatements();
         const runPage = (cursor?: string) =>
           Effect.gen(function* () {
+            const query = yield* Query;
+            const _tickets = yield* Tickets;
             const t0 = performance.now();
-            const page: Page = yield* Query.list({
+            const page: Page = yield* query.list({
               board: "LPF1",
               limit: 50,
               cursor,
@@ -342,7 +402,14 @@ describe("list_tickets", () => {
         expect(deepStmt?.sql).not.toMatch(/OFFSET/i);
         for (const s of [firstStmt, deepStmt]) {
           const plan = (yield* explainPlan(s?.sql ?? "", s?.params)).join("\n");
-          expect(plan).toContain("tickets_board_column_rank");
+          expect(plan).toContain("USING INDEX columns_board_position");
+          expect(plan).toContain("USING INDEX tickets_board_column_rank");
+          expect(plan).not.toContain("USE TEMP B-TREE");
+          // RFC-0003 §4: first page uses a start cursor below every row, so the
+          // query has one shape (keyset, no OFFSET).
+          expect(plan).toContain(
+            "USING INDEX tickets_board_column_rank (board_id=? AND column_id=? AND (rank,id)>(?,?))",
+          );
         }
         // Median of 5 runs each; deep page under 5x the first page.
         const median = (xs: number[]) =>
@@ -364,8 +431,9 @@ describe("list_tickets", () => {
   test("TC-QRY-012 tied ranks do not lose tickets at a page edge", () =>
     withCore(
       Effect.gen(function* () {
+        const _query = yield* Query;
         yield* seedF1();
-        const all = yield* seedMany(100, { board: "LPF1", columns: ["todo"] });
+        const all = yield* seedMany("LPF1", 100, { columns: ["todo"] });
         const a = all[49] as string;
         const b = all[50] as string;
         const [rank] = yield* rawSql("SELECT rank FROM tickets WHERE id = ?", [
@@ -388,12 +456,14 @@ describe("list_tickets", () => {
   test("TC-QRY-028 the tags filter", () =>
     withCore(
       Effect.gen(function* () {
+        const query = yield* Query;
+        const tickets = yield* Tickets;
         yield* seedF2();
-        yield* Tickets.update("LPF1-1", { tags_add: ["a"] });
-        yield* Tickets.update("LPF1-2", { tags_add: ["b"] });
-        yield* Tickets.update("LPF1-3", { tags_add: ["a", "b"] });
+        yield* tickets.update({ id: "LPF1-1", tags_add: ["a"] });
+        yield* tickets.update({ id: "LPF1-2", tags_add: ["b"] });
+        yield* tickets.update({ id: "LPF1-3", tags_add: ["a", "b"] });
         const list = (tags: string[]) =>
-          Effect.map(Query.list({ board: "LPF1", tags }), (p) =>
+          Effect.map(query.list({ board: "LPF1", tags }), (p) =>
             nums(p).sort(),
           );
         // OQ-13: any of the tags; an empty list is no filter.
@@ -402,11 +472,19 @@ describe("list_tickets", () => {
         expect(yield* list([])).toEqual([1, 2, 3, 4]);
         // nextTicket side (OQ-12) is covered in next-ticket.test.ts; check it here too.
         expect(
-          (yield* Query.nextTicket({ board: "LPF1", tags: ["b"] }))?.id,
+          (yield* query.nextTicket({
+            board: "LPF1",
+            column: "todo",
+            tags: ["b"],
+          }))?.id,
         ).toBe("LPF1-2");
-        expect((yield* Query.nextTicket({ board: "LPF1", tags: [] }))?.id).toBe(
-          "LPF1-1",
-        );
+        expect(
+          (yield* query.nextTicket({
+            board: "LPF1",
+            column: "backlog",
+            tags: [],
+          }))?.id,
+        ).toBe("LPF1-1");
       }),
     ));
 });

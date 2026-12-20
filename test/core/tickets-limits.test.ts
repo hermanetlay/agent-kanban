@@ -79,10 +79,10 @@ describe("size limits", () => {
         const claims = yield* Claims;
         const a = yield* tickets.create({ title: "a" });
         const b = yield* tickets.create({ title: "b" });
-        yield* claims.claim({ ticket: a.id, holder: "h".repeat(200) });
+        yield* claims.claim({ id: a.id, holder: "h".repeat(200) });
         const before = yield* snapshot();
         const e = yield* claims
-          .claim({ ticket: b.id, holder: "h".repeat(201) })
+          .claim({ id: b.id, holder: "h".repeat(201) })
           .pipe(Effect.flip);
         expect(tag(e)).toBe("InvalidInput");
         expect(yield* snapshot()).toEqual(before);

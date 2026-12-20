@@ -107,7 +107,7 @@ describe("query plans", () => {
         yield* seedF2();
         const qs = [
           queryText(listTickets, listParams),
-          queryText(nextTicket, { board_id: "LPF1" }),
+          queryText(nextTicket, { board_id: "LPF1", column_id: "todo" }),
         ];
         const plans = [];
         for (const q of qs)
@@ -131,7 +131,7 @@ describe("query plans", () => {
           const timed = Effect.gen(function* () {
             const t0 = performance.now();
             yield* effect(listTickets, { ...listParams, limit: 1000 });
-            yield* effect(nextTicket, { board_id: "LPF1" });
+            yield* effect(nextTicket, { board_id: "LPF1", column_id: "todo" });
             return performance.now() - t0;
           }).pipe(Effect.provide(rec.layer));
           yield* timed; // warm up

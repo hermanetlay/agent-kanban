@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { seedF2, snapshot } from "../../support/index.ts";
-import { errOf, kb } from "./helpers.ts";
+import { errOf, json, kb } from "./helpers.ts";
 
 test("TC-CLI-010 column commands", async () => {
   const home = await seedF2();
@@ -13,6 +13,28 @@ test("TC-CLI-010 column commands", async () => {
   const l = await list();
   expect(l).toContain("qa");
   expect(l).not.toContain("review");
+
+  // reorder: move qa to the front and assert the changed order
+  const ro = await kb(home, ["column", "reorder", "qa", "--position", "0"]);
+  expect(ro.exit).toBe(0);
+  const reordered = await list();
+  expect(reordered.indexOf("qa")).toBeLessThan(reordered.indexOf("backlog"));
+
+  // set-flags: mark auto_release and assert the flag changed
+  const sf = await kb(home, [
+    "column",
+    "set-flags",
+    "qa",
+    "--auto-release",
+    "true",
+  ]);
+  expect(sf.exit).toBe(0);
+  const flagsOut = await kb(home, ["column", "list", "--json"]);
+  expect(flagsOut.exit).toBe(0);
+  const cols = json(flagsOut.stdout);
+  const arr = Array.isArray(cols) ? cols : (cols.columns ?? cols.items ?? []);
+  const qa = arr.find((c: any) => c.name === "qa" || c.id === "qa");
+  expect(qa?.auto_release ?? qa?.autoRelease).toBe(true);
 
   // todo holds LPF1-2 and LPF1-3: removal needs a target
   const before = await snapshot();

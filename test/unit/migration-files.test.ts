@@ -10,6 +10,7 @@ const dir = resolve(import.meta.dir, "../../migrations");
 
 const real = (): MigrationFile[] =>
   readdirSync(dir)
+    .filter((f) => f.endsWith(".sql"))
     .sort()
     .map((name) => ({ name, text: readFileSync(join(dir, name), "utf8") }));
 

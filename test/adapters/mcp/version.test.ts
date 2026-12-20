@@ -15,14 +15,21 @@ for (const [version, code] of [
         for (const [tool, input] of [
           ["list_tickets", {}],
           ["get_ticket", { id: "LPF1-1" }],
-          ["next_ticket", {}],
+          ["next_ticket", { column: "todo" }],
         ] as const) {
           const r = await mcp.callTool(tool, input);
           expect(r.isError, tool).toBe(true);
-          const e = r.structuredContent as { code: string; message: string };
+          const e = r.structuredContent as {
+            code: string;
+            message: string;
+            stored: number;
+            expected: number;
+          };
           expect(e.code).toBe(code);
-          expect(e.message).toContain(String(version));
-          expect(e.message).toMatch(/\d+/);
+          expect(e.stored).toBe(version);
+          expect(e.expected).toBe(1);
+          expect(e.message).toMatch(new RegExp(`\\b${version}\\b`));
+          expect(e.message).toMatch(/\b1\b/);
         }
       },
     );

@@ -11,14 +11,37 @@ describe("MCP errors", () => {
       // [tool, input, code]; no KB_BOARD is set so board-taking tools see board_required
       const cases: [string, Record<string, unknown>, string][] = [
         ["create_board", { name: "Learning Platform FE" }, "board_exists"],
-        ["release_board_claims", { board: "NOPE9" }, "board_not_found"],
+        [
+          "release_board_claims",
+          { board: "NOPE9", holder: "agent-a" },
+          "board_not_found",
+        ],
         ["add_column", { name: "x" }, "board_required"],
         ["rename_column", { column: "todo", name: "y" }, "board_required"],
         ["reorder_column", { column: "todo", position: 1 }, "board_required"],
-        ["set_column_flags", { column: "todo", done: false }, "board_required"],
+        [
+          "set_column_flags",
+          { column: "todo", auto_release: false },
+          "board_required",
+        ],
         ["add_column", { board: "NOPE9", name: "x" }, "board_not_found"],
+        [
+          "rename_column",
+          { board: "NOPE9", column: "todo", name: "y" },
+          "board_not_found",
+        ],
+        [
+          "reorder_column",
+          { board: "NOPE9", column: "todo", position: 1 },
+          "board_not_found",
+        ],
+        [
+          "set_column_flags",
+          { board: "NOPE9", column: "todo", auto_release: false },
+          "board_not_found",
+        ],
         ["list_tickets", {}, "board_required"],
-        ["next_ticket", {}, "board_required"],
+        ["next_ticket", { column: "todo" }, "board_required"],
         ["get_ticket", { id: "LPF1-99" }, "ticket_not_found"],
         ["update_ticket", { id: "LPF1-99", title: "x" }, "ticket_not_found"],
         ["move_ticket", { id: "LPF1-99", column: "todo" }, "ticket_not_found"],
@@ -77,22 +100,56 @@ describe("MCP errors", () => {
     });
   });
 
-  test("TC-MCP-010 store-level errors on every tool: schema_outdated, schema_too_new, db_busy", async () => {
-    for (const [mode, code] of [
-      ["outdated", "schema_outdated"],
-      ["too_new", "schema_too_new"],
-      ["locked", "db_busy"],
+  test("TC-MCP-010 store-level errors: schema errors on every tool, db_busy on writes", async () => {
+    // One valid input per tool on F3 (all 18 tools in RFC-0006 §3); true marks the 14
+    // write tools, which are the ones that can fail with db_busy (RFC-0003 §3, Db.write).
+    const inputs: [string, Record<string, unknown>, boolean][] = [
+      ["create_board", { name: "Docs Team" }, true],
+      ["release_board_claims", { board: "LPF1", holder: "agent-a" }, true],
+      ["add_column", { board: "LPF1", name: "qa" }, true],
+      ["rename_column", { board: "LPF1", column: "todo", name: "qa" }, true],
+      ["reorder_column", { board: "LPF1", column: "todo", position: 1 }, true],
+      [
+        "set_column_flags",
+        { board: "LPF1", column: "todo", auto_release: false },
+        true,
+      ],
+      ["list_tickets", { board: "LPF1" }, false],
+      ["get_ticket", { id: "LPF1-1" }, false],
+      ["create_ticket", { board: "LPF1", title: "New" }, true],
+      ["update_ticket", { id: "LPF1-1", title: "Renamed" }, true],
+      ["move_ticket", { id: "LPF1-1", column: "todo" }, true],
+      ["next_ticket", { board: "LPF1", column: "todo" }, false],
+      ["claim_ticket", { id: "LPF1-1", holder: "agent-a" }, true],
+      ["release_ticket", { id: "LPF1-1", holder: "agent-a" }, true],
+      ["get_claim_history", { id: "LPF1-1" }, false],
+      [
+        "link_tickets",
+        { from: "LPF1-2", type: "depends-on", to: "LPF1-1" },
+        true,
+      ],
+      [
+        "unlink_tickets",
+        { from: "LPF1-2", type: "depends-on", to: "LPF1-1" },
+        true,
+      ],
+      ["merge_tags", { board: "LPF1", tags: ["a"], into: "b" }, true],
+    ];
+    expect(inputs).toHaveLength(18);
+    expect(inputs.filter(([, , write]) => write)).toHaveLength(14);
+    for (const [mode, code, writesOnly] of [
+      ["outdated", "schema_outdated", false],
+      ["too_new", "schema_too_new", false],
+      ["locked", "db_busy", true],
     ] as const) {
       const store = await seedF3();
       await withMcp({ store, storeState: mode }, async (mcp) => {
-        for (const tool of ["list_tickets", "get_ticket", "claim_ticket"]) {
-          const r = await mcp.callTool(tool, {
-            board: "LPF1",
-            id: "LPF1-1",
-            holder: "agent-a",
-          });
+        for (const [tool, input, write] of inputs) {
+          if (writesOnly && !write) continue;
+          const r = await mcp.callTool(tool, input);
           expect(r.isError, `${tool} ${code}`).toBe(true);
-          expect(err(r).code).toBe(code);
+          expect(err(r).code, `${tool} ${code}`).toBe(code);
+          expect(typeof err(r).message, `${tool} ${code}`).toBe("string");
         }
       });
     }

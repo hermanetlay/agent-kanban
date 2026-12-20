@@ -70,6 +70,8 @@ describe("ticket markdown", () => {
     "TC-CLI-021 --to leaves no half file",
     async () => {
       const home = await seedF2();
+
+      // read-only directory: the temp file cannot be created at all
       const ro = join(tmpDir(), "ro");
       mkdirSync(ro);
       chmodSync(ro, 0o555);
@@ -86,6 +88,25 @@ describe("ticket markdown", () => {
       } finally {
         chmodSync(ro, 0o755);
       }
+
+      // rename target is a directory: temp write succeeds, rename fails —
+      // this exercises temp-and-rename atomicity (no temp file left behind)
+      const dir = join(tmpDir(), "target-is-dir");
+      mkdirSync(dir);
+      const target = join(dir, "f.md");
+      mkdirSync(target); // the would-be output path is a directory
+      const before = readdirSync(dir);
+      const r2 = await kb(home, [
+        "ticket",
+        "export",
+        "LPF1-1",
+        "--to",
+        target,
+        "--force",
+      ]);
+      expect(r2.exit).not.toBe(0);
+      // no half file and no temp file left; only the original directory remains
+      expect(readdirSync(dir)).toEqual(before);
     },
   );
 

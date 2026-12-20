@@ -9,21 +9,26 @@ import { storedVersion } from "../src/core/schema-version.ts";
 import { SqliteLive } from "../src/core/sqlite.ts";
 import { sqliteLibPath } from "./sqlite-lib.ts";
 
-if (process.platform === "darwin")
-  Database.setCustomSQLite(process.env.KB_SQLITE_LIB ?? sqliteLibPath());
+export const rebuildDevDb = async (root: string): Promise<void> => {
+  const dir = join(root, ".dev");
+  const file = join(dir, "kb.sqlite");
+  mkdirSync(dir, { recursive: true });
+  for (const suffix of ["", "-wal", "-shm"])
+    rmSync(file + suffix, { force: true });
 
-const dir = join(resolve(import.meta.dir, ".."), ".dev");
-const file = join(dir, "kb.sqlite");
-mkdirSync(dir, { recursive: true });
-for (const suffix of ["", "-wal", "-shm"])
-  rmSync(file + suffix, { force: true });
+  const program = Effect.gen(function* () {
+    const applied = yield* migrate;
+    const version = yield* storedVersion;
+    console.log(
+      `applied ${applied.length} migration(s), user_version ${version}, CURRENT ${CURRENT}`,
+    );
+  });
 
-const program = Effect.gen(function* () {
-  const applied = yield* migrate;
-  const version = yield* storedVersion;
-  console.log(
-    `applied ${applied.length} migration(s), user_version ${version}, CURRENT ${CURRENT}`,
-  );
-});
+  await Effect.runPromise(program.pipe(Effect.provide(SqliteLive(file))));
+};
 
-await Effect.runPromise(program.pipe(Effect.provide(SqliteLive(file))));
+if (import.meta.main) {
+  if (process.platform === "darwin")
+    Database.setCustomSQLite(process.env.KB_SQLITE_LIB ?? sqliteLibPath());
+  await rebuildDevDb(resolve(import.meta.dir, ".."));
+}

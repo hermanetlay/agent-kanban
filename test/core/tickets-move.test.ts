@@ -20,20 +20,22 @@ describe("moveTicket placement", () => {
         const order = (column: string) =>
           query.list({ board: "LPF1", column }).pipe(Effect.map(ids));
 
-        yield* tickets.move("LPF1-1", { column: "todo" });
+        yield* tickets.move({ id: "LPF1-1", column: "todo" });
         expect((yield* order("todo")).at(-1)).toBe("LPF1-1");
 
-        yield* tickets.move("LPF1-1", { column: "todo", before: "LPF1-3" });
+        yield* tickets.move({ id: "LPF1-1", column: "todo", before: "LPF1-3" });
         const list = yield* order("todo");
         expect(list.indexOf("LPF1-1") + 1).toBe(list.indexOf("LPF1-3"));
 
         const check = (
-          input: Parameters<typeof tickets.move>[1],
+          input: Omit<Parameters<typeof tickets.move>[0], "id">,
           expected: string,
         ) =>
           Effect.gen(function* () {
             const before = yield* snapshot();
-            const e = yield* tickets.move("LPF1-1", input).pipe(Effect.flip);
+            const e = yield* tickets
+              .move({ id: "LPF1-1", ...input })
+              .pipe(Effect.flip);
             expect(tag(e)).toBe(expected);
             expect(yield* snapshot()).toEqual(before); // OQ-9
           });

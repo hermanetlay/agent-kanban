@@ -92,7 +92,7 @@ describe("MCP tool list", () => {
         ["create_ticket", { title: "New one" }],
         ["update_ticket", { id: "LPF1-1", title: "Renamed", tags_add: ["x"] }],
         ["move_ticket", { id: "LPF1-1", column: "todo" }],
-        ["next_ticket", {}],
+        ["next_ticket", { column: "todo" }],
         ["claim_ticket", { id: "LPF1-2", holder: "agent-a" }],
         ["get_claim_history", { id: "LPF1-2" }],
         ["release_ticket", { id: "LPF1-2", holder: "agent-a" }],
@@ -144,7 +144,10 @@ describe("MCP tool list", () => {
         expect((created.structuredContent as { board: string }).board).toBe(
           board,
         );
-        const next = await mcp.callTool("next_ticket", { board });
+        const next = await mcp.callTool("next_ticket", {
+          board,
+          column: "backlog",
+        });
         const n = next.structuredContent as { board: string } | null;
         if (n) expect(n.board).toBe(board);
         else expect(next.content[0].text).toContain(board);

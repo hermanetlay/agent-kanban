@@ -13,8 +13,12 @@ const names = async (kind: "operations" | "mcp") => {
   const client = await load("../../src/client/index.ts");
   const out: string[] = [];
   if (kind === "operations") {
-    for (const op of client.operations) {
-      for (const s of [op.payload, op.success, op.error]) {
+    // TC-CON-006: input and output Schemas only; error fields are covered by TC-CON-008.
+    for (const op of Object.values(client.operations) as {
+      input: unknown;
+      output: unknown;
+    }[]) {
+      for (const s of [op.input, op.output]) {
         out.push(...schemaFieldNames(s));
       }
     }
@@ -29,22 +33,22 @@ const names = async (kind: "operations" | "mcp") => {
 
 describe("contract schemas", () => {
   test("TC-CON-005 Input Schemas are shared", async () => {
-    const { JSONSchema } = await load("effect");
+    const { Schema } = await load("effect");
     const client = await load("../../src/client/index.ts");
     const mcp = await load("../../src/adapters/mcp/index.ts");
     const cli = await load("../../src/adapters/cli/index.ts");
     for (const name of ["createTicket", "claimTicket"]) {
-      const shared = client.payloadSchemas[name];
+      const shared = client.operations[name].input;
       const viaMcp = mcp.toolInputSchema(name);
       const viaCli = cli.parserTarget(name);
       const viaRemote = client.remoteBodySchema(name);
       expect(viaMcp).toBe(shared);
       expect(viaCli).toBe(shared);
       expect(viaRemote).toBe(shared);
-      const j = JSONSchema.make(shared);
-      expect(JSONSchema.make(viaMcp)).toEqual(j);
-      expect(JSONSchema.make(viaCli)).toEqual(j);
-      expect(JSONSchema.make(viaRemote)).toEqual(j);
+      const j = Schema.toJsonSchemaDocument(shared);
+      expect(Schema.toJsonSchemaDocument(viaMcp)).toEqual(j);
+      expect(Schema.toJsonSchemaDocument(viaCli)).toEqual(j);
+      expect(Schema.toJsonSchemaDocument(viaRemote)).toEqual(j);
     }
   });
 

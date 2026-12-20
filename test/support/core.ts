@@ -3,11 +3,12 @@
 // Tags, Links, Claims, Query, Db, Faults, Changes. Until those exist, withCore
 // falls back to a migrated store with only the SQL client, and the seeds use
 // raw queries, so data-layer tests run now.
-import { mkdirSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Clock, Context, Effect, Layer } from "effect";
 import { SqlClient } from "effect/sql";
+import { TestClock } from "effect/testing";
 import { effect } from "reylo/effect";
 import { migrate } from "../../src/core/migrations.ts";
 import { SqliteLive } from "../../src/core/sqlite.ts";
@@ -24,7 +25,8 @@ import {
   insertTicketBody,
   nextTicketNumber,
 } from "../../src/queries/generated.ts";
-import { setClock, T0, withClock } from "./clock.ts";
+import { setClock, T0 } from "./clock.ts";
+import { type FaultSpec, withFault } from "./faults.ts";
 import { tmpDirTracked } from "./tmp.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: the core services are loaded loosely until they exist
@@ -107,7 +109,75 @@ export interface WithCoreOptions {
   env?: Record<string, string>;
   /** Override the schema version the app expects. */
   expectedVersion?: number;
+  /**
+   * Build the core with a failing `Faults` layer at this point (for example
+   * `"tickets.create.after-ticket-insert"`). The hook dies with `InjectedFault`
+   * inside the transaction, which rolls back.
+   */
+  fault?: FaultSpec;
+  /** Receives each warning line the core writes to stderr. */
+  onWarning?: (line: string) => void;
+  /** Open the core over a copy of this store file instead of a fresh empty store. */
+  file?: string;
 }
+
+/** Taps the process stderr and console warning channels until the returned stop function runs. */
+const captureWarnings = (onLine: (line: string) => void): (() => void) => {
+  let buffered = "";
+  const emit = (text: string) => {
+    const lines = (buffered + text).split(/\r?\n/);
+    buffered = lines.pop() ?? "";
+    for (const line of lines) if (line.length > 0) onLine(line);
+  };
+  const originalWrite = process.stderr.write;
+  const originalWarn = console.warn;
+  const originalError = console.error;
+  let inConsole = false;
+  process.stderr.write = ((...args: [Any, Any?, Any?]) => {
+    const [chunk, encoding] = args;
+    if (!inConsole) {
+      const text =
+        typeof chunk === "string"
+          ? chunk
+          : Buffer.from(chunk).toString(
+              typeof encoding === "string"
+                ? (encoding as BufferEncoding)
+                : "utf8",
+            );
+      emit(text);
+    }
+    return (originalWrite as Any).apply(process.stderr, args);
+  }) as typeof process.stderr.write;
+  const captureConsole =
+    (original: (...args: Any[]) => void) =>
+    (...args: Any[]) => {
+      emit(
+        `${args
+          .map((a) =>
+            typeof a === "string"
+              ? a
+              : a instanceof Error
+                ? a.message
+                : String(a),
+          )
+          .join(" ")}\n`,
+      );
+      inConsole = true;
+      try {
+        original.apply(console, args);
+      } finally {
+        inConsole = false;
+      }
+    };
+  console.warn = captureConsole(originalWarn);
+  console.error = captureConsole(originalError);
+  return () => {
+    if (buffered.length > 0) onLine(buffered);
+    process.stderr.write = originalWrite;
+    console.warn = originalWarn;
+    console.error = originalError;
+  };
+};
 
 /**
  * Runs `body` over `CoreLive` on a fresh store in a temp KB_HOME, with a TestClock at T0.
@@ -119,20 +189,45 @@ export const withCore = async <A, E>(
 ): Promise<A> => {
   const kb = tmpKbHome(opts.env);
   const core = await loadCore();
+  const stopCapture = opts.onWarning
+    ? captureWarnings(opts.onWarning)
+    : undefined;
   try {
-    if (opts.expectedVersion !== undefined && !core?.CoreLiveWith)
+    if (
+      (opts.expectedVersion !== undefined || opts.fault !== undefined) &&
+      !core?.CoreLiveWith
+    )
       throw new Error(
-        "test helper not built yet: CoreLiveWith expectedVersion option",
+        "test helper not built yet: CoreLiveWith expectedVersion/faults options",
       );
+    if (opts.fault !== undefined && !core?.Faults)
+      throw new Error("test helper not built yet: core Faults service");
     mkdirSync(kb.home, { recursive: true });
+    if (opts.file !== undefined) copyFileSync(opts.file, kb.file);
     const handle = Layer.succeed(Handle, { kb, core: core !== undefined });
-    const clock = withClock(opts.clock ?? T0);
+    const clock = TestClock.layer();
     let layer: Any;
     if (core) {
-      const coreLayer: Layer.Layer<Any, Any, Any> =
-        opts.expectedVersion !== undefined
-          ? core.CoreLiveWith({ expectedVersion: opts.expectedVersion })
-          : core.CoreLive;
+      let coreLayer: Layer.Layer<Any, Any, Any>;
+      if (opts.expectedVersion !== undefined || opts.fault !== undefined) {
+        const faults =
+          opts.fault === undefined
+            ? undefined
+            : withFault(
+                typeof opts.fault === "string" ? opts.fault : opts.fault.point,
+                typeof opts.fault === "string" || opts.fault.nth === undefined
+                  ? {}
+                  : { nth: opts.fault.nth },
+              );
+        coreLayer = core.CoreLiveWith({
+          ...(opts.expectedVersion !== undefined
+            ? { expectedVersion: opts.expectedVersion }
+            : {}),
+          ...(faults === undefined ? {} : { faults }),
+        });
+      } else {
+        coreLayer = core.CoreLive;
+      }
       const base = coreLayer.pipe(Layer.provide(BunServices.layer));
       // The test's own connection opens after the core has created the store.
       const own = SqliteLive(kb.file).pipe(Layer.provide(base));
@@ -151,6 +246,7 @@ export const withCore = async <A, E>(
       ) as Effect.Effect<A, never>,
     );
   } finally {
+    stopCapture?.();
     kb.restore();
   }
 };
@@ -236,15 +332,68 @@ export const seedF3 = () =>
     return h;
   });
 
-/** Bulk-creates `n` tickets in one transaction (raw), ranks `aaaa…` in order, for paging and perf tests. */
+/** Bulk-creates `n` tickets in one transaction (raw), ranks in creation order, for paging and perf tests.
+ *  Returns the created ticket IDs in board order (column order, then rank).
+ *  New shape: seedMany(board, n, { columns?, column?, body?, store? })
+ *  Old shape: seedMany(n, { board?, columns?, column?, body?, store? }) (compat)
+ *
+ *  When `store` is provided (a KbHome-like object with a `file` path), seeds
+ *  against that store's sqlite file and returns a Promise of the IDs. Otherwise
+ *  returns an Effect for use inside `withCore`/Effect.gen.
+ *
+ *  Note: `columns` are filled in the order given (contiguous chunks), so callers
+ *  must pass them in board display order when board-order IDs matter.
+ */
 export const seedMany = (
-  n: number,
-  opts: { board?: string; column?: string; body?: string } = {},
-) =>
-  Effect.gen(function* () {
+  boardOrN: string | number,
+  nOrOpts:
+    | number
+    | {
+        board?: string;
+        column?: string;
+        columns?: string[];
+        body?: string;
+        store?: unknown;
+      } = {},
+  maybeOpts: {
+    column?: string;
+    columns?: string[];
+    body?: string;
+    store?: unknown;
+  } = {},
+  // biome-ignore lint/suspicious/noExplicitAny: dual Effect/Promise return for core and adapter callers
+): any => {
+  let board: string;
+  let n: number;
+  let opts: {
+    column?: string;
+    columns?: string[];
+    body?: string;
+    store?: unknown;
+  };
+  if (typeof boardOrN === "number") {
+    n = boardOrN;
+    const o = (nOrOpts ?? {}) as {
+      board?: string;
+      column?: string;
+      columns?: string[];
+      body?: string;
+      store?: unknown;
+    };
+    board = o.board ?? "LPF1";
+    opts = o;
+  } else {
+    board = boardOrN;
+    n = nOrOpts as number;
+    opts = maybeOpts ?? {};
+  }
+  const columns =
+    opts.columns && opts.columns.length > 0
+      ? opts.columns
+      : [opts.column ?? "todo"];
+  const effect = Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const board = opts.board ?? "LPF1";
-    const column = opts.column ?? "todo";
+    const ids: string[] = [];
     yield* sql.withTransaction(
       Effect.gen(function* () {
         const start =
@@ -252,19 +401,30 @@ export const seedMany = (
             "select next_number from boards where id = ?",
             [board],
           ))[0]?.next_number ?? 0;
-        for (let i = 1; i <= n; i++) {
-          const number = start + i;
-          const id = `${board}-${number}`;
-          // Fixed-width base-36 rank keeps text order equal to creation order.
-          const rank = `m${number.toString(36).padStart(6, "0")}`;
-          yield* sql.unsafe(
-            "insert into tickets (id, board_id, number, title, column_id, rank, created, updated) values (?, ?, ?, ?, ?, ?, ?, ?)",
-            [id, board, number, `Ticket ${number}`, column, rank, T0, T0],
-          );
-          yield* sql.unsafe(
-            "insert into ticket_bodies (ticket_id, body) values (?, ?)",
-            [id, opts.body ?? ""],
-          );
+        // Distribute evenly across columns in the given order (contiguous chunks)
+        // so returned IDs are in board order (column position, then rank).
+        const base = Math.floor(n / columns.length);
+        let extra = n % columns.length;
+        let created = 0;
+        for (const column of columns) {
+          const count = base + (extra > 0 ? 1 : 0);
+          if (extra > 0) extra--;
+          for (let j = 0; j < count; j++) {
+            created++;
+            const number = start + created;
+            const id = `${board}-${number}`;
+            // Fixed-width base-36 rank keeps text order equal to creation order.
+            const rank = `m${number.toString(36).padStart(6, "0")}`;
+            yield* sql.unsafe(
+              "insert into tickets (id, board_id, number, title, column_id, rank, created, updated) values (?, ?, ?, ?, ?, ?, ?, ?)",
+              [id, board, number, `Ticket ${number}`, column, rank, T0, T0],
+            );
+            yield* sql.unsafe(
+              "insert into ticket_bodies (ticket_id, body) values (?, ?)",
+              [id, opts.body ?? ""],
+            );
+            ids.push(id);
+          }
         }
         yield* sql.unsafe("update boards set next_number = ? where id = ?", [
           start + n,
@@ -272,7 +432,23 @@ export const seedMany = (
         ]);
       }),
     );
+    return ids;
   });
+
+  const store = opts.store as { file?: unknown } | undefined;
+  if (store && typeof store.file === "string") {
+    return Effect.runPromise(
+      Effect.gen(function* () {
+        yield* migrate;
+        return yield* effect;
+      }).pipe(Effect.provide(SqliteLive(store.file))) as Effect.Effect<
+        string[],
+        never
+      >,
+    );
+  }
+  return effect;
+};
 
 /** One tag, one link, one claim, one body and two log rows on a board (needs two tickets: its first two). */
 export const seedExtras = (board: string) =>
@@ -347,7 +523,7 @@ export const newTicket = (board: string, title: string, column = "todo") =>
 export const addColumnVia = (
   board: string,
   name: string,
-  flags: { done?: boolean; auto_release?: boolean } = {},
+  flags: { auto_release?: boolean } = {},
 ) =>
   Effect.gen(function* () {
     const h = yield* Handle;
@@ -367,7 +543,6 @@ export const addColumnVia = (
       id: name.toLowerCase().replace(/\s+/g, "-"),
       name,
       position: pos,
-      done: flags.done ? 1 : 0,
       auto_release: flags.auto_release ? 1 : 0,
     });
   });
