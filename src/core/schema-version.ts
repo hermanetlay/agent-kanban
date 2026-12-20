@@ -13,13 +13,18 @@ export const storedVersion = Effect.gen(function* () {
 });
 
 /**
- * The version check (RFC-0002 section 6): compares the stored version with CURRENT
+ * The version check (RFC-0002 section 6): compares the stored version with `expected`
  * before anything is read or written. Changes nothing in either failing case.
  */
-export const checkSchemaVersion = Effect.gen(function* () {
-  const stored = yield* storedVersion;
-  if (stored < CURRENT)
-    return yield* new SchemaOutdated({ stored, expected: CURRENT });
-  if (stored > CURRENT)
-    return yield* new SchemaTooNew({ stored, expected: CURRENT });
-});
+export const checkSchemaVersionWith = (expected: number) =>
+  Effect.gen(function* () {
+    const stored = yield* storedVersion;
+    if (stored < expected)
+      return yield* new SchemaOutdated({ stored, expected });
+    if (stored > expected) return yield* new SchemaTooNew({ stored, expected });
+  });
+
+/**
+ * The version check against the bundled CURRENT version.
+ */
+export const checkSchemaVersion = checkSchemaVersionWith(CURRENT);

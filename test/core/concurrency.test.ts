@@ -47,7 +47,7 @@ describe("concurrency", () => {
         yield* seedF2();
         const tickets = yield* Tickets;
         const before = yield* snapshot();
-        const fiber = yield* Effect.fork(
+        const fiber = yield* Effect.forkChild(
           tickets.update({ id: "LPF1-1", title: "never" }),
         );
         // The update is now inside its write transaction, holding the lock.

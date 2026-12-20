@@ -1,0 +1,13 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`TC-MD-025 template without a board TC-MD-025 snapshot 1`] = `
+"---
+title:
+# column: <column id>      # one of: <column id>
+# tags: []             # lowercase labels, for example [auth, bug]
+# links:               # types: depends-on, blocks, relates-to
+#   - { type: depends-on, to: <BOARD ID>-1 }
+---
+Describe the work here.
+"
+`;

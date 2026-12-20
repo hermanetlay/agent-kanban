@@ -1,35 +1,148 @@
-import { Context, type Effect, Layer } from "effect";
-import { todo } from "./not-implemented.ts";
+import { Context, Effect, Layer } from "effect";
+import { SqlClient } from "effect/sql";
+import { DbBusy, DbCorrupt } from "./errors.ts";
+import { CURRENT } from "./migrations.ts";
+import { checkSchemaVersionWith } from "./schema-version.ts";
 
-// biome-ignore lint/suspicious/noExplicitAny: Phase-0 stub, Phase 3 implements the real transaction helper
-type Any = any;
+type SqlFailureLike = {
+  readonly _tag?: string;
+  readonly reason?: {
+    readonly _tag?: string;
+    readonly message?: string;
+    readonly cause?: {
+      readonly code?: unknown;
+      readonly errno?: unknown;
+      readonly message?: unknown;
+    };
+  };
+};
+
+const sqlFailureCode = (err: SqlFailureLike): unknown =>
+  err.reason?.cause?.code ?? err.reason?.cause?.errno;
+
+/** True for SQLITE_NOTADB / SQLITE_CORRUPT style failures. */
+export const isSqliteCorruptError = (err: unknown): boolean => {
+  const e = err as SqlFailureLike;
+  if (!e || typeof e !== "object" || e._tag !== "SqlError") return false;
+  const code = sqlFailureCode(e);
+  if (typeof code === "string") {
+    if (
+      code === "SQLITE_NOTADB" ||
+      code.startsWith("SQLITE_CORRUPT") ||
+      code.startsWith("SQLITE_NOTADB")
+    )
+      return true;
+  }
+  if (typeof code === "number") {
+    const base = code & 0xff;
+    if (base === 11 || base === 26) return true;
+  }
+  const message = `${e.reason?.message ?? ""} ${
+    typeof e.reason?.cause?.message === "string" ? e.reason.cause.message : ""
+  }`;
+  return /file is not a database|database disk image is malformed|malformed database schema/i.test(
+    message,
+  );
+};
+
+const isSqliteBusyError = (err: unknown): boolean => {
+  const e = err as SqlFailureLike;
+  if (!e || typeof e !== "object" || e._tag !== "SqlError") return false;
+  if (e.reason?._tag === "LockTimeoutError") return true;
+  const code = sqlFailureCode(e);
+  if (typeof code === "string") {
+    if (code.startsWith("SQLITE_BUSY") || code.startsWith("SQLITE_LOCKED"))
+      return true;
+  }
+  if (typeof code === "number") {
+    const base = code & 0xff;
+    if (base === 5 || base === 6) return true;
+  }
+  const message = `${e.reason?.message ?? ""} ${
+    typeof e.reason?.cause?.message === "string" ? e.reason.cause.message : ""
+  }`;
+  return /database is locked|database table is locked/i.test(message);
+};
+
+const mapSqlErrors =
+  (mapBusy: boolean) =>
+  <A, E, R>(
+    effect: Effect.Effect<A, E, R>,
+  ): Effect.Effect<A, E | DbBusy | DbCorrupt, R> =>
+    Effect.catch(
+      effect,
+      (err): Effect.Effect<never, E | DbBusy | DbCorrupt, never> => {
+        const e = err as SqlFailureLike;
+        if (e && typeof e === "object" && e._tag === "SqlError") {
+          if (isSqliteCorruptError(err)) return Effect.fail(new DbCorrupt());
+          if (mapBusy && isSqliteBusyError(err))
+            return Effect.fail(new DbBusy());
+          // Any other unexpected SQL failure is a defect (exit 1). Services catch
+          // the constraint codes they expect inside the transaction.
+          return Effect.die(err);
+        }
+        return Effect.fail(err as E);
+      },
+    );
+
+export interface DbShape {
+  read: <A, E, R>(
+    eff: Effect.Effect<A, E, R>,
+  ) => Effect.Effect<
+    A,
+    E | DbBusy | DbCorrupt,
+    Exclude<R, SqlClient.SqlClient>
+  >;
+  write: <A, E, R>(
+    eff: Effect.Effect<A, E, R>,
+  ) => Effect.Effect<
+    A,
+    E | DbBusy | DbCorrupt,
+    Exclude<R, SqlClient.SqlClient>
+  >;
+}
 
 /**
  * Transaction helper (RFC-0003 §3): every write goes through `write`, every
  * multi-table read through `read`. The SqlClient is resolved when a request
  * runs, not when the layer is built (plan §3.2).
  */
-export class Db extends Context.Service<
-  Db,
-  {
-    read: <A, E, R>(
-      eff: Effect.Effect<A, E, R>,
-    ) => Effect.Effect<
-      A,
-      E,
-      Exclude<R, import("effect/sql").SqlClient.SqlClient>
-    >;
-    write: <A, E, R>(
-      eff: Effect.Effect<A, E, R>,
-    ) => Effect.Effect<
-      A,
-      E,
-      Exclude<R, import("effect/sql").SqlClient.SqlClient>
-    >;
-  }
->()("kb/Db") {}
+export class Db extends Context.Service<Db, DbShape>()("kb/Db") {}
 
-export const DbLive: Layer.Layer<Db> = Layer.succeed(Db, {
-  read: ((_eff: Any) => todo("Db.read")()) as Any,
-  write: ((_eff: Any) => todo("Db.write")()) as Any,
-});
+export const DbLiveWith = (
+  expectedVersion: number = CURRENT,
+): Layer.Layer<Db> =>
+  Layer.succeed(Db, {
+    read: <A, E, R>(eff: Effect.Effect<A, E, R>) =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* checkSchemaVersionWith(expectedVersion);
+        return yield* sql
+          .withTransaction(eff)
+          .pipe(Effect.provideService(SqlClient.BeginTransaction, "BEGIN"));
+      }).pipe(mapSqlErrors(false)) as unknown as Effect.Effect<
+        A,
+        E | DbBusy | DbCorrupt,
+        Exclude<R, SqlClient.SqlClient>
+      >,
+
+    write: <A, E, R>(eff: Effect.Effect<A, E, R>) =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* checkSchemaVersionWith(expectedVersion);
+        return yield* sql
+          .withTransaction(eff)
+          .pipe(
+            Effect.provideService(
+              SqlClient.BeginTransaction,
+              "BEGIN IMMEDIATE",
+            ),
+          );
+      }).pipe(mapSqlErrors(true)) as unknown as Effect.Effect<
+        A,
+        E | DbBusy | DbCorrupt,
+        Exclude<R, SqlClient.SqlClient>
+      >,
+  });
+
+export const DbLive: Layer.Layer<Db> = DbLiveWith(CURRENT);
