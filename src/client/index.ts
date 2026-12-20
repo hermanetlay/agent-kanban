@@ -1,8 +1,10 @@
 // KanbanClient service (RFC-0004). Thin: each method calls one core service method.
 // No Schemas yet (the contract is a later task); the CLI parses its own flags.
+import { BunServices } from "@effect/platform-bun";
 import { Context, Effect, Layer } from "effect";
 import { type BoardsShape, Boards } from "../core/boards.ts";
 import { type ClaimsShape, Claims } from "../core/claims.ts";
+import { CoreLive } from "../core/layers.ts";
 import { type LinksShape, Links } from "../core/links.ts";
 import { CURRENT } from "../core/migrations.ts";
 import { type QueryShape, Query } from "../core/query.ts";
@@ -10,6 +12,7 @@ import { storedVersion } from "../core/schema-version.ts";
 import { type TagsShape, Tags } from "../core/tags.ts";
 import { type TicketsShape, Tickets } from "../core/tickets.ts";
 
+export { version } from "../version.ts";
 export const contractVersion = 1;
 
 export interface SchemaStatus {
@@ -127,3 +130,14 @@ export class KanbanClient extends Context.Service<
     }),
   );
 }
+
+/** KanbanClient.local over the real core and the Bun platform services: what `main.ts` and the CLI use. */
+export const KanbanClientLive: Layer.Layer<KanbanClient, unknown, never> =
+  KanbanClient.local.pipe(
+    // biome-ignore lint/suspicious/noExplicitAny: CoreLive is the merged core layer (typed loosely in core/layers.ts)
+    Layer.provide(
+      (CoreLive as Layer.Layer<any, any, any>).pipe(
+        Layer.provide(BunServices.layer),
+      ),
+    ),
+  ) as Layer.Layer<KanbanClient, unknown, never>;

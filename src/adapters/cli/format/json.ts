@@ -1,0 +1,2 @@
+export const jsonLine = (value: unknown): string =>
+  `${JSON.stringify(value)}\n`;

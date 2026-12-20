@@ -1,2 +1,76 @@
-// CLI adapter on effect/cli (RFC-0005).
-export {};
+// CLI adapter on effect/cli (RFC-0005). `run` never rejects: every failure is an exit code.
+import { BunServices } from "@effect/platform-bun";
+import { Cause, Effect, Exit, Layer } from "effect";
+import { CliError, CliOutput, Command } from "effect/cli";
+import { KanbanClientLive, version } from "../../client/index.ts";
+import { makeCtx } from "./context.ts";
+import {
+  formatDefect,
+  formatError,
+  InvalidInputError,
+} from "./format/errors.ts";
+import type { CliIo } from "./io.ts";
+import { buildProgram } from "./program.ts";
+
+export type { CliIo } from "./io.ts";
+
+const HELP = `kb: agent-friendly kanban board
+
+Usage: kb <command> [flags]
+
+Commands:
+  board      create, list, rename, delete, set-stale-threshold, release-claims
+  column     list, add, rename, remove, reorder, set-flags
+  reltype    list, add, remove
+  ticket     list, stale, get, create, update, move, claim, release, history,
+             link, unlink, archive, purge, export, template
+  tag        list, delete
+  migrate    reserved; not available in this version
+
+Global flags:
+  --board <id>    the board (or KB_BOARD)
+  --as <name>     the claim holder (or KB_AGENT)
+  --json          print JSON
+  --version       print versions
+  --help          print this help
+`;
+
+// Library output (help, parse errors) is never printed: `run` owns all output.
+const silent = Layer.succeed(CliOutput.Presenter, {
+  present: () => Effect.void,
+});
+
+const isTagged = (e: unknown): e is { code: string; message: string } =>
+  typeof e === "object" &&
+  e !== null &&
+  typeof (e as { code?: unknown }).code === "string" &&
+  typeof (e as { message?: unknown }).message === "string";
+
+export const run = async (argv: string[], io: CliIo): Promise<number> => {
+  const json = argv.includes("--json");
+  if (argv.length === 0 || argv.includes("--help") || argv.includes("-h")) {
+    io.stdout(HELP);
+    return 0;
+  }
+  const ctx = makeCtx(io, io.client ?? KanbanClientLive);
+  const program = Command.runWith(buildProgram(ctx), {
+    version,
+    renderErrors: false,
+  })(argv);
+  const exit = await Effect.runPromiseExit(
+    (program as Effect.Effect<void, unknown>).pipe(
+      Effect.provide(Layer.mergeAll(BunServices.layer, silent)),
+    ) as Effect.Effect<void, unknown>,
+  );
+  if (Exit.isSuccess(exit)) return 0;
+  const error = Cause.squash(exit.cause);
+  if (error instanceof InvalidInputError || isTagged(error))
+    return formatError(error, io, json);
+  if (CliError.isCliError(error))
+    return formatError(
+      new InvalidInputError("Unknown command or bad arguments. Run kb --help."),
+      io,
+      json,
+    );
+  return formatDefect(error, io, json);
+};
