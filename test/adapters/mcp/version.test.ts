@@ -11,11 +11,10 @@ for (const [version, code] of [
       { store, userVersion: version, env: { KB_BOARD: "LPF1" } },
       async (mcp) => {
         const tools = await mcp.listTools();
-        expect(tools).toHaveLength(18);
+        expect(tools).toHaveLength(17);
         for (const [tool, input] of [
           ["list_tickets", {}],
           ["get_ticket", { id: "LPF1-1" }],
-          ["next_ticket", { column: "todo" }],
         ] as const) {
           const r = await mcp.callTool(tool, input);
           expect(r.isError, tool).toBe(true);

@@ -4,14 +4,12 @@ import { effect } from "reylo/effect";
 import {
   addLink,
   addTag,
-  blockingPath,
   claimedTicketsWithTag,
   claimTicket,
   deleteTag,
   listBoardTags,
   listReltypes,
   listTickets,
-  nextTicket,
   setTicketArchived,
 } from "../src/queries/generated.ts";
 import { addTicket, NOW, seedBoard, withStore } from "./support/store.ts";
@@ -28,100 +26,6 @@ const page = (over: Partial<Parameters<typeof listTickets.run>[1]> = {}) =>
     cursor_id: "",
     ...over,
   });
-
-describe("next_ticket", () => {
-  test("returns the top free ticket of one column, skipping claimed, archived and blocked ones", async () => {
-    const result = await withStore(() =>
-      Effect.gen(function* () {
-        yield* seedBoard();
-        const claimed = yield* addTicket("LPF1", "claimed", { rank: "a" });
-        const archived = yield* addTicket("LPF1", "archived", { rank: "b" });
-        const blocked = yield* addTicket("LPF1", "blocked", { rank: "c" });
-        const free = yield* addTicket("LPF1", "free", { rank: "d" });
-        const blocker = yield* addTicket("LPF1", "blocker", {
-          column: "backlog",
-          rank: "z",
-        });
-        const elsewhere = yield* addTicket("LPF1", "elsewhere", {
-          column: "in-progress",
-          rank: "0",
-        });
-        yield* effect(claimTicket, {
-          ticket_id: claimed,
-          holder: "h",
-          now: NOW,
-        });
-        yield* effect(setTicketArchived, {
-          id: archived,
-          archived: 1,
-          now: NOW,
-        });
-        yield* effect(addLink, {
-          from_id: blocked,
-          type: "depends-on",
-          to_id: blocker,
-        });
-        const next = (column_id: string) =>
-          effect(nextTicket, { board_id: "LPF1", column_id, tags: null });
-        // Only the named column counts: `elsewhere` ranks first on the board but is not in todo.
-        const first = yield* next("todo");
-        const backlog = yield* next("backlog");
-        yield* effect(claimTicket, { ticket_id: free, holder: "h", now: NOW });
-        // `blocked` still depends on an unarchived blocker, so todo has nothing left.
-        const second = yield* next("todo");
-        // A blocker stops blocking once it is archived, whatever column it is in.
-        yield* effect(setTicketArchived, {
-          id: blocker,
-          archived: 1,
-          now: NOW,
-        });
-        const third = yield* next("todo");
-        return {
-          first: first?.id,
-          backlog: backlog?.id,
-          second,
-          third: third?.id,
-          blocked,
-          free,
-          blocker,
-          elsewhere,
-        };
-      }),
-    );
-    expect(result.first).toBe(result.free);
-    expect(result.backlog).toBe(result.blocker);
-    expect(result.second).toBeNull();
-    expect(result.third).toBe(result.blocked);
-  });
-
-  test("honours tags and returns nothing when nothing matches", async () => {
-    const r = await withStore(() =>
-      Effect.gen(function* () {
-        yield* seedBoard();
-        const a = yield* addTicket("LPF1", "a", { rank: "a" });
-        const b = yield* addTicket("LPF1", "b", { rank: "b" });
-        yield* effect(addTag, {
-          board_id: "LPF1",
-          ticket_id: b,
-          tag: "backend",
-        });
-        const withTag = yield* effect(nextTicket, {
-          board_id: "LPF1",
-          column_id: "todo",
-          tags: JSON.stringify(["backend", "x"]),
-        });
-        const none = yield* effect(nextTicket, {
-          board_id: "LPF1",
-          column_id: "todo",
-          tags: JSON.stringify(["nope"]),
-        });
-        return { a, b, withTag: withTag?.id, none };
-      }),
-    );
-    expect(r.withTag).toBe(r.b);
-    expect(r.none).toBeNull();
-  });
-});
 
 describe("list_tickets", () => {
   test("pages by keyset in board order with no overlap", async () => {
@@ -172,7 +76,7 @@ describe("list_tickets", () => {
           holder: "new",
           now: "2026-12-18T09:50:00Z",
         });
-        yield* effect(addLink, { from_id: b, type: "relates-to", to_id: c });
+        yield* effect(addLink, { from_id: b, type: "blocks", to_id: c });
         yield* effect(setTicketArchived, { id: b, archived: 1, now: NOW });
         const ids = (rows: readonly { id: string }[]) => rows.map((x) => x.id);
         return {
@@ -204,44 +108,6 @@ describe("list_tickets", () => {
       claim_holder: "old",
       stale: 1,
     });
-  });
-});
-
-describe("links", () => {
-  test("blocking_path finds the path that would close a cycle, and nothing for a safe link", async () => {
-    const r = await withStore(() =>
-      Effect.gen(function* () {
-        yield* seedBoard();
-        const a = yield* addTicket("LPF1", "a");
-        const b = yield* addTicket("LPF1", "b");
-        const c = yield* addTicket("LPF1", "c");
-        yield* effect(addLink, { from_id: a, type: "depends-on", to_id: b });
-        yield* effect(addLink, { from_id: b, type: "depends-on", to_id: c });
-        // adding c -> a would close a cycle: a already reaches c
-        const cycle = yield* effect(blockingPath, {
-          board_id: "LPF1",
-          start: a,
-          target: c,
-        });
-        // adding a -> c is fine: c reaches nothing
-        const safe = yield* effect(blockingPath, {
-          board_id: "LPF1",
-          start: c,
-          target: a,
-        });
-        // relates-to is not blocking
-        yield* effect(addLink, { from_id: c, type: "relates-to", to_id: a });
-        const nonBlocking = yield* effect(blockingPath, {
-          board_id: "LPF1",
-          start: c,
-          target: a,
-        });
-        return { cycle: cycle?.path, safe, nonBlocking, a, b, c };
-      }),
-    );
-    expect(r.cycle).toBe(`,${r.a},${r.b},${r.c},`);
-    expect(r.safe).toBeNull();
-    expect(r.nonBlocking).toBeNull();
   });
 });
 
@@ -279,16 +145,20 @@ describe("tags", () => {
 });
 
 describe("default relationship types", () => {
-  test("a new board gets two rows, one per pair", async () => {
+  test("a new board gets one type: blocks / is-blocked-by", async () => {
     const rows = await withStore(() =>
       Effect.gen(function* () {
         yield* seedBoard();
         return yield* effect(listReltypes, { board_id: "LPF1" });
       }),
     );
-    expect(rows.map((r) => [r.id, r.inverse, r.blocking])).toEqual([
-      ["depends-on", "blocks", 1],
-      ["relates-to", "relates-to", 0],
+    expect(rows).toEqual([
+      {
+        board_id: "LPF1",
+        id: "blocks",
+        name: "blocks",
+        inverse: "is-blocked-by",
+      },
     ]);
   });
 });

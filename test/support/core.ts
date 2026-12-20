@@ -477,7 +477,7 @@ export const seedExtras = (board: string) =>
     ))[0]?.n;
     if (!have) yield* newTicket(board, "Extra", "backlog");
     yield* effect(addTag, { board_id: board, ticket_id: a, tag: "auth" });
-    yield* effect(addLink, { from_id: a, type: "relates-to", to_id: b });
+    yield* effect(addLink, { from_id: a, type: "blocks", to_id: b });
     yield* effect(claimTicket, { ticket_id: a, holder: "agent-a", now: T0 });
     const sql = yield* SqlClient.SqlClient;
     yield* sql.unsafe("update ticket_bodies set body = ? where ticket_id = ?", [

@@ -6,10 +6,10 @@ test("TC-CLI-011 relationship type commands", async () => {
   const home = await cliHome(seedF1());
   try {
     const list = async () => (await kb(home, ["reltype", "list"])).stdout;
-    expect(await list()).toContain("depends-on");
+    expect(await list()).toContain("blocks");
+    expect(await list()).toContain("is-blocked-by");
     expect(
-      (await kb(home, ["reltype", "add", "needs", "needed-by", "--blocking"]))
-        .exit,
+      (await kb(home, ["reltype", "add", "needs", "needed-by"])).exit,
     ).toBe(0);
     const l = await list();
     expect(l).toContain("needs");

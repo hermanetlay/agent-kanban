@@ -40,7 +40,6 @@ describe("CLI errors", () => {
     "ticket_not_found",
     "already_claimed",
     "not_claim_holder",
-    "cycle_detected",
     "tag_in_use",
     "ticket_changed",
     "schema_outdated",

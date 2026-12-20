@@ -14,7 +14,7 @@ const names = async (kind: "operations" | "mcp") => {
   const out: string[] = [];
   if (kind === "operations") {
     // TC-CON-006: input and output Schemas only. Error fields (including `path` on
-    // invalid_input/cycle_detected/file_exists, errors.md §1) are covered by TC-CON-008.
+    // invalid_input/file_exists, errors.md §1) are covered by TC-CON-008.
     for (const op of Object.values(client.operations) as {
       input: unknown;
       output: unknown;

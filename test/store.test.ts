@@ -146,7 +146,7 @@ describe("purge", () => {
             at: NOW,
           });
         }
-        yield* effect(addLink, { from_id: a, type: "depends-on", to_id: b });
+        yield* effect(addLink, { from_id: a, type: "blocks", to_id: b });
         yield* effect(deleteTicketClaimLog, { ticket_id: a });
         yield* effect(purgeTicket, { id: a });
         return {
@@ -212,7 +212,7 @@ describe("revisions", () => {
           now: NOW,
         });
         out.move = yield* rev();
-        yield* effect(addLink, { from_id: a, type: "depends-on", to_id: b });
+        yield* effect(addLink, { from_id: a, type: "blocks", to_id: b });
         out.link = yield* rev();
         yield* effect(claimTicket, { ticket_id: a, holder: "h", now: NOW });
         out.claim = yield* rev();

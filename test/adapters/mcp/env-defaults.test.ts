@@ -40,15 +40,6 @@ describe("MCP environment defaults", () => {
       expect(claim.isError).toBe(true);
       expect((claim.structuredContent as Err).code).toBe("invalid_input");
       expect((claim.structuredContent as Err).message).toContain("holder");
-
-      // next_ticket needs no holder: it fails on the board only
-      const next = await mcp.callTool("next_ticket", { column: "todo" });
-      expect((next.structuredContent as Err).code).toBe("board_required");
-      const nextOk = await mcp.callTool("next_ticket", {
-        board: "LPF1",
-        column: "todo",
-      });
-      expect(nextOk.isError).toBeFalsy();
     });
     const f1 = await seedF1();
     await withMcp({ store: f1, env: {} }, async (mcp) => {

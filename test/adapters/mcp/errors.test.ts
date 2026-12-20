@@ -41,7 +41,6 @@ describe("MCP errors", () => {
           "board_not_found",
         ],
         ["list_tickets", {}, "board_required"],
-        ["next_ticket", { column: "todo" }, "board_required"],
         ["get_ticket", { id: "LPF1-99" }, "ticket_not_found"],
         ["update_ticket", { id: "LPF1-99", title: "x" }, "ticket_not_found"],
         ["move_ticket", { id: "LPF1-99", column: "todo" }, "ticket_not_found"],
@@ -50,12 +49,12 @@ describe("MCP errors", () => {
         ["release_ticket", { id: "LPF1-2", holder: "agent-b" }, "not_claimed"],
         [
           "link_tickets",
-          { from: "LPF1-1", type: "depends-on", to: "OT1-1" },
+          { from: "LPF1-1", type: "blocks", to: "OT1-1" },
           "invalid_input",
         ],
         [
           "unlink_tickets",
-          { from: "LPF1-99", type: "depends-on", to: "LPF1-1" },
+          { from: "LPF1-99", type: "blocks", to: "LPF1-1" },
           "ticket_not_found",
         ],
         ["delete_tag", { tag: "a" }, "board_required"],
@@ -79,18 +78,7 @@ describe("MCP errors", () => {
         holder: "agent-b",
       });
       expect(err(notHolder).code).toBe("not_claim_holder");
-      // cycle_detected, tag_in_use
-      await mcp.callTool("link_tickets", {
-        from: "LPF1-2",
-        type: "depends-on",
-        to: "LPF1-3",
-      });
-      const cycle = await mcp.callTool("link_tickets", {
-        from: "LPF1-3",
-        type: "depends-on",
-        to: "LPF1-2",
-      });
-      expect(err(cycle).code).toBe("cycle_detected");
+      // tag_in_use
       await mcp.callTool("update_ticket", { id: "LPF1-2", tags_add: ["a"] });
       await mcp.callTool("update_ticket", { id: "LPF1-3", tags_add: ["b"] });
       const inUse = await mcp.callTool("delete_tag", {
@@ -103,7 +91,7 @@ describe("MCP errors", () => {
   });
 
   test("TC-MCP-010 store-level errors: schema errors on every tool, db_busy on writes", async () => {
-    // One valid input per tool on F3 (all 18 tools in RFC-0006 §3); true marks the 14
+    // One valid input per tool on F3 (all 17 tools in RFC-0006 §3); true marks the 14
     // write tools, which are the ones that can fail with db_busy (RFC-0003 §3, Db.write).
     const inputs: [string, Record<string, unknown>, boolean][] = [
       ["create_board", { name: "Docs Team" }, true],
@@ -121,23 +109,18 @@ describe("MCP errors", () => {
       ["create_ticket", { board: "LPF1", title: "New" }, true],
       ["update_ticket", { id: "LPF1-1", title: "Renamed" }, true],
       ["move_ticket", { id: "LPF1-1", column: "todo" }, true],
-      ["next_ticket", { board: "LPF1", column: "todo" }, false],
       ["claim_ticket", { id: "LPF1-1", holder: "agent-a" }, true],
       ["release_ticket", { id: "LPF1-1", holder: "agent-a" }, true],
       ["get_claim_history", { id: "LPF1-1" }, false],
-      [
-        "link_tickets",
-        { from: "LPF1-2", type: "depends-on", to: "LPF1-1" },
-        true,
-      ],
+      ["link_tickets", { from: "LPF1-2", type: "blocks", to: "LPF1-1" }, true],
       [
         "unlink_tickets",
-        { from: "LPF1-2", type: "depends-on", to: "LPF1-1" },
+        { from: "LPF1-2", type: "blocks", to: "LPF1-1" },
         true,
       ],
       ["delete_tag", { board: "LPF1", tag: "a", replace_with: "b" }, true],
     ];
-    expect(inputs).toHaveLength(18);
+    expect(inputs).toHaveLength(17);
     expect(inputs.filter(([, , write]) => write)).toHaveLength(14);
     for (const [mode, code, writesOnly] of [
       ["outdated", "schema_outdated", false],
@@ -176,18 +159,12 @@ describe("MCP errors", () => {
         /stale|fresh|active|ago/,
       );
 
-      await mcp.callTool("link_tickets", {
+      const badType = await mcp.callTool("link_tickets", {
         from: "LPF1-2",
-        type: "depends-on",
+        type: "nope",
         to: "LPF1-3",
       });
-      const cycle = await mcp.callTool("link_tickets", {
-        from: "LPF1-3",
-        type: "depends-on",
-        to: "LPF1-2",
-      });
-      expect(err(cycle).message).toContain("LPF1-2");
-      expect(err(cycle).message).toContain("LPF1-3");
+      expect(err(badType).message).toContain("nope");
 
       await mcp.callTool("update_ticket", {
         id: "LPF1-2",

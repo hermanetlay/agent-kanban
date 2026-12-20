@@ -73,7 +73,6 @@ export interface RelType {
   readonly id: string;
   readonly name: string;
   readonly inverse: string;
-  readonly blocking: number;
 }
 
 type DbError = DbBusy | DbCorrupt;
@@ -207,7 +206,6 @@ export interface BoardsShape {
     readonly id: string;
     readonly name?: string;
     readonly inverse?: string;
-    readonly blocking?: boolean;
   }) => Effect.Effect<
     RelType,
     BoardNotFound | BoardRequired | InvalidInput | DbError,
@@ -1107,15 +1105,13 @@ const makeBoards = (): BoardsShape => {
             }
             // OQ candidate: RFC-0002 §3 does not say what happens when a new
             // id or inverse collides with another relationship type's existing
-            // id or inverse (e.g. id "blocks" vs depends-on's inverse
-            // "blocks"). Left unvalidated until the OQ is decided.
+            // id or inverse. Left unvalidated until the OQ is decided.
             const inserted = yield* catchConstraint(
               effect(insertReltype, {
                 board_id: boardId,
                 id,
                 name: input.name ?? id,
                 inverse,
-                blocking: input.blocking ? 1 : 0,
               }),
               ["SQLITE_CONSTRAINT_PRIMARYKEY", "SQLITE_CONSTRAINT_UNIQUE"],
               () =>

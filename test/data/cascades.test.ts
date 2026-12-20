@@ -109,10 +109,10 @@ describe("cascades", () => {
           "insert into tags (board_id, ticket_id, tag) values ('LPF1', 'LPF1-2', 'auth')",
         );
         yield* sql(
-          "insert into links (from_id, type, to_id) values ('LPF1-2', 'relates-to', 'LPF1-3')",
+          "insert into links (from_id, type, to_id) values ('LPF1-2', 'blocks', 'LPF1-3')",
         );
         yield* sql(
-          "insert into links (from_id, type, to_id) values ('LPF1-1', 'relates-to', 'LPF1-2')",
+          "insert into links (from_id, type, to_id) values ('LPF1-1', 'blocks', 'LPF1-2')",
         );
         yield* sql(
           "insert into claims (ticket_id, holder, claimed_at) values ('LPF1-2', 'agent-a', '2026-12-18T10:00:00Z')",

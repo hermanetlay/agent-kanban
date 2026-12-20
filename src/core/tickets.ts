@@ -8,6 +8,7 @@ import {
   createTicket,
   deleteClaim,
   deleteTicketClaimLog,
+  deleteTicketLinks,
   getClaim,
   getTicket,
   getTicketBody,
@@ -30,7 +31,6 @@ import {
   type BoardNotFound,
   type BoardRequired,
   ColumnNotFound,
-  type CycleDetected,
   type DbBusy,
   type DbCorrupt,
   InvalidInput,
@@ -138,7 +138,6 @@ export type TicketError =
   | BoardRequired
   | BoardNotFound
   | ReltypeNotFound
-  | CycleDetected
   | LinkNotFound
   | DbBusy
   | DbCorrupt
@@ -808,6 +807,7 @@ const archive: TicketsShape["archive"] = (input) =>
           archived: 1,
           now: loaded.row.updated,
         });
+        yield* effect(deleteTicketLinks, { ticket_id: loaded.row.id });
         return (yield* loadTicket(loaded.row.id)).view;
       }),
     );

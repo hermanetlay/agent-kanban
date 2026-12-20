@@ -50,8 +50,8 @@ describe("purge", () => {
           body: "b",
           tags_add: ["x", "y"],
         });
-        yield* links.link({ from: "LPF1-2", type: "depends-on", to: "LPF1-1" });
-        yield* links.link({ from: "LPF1-3", type: "depends-on", to: "LPF1-2" });
+        yield* links.link({ from: "LPF1-1", type: "blocks", to: "LPF1-2" });
+        yield* links.link({ from: "LPF1-2", type: "blocks", to: "LPF1-3" });
         // five log rows for LPF1-2: claim, release, claim, release, and the live claim
         yield* claimAs("LPF1-2", "agent-a");
         yield* claims.release({ id: "LPF1-2", holder: "agent-a" });
@@ -124,7 +124,7 @@ describe("purge", () => {
             body: `body of ${id}`,
             tags_add: [id === "LPF1-2" ? "a" : "b"],
           });
-          yield* links.link({ from: id, type: "depends-on", to: "LPF1-1" });
+          yield* links.link({ from: "LPF1-1", type: "blocks", to: id });
           yield* claimAs(id, id === "LPF1-2" ? "agent-a" : "agent-b");
           // A re-claim keeps the claim row and adds a second log row.
           yield* claimAs(id, id === "LPF1-2" ? "agent-a" : "agent-b");
@@ -157,21 +157,21 @@ describe("purge", () => {
         yield* seedF2();
         const tickets = yield* Tickets;
         const links = yield* Links;
-        const query = yield* Query;
-        yield* links.link({ from: "LPF1-1", type: "depends-on", to: "LPF1-4" });
-        const nextBacklog = () =>
-          Effect.gen(function* () {
-            const t = (yield* query.nextTicket({
-              board: "LPF1",
-              column: "backlog",
-            })) as { id: string } | null;
-            return t?.id ?? null;
-          });
-        expect(yield* nextBacklog()).toBeNull();
+        yield* links.link({ from: "LPF1-4", type: "blocks", to: "LPF1-1" });
+        const before = (yield* tickets.get({ id: "LPF1-1" })) as {
+          links: { type: string; to: string }[];
+        };
+        expect(before.links).toContainEqual({
+          type: "is-blocked-by",
+          to: "LPF1-4",
+        });
 
         yield* tickets.purge({ id: "LPF1-4" });
         expect(yield* rawSql("SELECT * FROM links")).toEqual([]);
-        expect(yield* nextBacklog()).toBe("LPF1-1");
+        const after = (yield* tickets.get({ id: "LPF1-1" })) as {
+          links: { type: string; to: string }[];
+        };
+        expect(after.links).toEqual([]);
       }),
     ));
 
@@ -202,7 +202,7 @@ describe("purge", () => {
           body: "body",
           tags_add: ["a"],
         });
-        yield* links.link({ from: "LPF1-2", type: "depends-on", to: "LPF1-1" });
+        yield* links.link({ from: "LPF1-1", type: "blocks", to: "LPF1-2" });
         yield* claimAs("LPF1-2", "agent-a");
         const before = yield* snapshot();
         yield* expectFault(tickets.purge({ id: "LPF1-2" }));
@@ -215,31 +215,32 @@ describe("purge", () => {
       { fault: "tickets.purge.after-body-delete" },
     ));
 
-  test("TC-PRG-008 an archived ticket can still be read, exported and linked from", () =>
+  test("TC-PRG-008 an archived ticket can still be read and exported", () =>
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
         const tickets = yield* Tickets;
         const links = yield* Links;
+        // LPF1-3 depends on LPF1-2 before the archive; archiving removes the link.
+        yield* links.link({ from: "LPF1-2", type: "blocks", to: "LPF1-3" });
         yield* tickets.archive({ id: "LPF1-2" });
-        yield* links.link({ from: "LPF1-3", type: "depends-on", to: "LPF1-2" });
 
         const archived = (yield* tickets.get({ id: "LPF1-2" })) as {
           id: string;
           archived: boolean;
+          links: { type: string; to: string }[];
         };
         expect(archived.id).toBe("LPF1-2");
         expect(archived.archived).toBe(true);
+        expect(archived.links).toEqual([]);
         const text = yield* tickets.export({ id: "LPF1-2" });
         expect(text).toContain("archived: true");
+        expect(text).not.toContain("blocks");
 
         const dependent = (yield* tickets.get({ id: "LPF1-3" })) as {
           links: { type: string; to: string }[];
         };
-        expect(dependent.links).toContainEqual({
-          type: "depends-on",
-          to: "LPF1-2",
-        });
+        expect(dependent.links).toEqual([]);
       }),
     ));
 

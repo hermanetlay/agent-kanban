@@ -556,21 +556,6 @@ describe("list_tickets", () => {
         expect(yield* list(["a"])).toEqual([1, 3]);
         expect(yield* list(["a", "b"])).toEqual([1, 2, 3]);
         expect(yield* list([])).toEqual([1, 2, 3, 4]);
-        // nextTicket side (OQ-12) is covered in next-ticket.test.ts; check it here too.
-        expect(
-          (yield* query.nextTicket({
-            board: "LPF1",
-            column: "todo",
-            tags: ["b"],
-          }))?.id,
-        ).toBe("LPF1-2");
-        expect(
-          (yield* query.nextTicket({
-            board: "LPF1",
-            column: "backlog",
-            tags: [],
-          }))?.id,
-        ).toBe("LPF1-1");
       }),
     ));
 });

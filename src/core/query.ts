@@ -1,11 +1,6 @@
 import { Context, Effect, Layer } from "effect";
 import { effect } from "reylo/effect";
-import {
-  getColumn,
-  listBoards,
-  listTickets,
-  nextTicket as nextTicketQuery,
-} from "../queries/generated.ts";
+import { getColumn, listBoards, listTickets } from "../queries/generated.ts";
 import { Db } from "./db.ts";
 import type { DbBusy, DbCorrupt } from "./errors.ts";
 import {
@@ -46,20 +41,6 @@ export interface QueryListResult {
   readonly next_cursor?: string;
 }
 
-export interface QueryNextInput {
-  readonly board?: string;
-  readonly column?: string;
-  readonly tags?: readonly string[];
-}
-
-export interface QueryNextResult {
-  readonly id: string;
-  readonly title: string;
-  readonly column: string;
-  readonly rank: string;
-  readonly rev: number;
-}
-
 export interface QueryShape {
   list: (
     input?: QueryListInput,
@@ -73,21 +54,9 @@ export interface QueryShape {
     | DbCorrupt,
     never
   >;
-  nextTicket: (
-    input: QueryNextInput,
-  ) => Effect.Effect<
-    QueryNextResult | null,
-    | InvalidInput
-    | BoardNotFound
-    | BoardRequired
-    | ColumnNotFound
-    | DbBusy
-    | DbCorrupt,
-    never
-  >;
 }
 
-/** Query: list and next-ticket selection (RFC-0003 §2). */
+/** Query: ticket listing (RFC-0003 §2). */
 export class Query extends Context.Service<Query, QueryShape>()("kb/Query") {}
 
 const boardRefs = (boards: readonly { id: string; name: string }[]) =>
@@ -299,39 +268,6 @@ const list: QueryShape["list"] = (input = {}) =>
     // R = never cast: Db (and through it SqlClient) is resolved from the caller's context at call time.
   }) as unknown as ReturnType<QueryShape["list"]>;
 
-const nextTicket: QueryShape["nextTicket"] = (input) =>
-  Effect.gen(function* () {
-    const column = input.column;
-    if (typeof column !== "string" || column.length === 0) {
-      return yield* new InvalidInput({
-        message: "next_ticket needs a column.",
-      });
-    }
-    const db = yield* Db;
-    return yield* db.read(
-      Effect.gen(function* () {
-        const board = yield* resolveBoard(input.board);
-        yield* requireColumn(board.id, column);
-        const tags = canonicalTags(input.tags);
-        const row = yield* effect(nextTicketQuery, {
-          board_id: board.id,
-          column_id: column,
-          tags: tags === null ? null : JSON.stringify(tags),
-        });
-        if (row === null) return null;
-        return {
-          id: row.id,
-          title: row.title,
-          column: row.column_id,
-          rank: row.rank,
-          rev: row.rev,
-        };
-      }),
-    );
-    // R = never cast: Db (and through it SqlClient) is resolved from the caller's context at call time.
-  }) as unknown as ReturnType<QueryShape["nextTicket"]>;
-
 export const QueryLive: Layer.Layer<Query> = Layer.succeed(Query, {
   list,
-  nextTicket,
 });

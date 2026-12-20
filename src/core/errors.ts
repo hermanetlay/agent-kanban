@@ -247,19 +247,6 @@ export class NotClaimHolder extends Schema.TaggedError<NotClaimHolder>()(
   }
 }
 
-/** A blocking link would create a cycle (exit 22). */
-export class CycleDetected extends Schema.TaggedError<CycleDetected>()(
-  "CycleDetected",
-  { path: Schema.Array(Schema.String) },
-) {
-  static readonly code = "cycle_detected" as const;
-  static readonly exit = 22;
-  readonly code = CycleDetected.code;
-  get message() {
-    return `That link would create a blocking cycle: ${this.path.join(" -> ")}.`;
-  }
-}
-
 /** A tag delete would remove a tag from a claimed ticket (exit 23). */
 export class TagInUse extends Schema.TaggedError<TagInUse>()("TagInUse", {
   tickets: Schema.Array(TaggedTicket),
@@ -421,7 +408,6 @@ const errorClasses = [
   LinkNotFound,
   AlreadyClaimed,
   NotClaimHolder,
-  CycleDetected,
   TagInUse,
   TicketChanged,
   ColumnNotEmpty,

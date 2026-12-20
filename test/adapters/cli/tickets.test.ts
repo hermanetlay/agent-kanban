@@ -20,7 +20,7 @@ describe("ticket commands", () => {
         "--tag",
         "b",
         "--link",
-        "depends-on:LPF1-1", // RFC-0005 §2: --link <type>:<target-id>
+        "is-blocked-by:LPF1-1", // RFC-0005 §2: --link <type>:<target-id>
       ]);
       expect(r.exit).toBe(0);
       const id = json(r.stdout).id ?? json(r.stdout).ticket?.id;
@@ -30,7 +30,7 @@ describe("ticket commands", () => {
       expect(t.body).toBe("Some body");
       expect(t.column).toBe("todo");
       expect(t.tags).toEqual(["a", "b"]);
-      expect(JSON.stringify(g)).toMatch(/depends-on/);
+      expect(JSON.stringify(g)).toMatch(/is-blocked-by/);
       expect(JSON.stringify(g)).toContain("LPF1-1");
     } finally {
       home.restore();
@@ -55,9 +55,8 @@ describe("ticket commands", () => {
         ["ticket", "get", "LPF1-1"],
         ["ticket", "update", "LPF1-1", "--title", "Renamed"],
         ["ticket", "move", "LPF1-1", "--column", "todo"],
-        ["ticket", "link", "LPF1-3", "depends-on", "LPF1-1"],
-        ["ticket", "unlink", "LPF1-3", "depends-on", "LPF1-1"],
-        ["ticket", "next", "--column", "todo"], // OQ-12: next takes no holder
+        ["ticket", "link", "LPF1-3", "is-blocked-by", "LPF1-1"],
+        ["ticket", "unlink", "LPF1-3", "is-blocked-by", "LPF1-1"],
         ["ticket", "archive", "LPF1-4"],
         ["ticket", "history", "LPF1-1"],
         ["ticket", "stale"],

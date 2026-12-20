@@ -482,7 +482,7 @@ const DEFAULT_COLUMNS = [
   "review",
   "done",
 ] as const;
-const DEFAULT_RELTYPES = ["depends-on", "blocks", "relates-to"] as const;
+const DEFAULT_RELTYPES = ["blocks", "is-blocked-by"] as const;
 
 const columnIds = (board: TemplateBoard | undefined): string[] => {
   if (!board?.columns) return [...DEFAULT_COLUMNS];
@@ -522,7 +522,9 @@ export const template = (input: {
   const columns = columnIds(board);
   const defaultColumn = board?.defaultColumn ?? columns[0] ?? "backlog";
   const types = reltypeNames(board);
-  const exampleType = types[0] ?? "depends-on";
+  const exampleType = types.includes("is-blocked-by")
+    ? "is-blocked-by"
+    : (types[0] ?? "blocks");
   const columnValue = hasBoard ? defaultColumn : "<column id>";
   const columnList = hasBoard ? columns.join(", ") : "<column id>";
   const linkTo =

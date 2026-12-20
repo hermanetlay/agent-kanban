@@ -137,8 +137,13 @@ describe("MCP claim tools", () => {
   test("TC-MCP-026 start in two calls", async () => {
     const store = await seedF2();
     await withMcp({ store, env }, async (mcp) => {
-      const next = await mcp.callTool("next_ticket", { column: "todo" });
-      const id = (next.structuredContent as { id: string }).id;
+      const list = await mcp.callTool("list_tickets", {
+        column: "todo",
+        claimed: false,
+        limit: 1,
+      });
+      const page = list.structuredContent as { tickets: { id: string }[] };
+      const id = page.tickets[0]?.id;
       expect(id).toBeTruthy();
       const claim = await mcp.callTool("claim_ticket", {
         id,

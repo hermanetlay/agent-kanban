@@ -21,7 +21,6 @@ CREATE TABLE reltypes (
   id TEXT NOT NULL,                        -- stable kebab-case
   name TEXT NOT NULL,
   inverse TEXT NOT NULL,                   -- equal to id when symmetric
-  blocking INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (board_id, id)
 ) STRICT;
 

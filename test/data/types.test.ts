@@ -3,7 +3,6 @@ import { Effect } from "effect";
 import { effect } from "reylo/effect";
 import {
   addLink,
-  blockingPath,
   createTicket,
   getTicket,
   type listTickets,
@@ -33,18 +32,13 @@ describe("generated types", () => {
         ] as const)
           yield* effect(addLink, {
             from_id: from,
-            type: "depends-on",
+            type: "blocks",
             to_id: to,
           });
-        const path = yield* effect(blockingPath, {
-          start: "LPF1-1",
-          board_id: "LPF1",
-          target: "LPF1-3",
-        });
         const types = yield* rawSql<{ t: string }>(
           "select typeof(rev) as t from tickets where id = 'LPF1-5'",
         );
-        return { ticket, got, path, types };
+        return { ticket, got, types };
       }),
     );
     expect(r.ticket).toMatchObject({
@@ -57,7 +51,6 @@ describe("generated types", () => {
     });
     expect(r.got?.id).toBe("LPF1-5");
     expect(r.types[0]?.t).toBe("integer");
-    expect(r.path?.path).toBe(",LPF1-1,LPF1-2,LPF1-3,");
     // Compile-time: a number column is number, a nullable text column is string | null.
     const row = r.got;
     if (row) {

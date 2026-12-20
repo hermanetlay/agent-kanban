@@ -5,7 +5,6 @@ import {
   listClaimLog,
   listTicketLinks,
   listTickets,
-  nextTicket,
 } from "../../src/queries/generated.ts";
 import {
   explainPlan,
@@ -72,7 +71,7 @@ describe("query plans", () => {
           "insert into tags (board_id, ticket_id, tag) values ('LPF1', 'LPF1-1', 'auth')",
         );
         yield* rawSql(
-          "insert into links (from_id, type, to_id) values ('LPF1-1', 'relates-to', 'LPF1-2')",
+          "insert into links (from_id, type, to_id) values ('LPF1-1', 'blocks', 'LPF1-2')",
         );
         yield* rawSql(
           "insert into claim_log (ticket_id, action, holder, performed_by, at) values ('LPF1-1', 'claim', 'a', 'a', ?)",
@@ -101,14 +100,11 @@ describe("query plans", () => {
     expect(plans.log.join("\n")).toContain("claim_log_ticket");
   });
 
-  test("TC-DATA-021 list and next_ticket queries never read ticket_bodies", async () => {
+  test("TC-DATA-021 list queries never read ticket_bodies", async () => {
     const r = await withCore(
       Effect.gen(function* () {
         yield* seedF2();
-        const qs = [
-          queryText(listTickets, listParams),
-          queryText(nextTicket, { board_id: "LPF1", column_id: "todo" }),
-        ];
+        const qs = [queryText(listTickets, listParams)];
         const plans = [];
         for (const q of qs)
           plans.push(...(yield* explainPlan(q.sql, q.params)));
@@ -119,7 +115,7 @@ describe("query plans", () => {
     for (const p of r.plans) expect(p).not.toContain("ticket_bodies");
   });
 
-  test("TC-REL-018 NFR3: lists and next_ticket never read descriptions", async () => {
+  test("TC-REL-018 NFR3: lists never read descriptions", async () => {
     const run = (bodyBytes: number) =>
       withCore(
         Effect.gen(function* () {
@@ -131,7 +127,6 @@ describe("query plans", () => {
           const timed = Effect.gen(function* () {
             const t0 = performance.now();
             yield* effect(listTickets, { ...listParams, limit: 1000 });
-            yield* effect(nextTicket, { board_id: "LPF1", column_id: "todo" });
             return performance.now() - t0;
           }).pipe(Effect.provide(rec.layer));
           yield* timed; // warm up

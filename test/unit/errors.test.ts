@@ -25,7 +25,6 @@ const TABLE: Record<string, number> = {
   link_not_found: 15,
   already_claimed: 20,
   not_claim_holder: 21,
-  cycle_detected: 22,
   tag_in_use: 23,
   ticket_changed: 24,
   column_not_empty: 25,

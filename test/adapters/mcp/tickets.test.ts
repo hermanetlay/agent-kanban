@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { seedF1, seedF2, withMcp } from "../../support/index.ts";
+import { seedF2, withMcp } from "../../support/index.ts";
 
 describe("MCP ticket tools", () => {
   test("TC-MCP-013 get_ticket", async () => {
@@ -14,7 +14,7 @@ describe("MCP ticket tools", () => {
         });
         await mcp.callTool("link_tickets", {
           from: "LPF1-3",
-          type: "depends-on",
+          type: "is-blocked-by",
           to: "LPF1-1",
         });
         await mcp.callTool("claim_ticket", { id: "LPF1-3" });
@@ -72,16 +72,6 @@ describe("MCP ticket tools", () => {
       expect((extra.structuredContent as { code: string }).code).toBe(
         "invalid_input",
       );
-    });
-  });
-
-  test("TC-MCP-015 next_ticket with nothing to do", async () => {
-    const store = await seedF1();
-    await withMcp({ store, env: { KB_BOARD: "LPF1" } }, async (mcp) => {
-      const r = await mcp.callTool("next_ticket", { column: "todo" });
-      expect(r.isError).toBeFalsy();
-      expect(r.structuredContent).toEqual({ ticket: null });
-      expect(r.content[0].text.length).toBeGreaterThan(0);
     });
   });
 });

@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
-import { Links, Tickets } from "../../src/core/index.ts";
+import { Boards, Links, Tickets } from "../../src/core/index.ts";
 import {
+  claimAs,
   expectError,
   rawSql,
   seedF1,
   seedF2,
   seedF3,
-  seedMany,
   snapshot,
   withCore,
 } from "../support/index.ts";
@@ -21,16 +21,20 @@ describe("links", () => {
         yield* seedF2();
         const links = yield* Links;
         const tickets = yield* Tickets;
-        yield* links.link({ from: "LPF1-3", type: "depends-on", to: "LPF1-1" });
-        expect(yield* rows()).toHaveLength(1);
-        const a = yield* tickets.get({ id: "LPF1-3" });
-        const b = yield* tickets.get({ id: "LPF1-1" });
-        expect((a as { links: unknown[] }).links).toContainEqual(
-          expect.objectContaining({ type: "depends-on", to: "LPF1-1" }),
-        );
-        expect((b as { links: unknown[] }).links).toContainEqual(
-          expect.objectContaining({ type: "blocks", to: "LPF1-3" }),
-        );
+        yield* links.link({ from: "LPF1-1", type: "blocks", to: "LPF1-3" });
+        expect(yield* rows()).toEqual([
+          { from_id: "LPF1-1", type: "blocks", to_id: "LPF1-3" },
+        ]);
+        const a = yield* tickets.get({ id: "LPF1-1" });
+        const b = yield* tickets.get({ id: "LPF1-3" });
+        expect((a as { links: unknown[] }).links).toContainEqual({
+          type: "blocks",
+          to: "LPF1-3",
+        });
+        expect((b as { links: unknown[] }).links).toContainEqual({
+          type: "is-blocked-by",
+          to: "LPF1-1",
+        });
       }),
     ));
 
@@ -39,13 +43,13 @@ describe("links", () => {
       Effect.gen(function* () {
         yield* seedF2();
         const links = yield* Links;
-        yield* links.link({ from: "LPF1-1", type: "blocks", to: "LPF1-3" });
+        yield* links.link({
+          from: "LPF1-3",
+          type: "is-blocked-by",
+          to: "LPF1-1",
+        });
         expect(yield* rows()).toEqual([
-          expect.objectContaining({
-            from_id: "LPF1-3",
-            type: "depends-on",
-            to_id: "LPF1-1",
-          }),
+          { from_id: "LPF1-1", type: "blocks", to_id: "LPF1-3" },
         ]);
       }),
     ));
@@ -54,71 +58,57 @@ describe("links", () => {
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
+        const boards = yield* Boards;
         const links = yield* Links;
-        yield* links.link({ from: "LPF1-1", type: "relates-to", to: "LPF1-2" });
-        // errors.md §2: the second call succeeds with no change
-        yield* links.link({ from: "LPF1-2", type: "relates-to", to: "LPF1-1" });
+        yield* boards.addRelType({
+          board: "LPF1",
+          id: "pairs-with",
+          inverse: "pairs-with",
+        });
+        yield* links.link({ from: "LPF1-1", type: "pairs-with", to: "LPF1-2" });
+        // OQ-21: the second call succeeds with no change
+        yield* links.link({ from: "LPF1-2", type: "pairs-with", to: "LPF1-1" });
         expect(yield* rows()).toHaveLength(1);
       }),
     ));
 
-  test("TC-LNK-004 the same blocking link twice", () =>
+  test("TC-LNK-004 the same link twice", () =>
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
         const links = yield* Links;
-        yield* links.link({ from: "LPF1-3", type: "depends-on", to: "LPF1-1" });
-        yield* links.link({ from: "LPF1-3", type: "depends-on", to: "LPF1-1" });
+        yield* links.link({ from: "LPF1-1", type: "blocks", to: "LPF1-3" });
+        yield* links.link({ from: "LPF1-1", type: "blocks", to: "LPF1-3" });
         expect(yield* rows()).toHaveLength(1);
       }),
     ));
 
-  test("TC-LNK-005 a direct cycle is rejected", () =>
+  test("TC-LNK-005 a direct loop is allowed", () =>
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
         const links = yield* Links;
-        yield* links.link({ from: "LPF1-3", type: "depends-on", to: "LPF1-1" });
-        const err = yield* expectError(
-          links.link({ from: "LPF1-1", type: "depends-on", to: "LPF1-3" }),
-          "cycle_detected",
-          22,
-        );
-        expect(JSON.stringify(err)).toContain("LPF1-1");
-        expect(JSON.stringify(err)).toContain("LPF1-3");
-        expect(yield* rows()).toHaveLength(1);
+        yield* links.link({ from: "LPF1-1", type: "blocks", to: "LPF1-3" });
+        yield* links.link({ from: "LPF1-3", type: "blocks", to: "LPF1-1" });
+        expect(yield* rows()).toHaveLength(2);
       }),
     ));
 
-  test("TC-LNK-006 a longer cycle, and one written with inverse names", () =>
+  test("TC-LNK-006 a longer loop, and one written with inverse names, are allowed", () =>
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
         const links = yield* Links;
-        yield* links.link({ from: "LPF1-1", type: "depends-on", to: "LPF1-2" });
-        yield* links.link({ from: "LPF1-2", type: "depends-on", to: "LPF1-3" });
-        const before = yield* rows();
-        for (const call of [
-          links.link({ from: "LPF1-3", type: "depends-on", to: "LPF1-1" }),
-          links.link({ from: "LPF1-1", type: "blocks", to: "LPF1-3" }),
-        ]) {
-          const err = yield* expectError(call, "cycle_detected", 22);
-          const text = JSON.stringify(err);
-          for (const id of ["LPF1-1", "LPF1-2", "LPF1-3"])
-            expect(text).toContain(id);
-        }
-        expect(yield* rows()).toEqual(before);
-      }),
-    ));
-
-  test("TC-LNK-007 non-blocking types never form a cycle error", () =>
-    withCore(
-      Effect.gen(function* () {
-        yield* seedF2();
-        const links = yield* Links;
-        yield* links.link({ from: "LPF1-1", type: "relates-to", to: "LPF1-2" });
-        yield* links.link({ from: "LPF1-2", type: "relates-to", to: "LPF1-3" });
-        yield* links.link({ from: "LPF1-3", type: "relates-to", to: "LPF1-1" });
+        yield* links.link({ from: "LPF1-1", type: "blocks", to: "LPF1-2" });
+        yield* links.link({ from: "LPF1-2", type: "blocks", to: "LPF1-3" });
+        yield* links.link({ from: "LPF1-3", type: "blocks", to: "LPF1-1" });
+        expect(yield* rows()).toHaveLength(3);
+        // The same link by its inverse name is a duplicate: no change.
+        yield* links.link({
+          from: "LPF1-1",
+          type: "is-blocked-by",
+          to: "LPF1-3",
+        });
         expect(yield* rows()).toHaveLength(3);
       }),
     ));
@@ -129,7 +119,7 @@ describe("links", () => {
         yield* seedF2();
         const links = yield* Links;
         yield* expectError(
-          links.link({ from: "LPF1-1", type: "depends-on", to: "LPF1-1" }),
+          links.link({ from: "LPF1-1", type: "blocks", to: "LPF1-1" }),
           "invalid_input",
           2,
         );
@@ -143,15 +133,11 @@ describe("links", () => {
         yield* seedF2();
         const links = yield* Links;
         const tickets = yield* Tickets;
-        const t5 = (yield* tickets.create({
-          board: "LPF1",
-          title: "five",
-        })) as { id: string };
-        // 1 <- 2, 1 <- 3, 2 <- 5, 3 <- 5
-        yield* links.link({ from: "LPF1-2", type: "depends-on", to: "LPF1-1" });
-        yield* links.link({ from: "LPF1-3", type: "depends-on", to: "LPF1-1" });
-        yield* links.link({ from: t5.id, type: "depends-on", to: "LPF1-2" });
-        yield* links.link({ from: t5.id, type: "depends-on", to: "LPF1-3" });
+        yield* tickets.create({ board: "LPF1", title: "five" });
+        yield* links.link({ from: "LPF1-1", type: "blocks", to: "LPF1-2" });
+        yield* links.link({ from: "LPF1-1", type: "blocks", to: "LPF1-3" });
+        yield* links.link({ from: "LPF1-2", type: "blocks", to: "LPF1-4" });
+        yield* links.link({ from: "LPF1-3", type: "blocks", to: "LPF1-4" });
         expect(yield* rows()).toHaveLength(4);
       }),
     ));
@@ -164,7 +150,7 @@ describe("links", () => {
         const tickets = yield* Tickets;
         const before = yield* snapshot();
         yield* expectError(
-          links.link({ from: "LPF1-1", type: "depends-on", to: "OT1-1" }),
+          links.link({ from: "LPF1-1", type: "blocks", to: "OT1-1" }),
           "invalid_input",
           2,
         );
@@ -172,7 +158,7 @@ describe("links", () => {
           tickets.create({
             board: "LPF1",
             title: "x",
-            links: [{ type: "depends-on", to: "OT1-1" }],
+            links: [{ type: "is-blocked-by", to: "OT1-1" }],
           }),
           "invalid_input",
           2,
@@ -187,12 +173,12 @@ describe("links", () => {
         yield* seedF2();
         const links = yield* Links;
         yield* expectError(
-          links.link({ from: "LPF1-99", type: "depends-on", to: "LPF1-1" }),
+          links.link({ from: "LPF1-99", type: "blocks", to: "LPF1-1" }),
           "ticket_not_found",
           11,
         );
         yield* expectError(
-          links.link({ from: "LPF1-1", type: "depends-on", to: "LPF1-99" }),
+          links.link({ from: "LPF1-1", type: "blocks", to: "LPF1-99" }),
           "ticket_not_found",
           11,
         );
@@ -205,12 +191,13 @@ describe("links", () => {
       Effect.gen(function* () {
         yield* seedF2();
         const links = yield* Links;
+        const before = yield* snapshot();
         yield* expectError(
           links.link({ from: "LPF1-1", type: "nope", to: "LPF1-2" }),
           "reltype_not_found",
           13,
         );
-        expect(yield* rows()).toHaveLength(0);
+        expect(yield* snapshot()).toEqual(before);
       }),
     ));
 
@@ -220,17 +207,17 @@ describe("links", () => {
         yield* seedF2();
         const links = yield* Links;
         const tickets = yield* Tickets;
-        yield* links.link({ from: "LPF1-3", type: "depends-on", to: "LPF1-1" });
+        yield* links.link({ from: "LPF1-1", type: "blocks", to: "LPF1-3" });
         const rev = ((yield* tickets.get({ id: "LPF1-3" })) as { rev: number })
           .rev;
-        yield* links.unlink({ from: "LPF1-1", type: "blocks", to: "LPF1-3" });
-        expect(yield* rows()).toHaveLength(0);
-        yield* links.link({ from: "LPF1-3", type: "depends-on", to: "LPF1-1" });
         yield* links.unlink({
           from: "LPF1-3",
-          type: "depends-on",
+          type: "is-blocked-by",
           to: "LPF1-1",
         });
+        expect(yield* rows()).toHaveLength(0);
+        yield* links.link({ from: "LPF1-1", type: "blocks", to: "LPF1-3" });
+        yield* links.unlink({ from: "LPF1-1", type: "blocks", to: "LPF1-3" });
         expect(yield* rows()).toHaveLength(0);
         expect(
           ((yield* tickets.get({ id: "LPF1-3" })) as { rev: number }).rev,
@@ -253,41 +240,13 @@ describe("links", () => {
       }),
     ));
 
-  test("TC-LNK-015 a deep chain", () =>
-    withCore(
-      Effect.gen(function* () {
-        yield* seedF1();
-        yield* seedMany("LPF1", 500);
-        const links = yield* Links;
-        const ids = (yield* rawSql(
-          "SELECT id FROM tickets WHERE board_id = 'LPF1' ORDER BY number",
-        )).map((r: { id: string }) => r.id);
-        for (let i = 1; i < ids.length; i++)
-          yield* rawSql(
-            "INSERT INTO links (from_id, type, to_id) VALUES (?, 'depends-on', ?)",
-            [ids[i], ids[i - 1]],
-          );
-        const first = ids[0] as string;
-        const last = ids[ids.length - 1] as string;
-        const t0 = performance.now();
-        const err = yield* expectError(
-          links.link({ from: first, type: "depends-on", to: last }),
-          "cycle_detected",
-          22,
-        );
-        expect(performance.now() - t0).toBeLessThan(1000);
-        const path = (err as { path: string[] }).path;
-        expect(new Set(path).size).toBe(500);
-      }),
-    ));
-
   test("TC-LNK-017 a move or title change keeps links", () =>
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
         const links = yield* Links;
         const tickets = yield* Tickets;
-        yield* links.link({ from: "LPF1-3", type: "depends-on", to: "LPF1-1" });
+        yield* links.link({ from: "LPF1-1", type: "blocks", to: "LPF1-3" });
         const before = yield* rows();
         yield* tickets.move({ id: "LPF1-1", column: "done" });
         yield* tickets.update({ id: "LPF1-1", title: "renamed" });
@@ -303,23 +262,100 @@ describe("links", () => {
       }),
     ));
 
-  test("TC-LNK-018 links to an archived ticket", () =>
+  test("TC-LNK-018 linking to or from an archived ticket is invalid_input and stores nothing", () =>
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
         const links = yield* Links;
         const tickets = yield* Tickets;
         yield* tickets.archive({ id: "LPF1-2" });
-        // Addendum/RFC-0003 §3: linking to an archived ticket is allowed.
-        yield* links.link({ from: "LPF1-3", type: "depends-on", to: "LPF1-2" });
+        const before = yield* snapshot();
+        yield* expectError(
+          links.link({ from: "LPF1-3", type: "blocks", to: "LPF1-2" }),
+          "invalid_input",
+          { exit: 2 },
+        );
+        yield* expectError(
+          links.link({ from: "LPF1-2", type: "blocks", to: "LPF1-3" }),
+          "invalid_input",
+          { exit: 2 },
+        );
+        yield* expectError(
+          tickets.create({
+            board: "LPF1",
+            title: "x",
+            links: [{ type: "blocks", to: "LPF1-2" }],
+          }),
+          "invalid_input",
+          { exit: 2 },
+        );
+        expect(yield* snapshot()).toEqual(before);
+        expect(yield* rows()).toHaveLength(0);
+      }),
+    ));
+
+  test("TC-LNK-019 archiving removes the ticket's links, both ways", () =>
+    withCore(
+      Effect.gen(function* () {
+        yield* seedF2();
+        const boards = yield* Boards;
+        const links = yield* Links;
+        const tickets = yield* Tickets;
+        yield* boards.addRelType({
+          board: "LPF1",
+          id: "pairs-with",
+          inverse: "pairs-with",
+        });
+        yield* links.link({ from: "LPF1-1", type: "blocks", to: "LPF1-2" });
+        yield* links.link({ from: "LPF1-2", type: "blocks", to: "LPF1-3" });
+        yield* links.link({
+          from: "LPF1-2",
+          type: "pairs-with",
+          to: "LPF1-4",
+        });
+        // A link between the other tickets must stay untouched.
+        yield* links.link({ from: "LPF1-1", type: "blocks", to: "LPF1-4" });
+        yield* tickets.update({ id: "LPF1-2", tags_add: ["x"] });
+        yield* claimAs("LPF1-2", "agent-a");
+        const revs = new Map<string, number>();
+        for (const id of ["LPF1-1", "LPF1-2", "LPF1-3", "LPF1-4"])
+          revs.set(id, ((yield* tickets.get({ id })) as { rev: number }).rev);
+
+        yield* tickets.archive({ id: "LPF1-2" });
+
+        const left = (yield* rows()) as {
+          from_id: string;
+          type: string;
+          to_id: string;
+        }[];
         expect(
-          ((yield* tickets.get({ id: "LPF1-3" })) as { links: unknown[] })
-            .links,
-        ).toHaveLength(1);
-        // Archiving the target of an existing link keeps the link.
-        yield* links.link({ from: "LPF1-1", type: "depends-on", to: "LPF1-3" });
-        yield* tickets.archive({ id: "LPF1-3" });
-        expect(yield* rows()).toHaveLength(2);
+          left.some((r) => r.from_id === "LPF1-2" || r.to_id === "LPF1-2"),
+        ).toBe(false);
+        expect(left).toEqual([
+          { from_id: "LPF1-1", type: "blocks", to_id: "LPF1-4" },
+        ]);
+        for (const id of ["LPF1-1", "LPF1-3", "LPF1-4"]) {
+          const t = (yield* tickets.get({ id })) as {
+            rev: number;
+            links: { type: string; to: string }[];
+          };
+          expect(t.rev).toBe(revs.get(id));
+          expect(t.links.some((l) => l.to === "LPF1-2")).toBe(false);
+        }
+        const archived = (yield* tickets.get({ id: "LPF1-2" })) as {
+          rev: number;
+          tags: readonly string[];
+          claim: { holder: string } | null;
+          links: { type: string; to: string }[];
+        };
+        expect(archived.rev).toBe(revs.get("LPF1-2"));
+        expect([...archived.tags]).toEqual(["x"]);
+        expect(archived.claim?.holder).toBe("agent-a");
+        expect(archived.links).toEqual([]);
+
+        const afterFirst = yield* snapshot();
+        yield* tickets.archive({ id: "LPF1-2" });
+        expect(yield* snapshot()).toEqual(afterFirst);
       }),
     ));
 });

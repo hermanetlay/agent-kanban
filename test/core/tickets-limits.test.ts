@@ -59,7 +59,7 @@ describe("size limits", () => {
           for (let i = 0; i < over; i++)
             targets.push((yield* tickets.create({ title: `t${i}` })).id);
           const links = (n: number) =>
-            targets.slice(0, n).map((to) => ({ type: "relates-to", to }));
+            targets.slice(0, n).map((to) => ({ type: "blocks", to }));
           yield* tickets.create({ title: "ok", links: links(ok) });
           const before = yield* snapshot();
           const e = yield* tickets

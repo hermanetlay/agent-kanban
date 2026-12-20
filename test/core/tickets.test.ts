@@ -138,7 +138,7 @@ describe("tickets", () => {
           title: "x",
           body: "details",
           tags: ["Auth", "bug"],
-          links: [{ type: "depends-on", to: "LPF1-1" }],
+          links: [{ type: "is-blocked-by", to: "LPF1-1" }],
         });
         const body = yield* rows<{ body: string }>(
           "SELECT body FROM ticket_bodies WHERE ticket_id = ?",
@@ -150,7 +150,7 @@ describe("tickets", () => {
           [t.id],
         );
         expect(tags.map((r) => r.tag)).toEqual(["auth", "bug"]);
-        const links = yield* rows("SELECT * FROM links WHERE from_id = ?", [
+        const links = yield* rows("SELECT * FROM links WHERE to_id = ?", [
           t.id,
         ]);
         expect(links.length).toBe(1);
@@ -168,7 +168,7 @@ describe("tickets", () => {
           .create({
             board: "LPF1",
             title: "x",
-            links: [{ type: "depends-on", to: "OT1-1" }],
+            links: [{ type: "is-blocked-by", to: "OT1-1" }],
           })
           .pipe(Effect.flip);
         expect(tag(cross)).toBe("InvalidInput");
@@ -176,7 +176,7 @@ describe("tickets", () => {
           .create({
             board: "LPF1",
             title: "x",
-            links: [{ type: "depends-on", to: "LPF1-99" }],
+            links: [{ type: "is-blocked-by", to: "LPF1-99" }],
           })
           .pipe(Effect.flip);
         expect(tag(missing)).toBe("TicketNotFound");
@@ -185,7 +185,7 @@ describe("tickets", () => {
           tickets.create({
             board: "LPF1",
             title: "x",
-            links: [{ type: "depends-on", to: "LPF1-1" }],
+            links: [{ type: "is-blocked-by", to: "LPF1-1" }],
           }),
         );
         expect(yield* snapshot()).toEqual(before);
@@ -246,7 +246,7 @@ describe("tickets", () => {
           tags_add: ["auth"],
         });
         const links = yield* Links;
-        yield* links.link({ from: "LPF1-3", type: "depends-on", to: "LPF1-1" });
+        yield* links.link({ from: "LPF1-1", type: "blocks", to: "LPF1-3" });
         yield* claimAs("LPF1-3", "agent-a");
         yield* TestClock.adjust("40 minutes");
         const t3 = yield* tickets.get({ id: "LPF1-3" });
@@ -255,7 +255,10 @@ describe("tickets", () => {
         expect(t3.rev).toBe(2);
         expect(t3.body).toBe("the body");
         expect(t3.tags).toEqual(["auth"]);
-        expect(t3.links).toContainEqual({ type: "depends-on", to: "LPF1-1" });
+        expect(t3.links).toContainEqual({
+          type: "is-blocked-by",
+          to: "LPF1-1",
+        });
         expect(t3.claim?.holder).toBe("agent-a");
         expect(t3.claim?.claimed_at).toBe(T0);
         expect(t3.claim?.stale).toBe(true);
@@ -289,17 +292,17 @@ describe("tickets", () => {
           history: claims.history({ id: missing }),
           linkFrom: links.link({
             from: missing,
-            type: "depends-on",
+            type: "blocks",
             to: "LPF1-1",
           }),
           linkTo: links.link({
             from: "LPF1-1",
-            type: "depends-on",
+            type: "blocks",
             to: missing,
           }),
           unlink: links.unlink({
             from: missing,
-            type: "depends-on",
+            type: "blocks",
             to: "LPF1-1",
           }),
           export: tickets.export({ id: missing }),
@@ -402,7 +405,7 @@ describe("tickets", () => {
         yield* seedF2();
         const tickets = yield* Tickets;
         const links = yield* Links;
-        yield* links.link({ from: "LPF1-3", type: "depends-on", to: "LPF1-1" });
+        yield* links.link({ from: "LPF1-1", type: "blocks", to: "LPF1-3" });
         const t = yield* tickets.update({ id: "LPF1-1", title: "Renamed" });
         expect(t.id).toBe("LPF1-1");
         expect(
@@ -564,7 +567,7 @@ describe("tickets", () => {
         const query = yield* Query;
         const links = yield* Links;
         yield* tickets.update({ id: "LPF1-2", body: "b", tags_add: ["x"] });
-        yield* links.link({ from: "LPF1-2", type: "depends-on", to: "LPF1-1" });
+        yield* links.link({ from: "LPF1-1", type: "blocks", to: "LPF1-2" });
         yield* claimAs("LPF1-2", "agent-a");
         const rev = (yield* tickets.get({ id: "LPF1-2" })).rev;
         yield* tickets.archive({ id: "LPF1-2" });
@@ -577,7 +580,7 @@ describe("tickets", () => {
         const t = yield* tickets.get({ id: "LPF1-2" });
         expect(t.body).toBe("b");
         expect([...t.tags]).toEqual(["x"]);
-        expect(t.links.length).toBe(1);
+        expect(t.links.length).toBe(0);
         expect(t.claim?.holder).toBe("agent-a");
         expect(t.rev).toBe(rev);
         const n = yield* tickets.create({ title: "new" });
@@ -683,7 +686,7 @@ describe("tickets", () => {
         expect(afterTitle).not.toBe(start);
         yield* TestClock.adjust("1 minute");
         yield* tickets.move({ id: "LPF1-1", column: "review" }); // OQ-15
-        yield* links.link({ from: "LPF1-1", type: "depends-on", to: "LPF1-2" });
+        yield* links.link({ from: "LPF1-1", type: "blocks", to: "LPF1-2" });
         yield* claimAs("LPF1-1", "agent-a");
         yield* tickets.archive({ id: "LPF1-1" });
         expect(yield* updated()).toBe(afterTitle);

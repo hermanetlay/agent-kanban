@@ -12,7 +12,7 @@ const view = {
   title: "Fix login redirect",
   column: "in-progress",
   tags: ["auth", "bug"],
-  links: [{ type: "depends-on", to: "LPF1-1" }],
+  links: [{ type: "is-blocked-by", to: "LPF1-1" }],
   archived: false,
   created: "2026-12-16T09:12:00Z",
   updated: "2026-12-16T10:40:00Z",
@@ -30,7 +30,7 @@ describe("TC-MD-021 unparseable input fails with invalid_input and the line", ()
     ["tags value is not a list", "---\ntitle: x\ntags: auth\n---\nBody", 3],
     [
       "links entry without to",
-      "---\ntitle: x\nlinks:\n  - { type: depends-on }\n---\nBody",
+      "---\ntitle: x\nlinks:\n  - { type: is-blocked-by }\n---\nBody",
       4,
     ],
     ["frontmatter is a list", "---\n- a\n- b\n---\nBody", 2],
@@ -79,8 +79,7 @@ describe("TC-MD-025 template without a board", () => {
     expect(text.startsWith("---\ntitle:\n")).toBe(true);
     expect(text).toContain("<column id>");
     expect(text).toContain("<BOARD ID>-1");
-    for (const t of ["depends-on", "blocks", "relates-to"])
-      expect(text).toContain(t);
+    for (const t of ["blocks", "is-blocked-by"]) expect(text).toContain(t);
     expect(text.trimEnd().endsWith("Describe the work here.")).toBe(true);
     for (const key of ["id", "rev", "created", "updated"])
       expect(text).not.toMatch(new RegExp(`^${key}:`, "m"));

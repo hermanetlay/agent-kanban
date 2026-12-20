@@ -11,9 +11,7 @@ import {
 } from "../support/index.ts";
 
 const types = (board: string) =>
-  rawSql("select id, inverse, blocking from reltypes where board_id = ?", [
-    board,
-  ]);
+  rawSql("select id, inverse from reltypes where board_id = ?", [board]);
 
 describe("relationship types", () => {
   test("TC-RTY-001 default relationship types", () =>
@@ -22,20 +20,20 @@ describe("relationship types", () => {
         const boards = yield* Boards;
         yield* seedF1();
         const rows = yield* types("LPF1");
-        const by = Object.fromEntries(rows.map((r) => [r.id, r]));
-        expect(Object.keys(by).sort()).toEqual(["depends-on", "relates-to"]);
-        expect(by["depends-on"]?.inverse).toBe("blocks");
-        expect(by["relates-to"]?.inverse).toBe("relates-to");
-        // OQ-20: only depends-on is blocking.
-        expect(rows.filter((r) => r.blocking === 1).map((r) => r.id)).toEqual([
-          "depends-on",
-        ]);
+        expect(rows).toEqual([{ id: "blocks", inverse: "is-blocked-by" }]);
         const listed = yield* boards.listRelTypes({ board: "LPF1" });
-        expect(listed).toHaveLength(rows.length);
+        expect(listed).toEqual([
+          {
+            board_id: "LPF1",
+            id: "blocks",
+            name: "blocks",
+            inverse: "is-blocked-by",
+          },
+        ]);
       }),
     ));
 
-  test("TC-RTY-002 add a custom blocking type", () =>
+  test("TC-RTY-002 add a custom type and link both directions (a loop succeeds)", () =>
     withCore(
       Effect.gen(function* () {
         const boards = yield* Boards;
@@ -43,25 +41,18 @@ describe("relationship types", () => {
         yield* seedF2();
         yield* boards.addRelType({
           board: "LPF1",
-          id: "needs",
-          inverse: "needed-by",
-          blocking: true,
+          id: "implements",
+          inverse: "is-implemented-by",
         });
-        yield* links.link({ from: "LPF1-2", type: "needs", to: "LPF1-1" });
+        yield* links.link({ from: "LPF1-2", type: "implements", to: "LPF1-1" });
+        yield* links.link({ from: "LPF1-1", type: "implements", to: "LPF1-2" });
         const rows = yield* rawSql(
-          "select * from links where from_id = 'LPF1-2'",
+          "select from_id, type, to_id from links where type = 'implements' order by from_id",
         );
-        expect(rows).toHaveLength(1);
-        expect(rows[0]).toMatchObject({
-          from_id: "LPF1-2",
-          type: "needs",
-          to_id: "LPF1-1",
-        });
-        yield* expectError(
-          links.link({ from: "LPF1-1", type: "needs", to: "LPF1-2" }),
-          "cycle_detected",
-          { exit: 22 },
-        );
+        expect(rows).toEqual([
+          { from_id: "LPF1-1", type: "implements", to_id: "LPF1-2" },
+          { from_id: "LPF1-2", type: "implements", to_id: "LPF1-1" },
+        ]);
       }),
     ));
 

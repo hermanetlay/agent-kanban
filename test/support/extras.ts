@@ -183,18 +183,6 @@ export const errorCases = async (
           args: ["ticket", "release", "LPF1-2", "--as", "agent-b"],
           env: {},
         };
-      case "cycle_detected":
-        await seedHome(kb, coreMod.seedF2());
-        writeDb((db) =>
-          db.run(
-            "insert into links (from_id, type, to_id) values ('LPF1-2', 'depends-on', 'LPF1-1')",
-          ),
-        );
-        return {
-          home: kb,
-          args: ["ticket", "link", "LPF1-1", "depends-on", "LPF1-2"],
-          env: {},
-        };
       case "tag_in_use":
         await seedHome(kb, coreMod.seedF2());
         writeDb((db) => {

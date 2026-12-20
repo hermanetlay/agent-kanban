@@ -78,7 +78,7 @@ describe("revisions", () => {
               "link",
               links.link({
                 from: "LPF1-2",
-                type: "relates-to",
+                type: "blocks",
                 to: "LPF1-1",
               }),
             ],
@@ -86,7 +86,7 @@ describe("revisions", () => {
               "unlink",
               links.unlink({
                 from: "LPF1-2",
-                type: "relates-to",
+                type: "blocks",
                 to: "LPF1-1",
               }),
             ],

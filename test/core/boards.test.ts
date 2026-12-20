@@ -44,12 +44,9 @@ describe("boards: create and ids", () => {
         expect(b?.next_number).toBe(0);
         expect(b?.stale_threshold_minutes).toBe(30);
         const types = yield* rawSql(
-          "select id, inverse, blocking from reltypes where board_id = 'LPF1' order by id",
+          "select id, inverse from reltypes where board_id = 'LPF1' order by id",
         );
-        expect(types).toEqual([
-          { id: "depends-on", inverse: "blocks", blocking: 1 },
-          { id: "relates-to", inverse: "relates-to", blocking: 0 },
-        ]);
+        expect(types).toEqual([{ id: "blocks", inverse: "is-blocked-by" }]);
       }),
     ));
 

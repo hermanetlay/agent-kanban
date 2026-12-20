@@ -92,7 +92,7 @@ describe("markdown export", () => {
         });
         // OQ-17: links pointing at a ticket are exported with the inverse name.
         const text = yield* exp("LPF1-3");
-        expect(text).toMatch(/type: depends-on, to: LPF1-1/);
+        expect(text).toMatch(/type: is-blocked-by, to: LPF1-1/);
         expect(text).not.toContain("type: blocks");
         const reverse = yield* exp("LPF1-1");
         expect(reverse).toMatch(/type: blocks, to: LPF1-3/);
@@ -190,7 +190,7 @@ describe("markdown create", () => {
           "column: review",
           "tags: [Auth, bug]",
           "links:",
-          "  - { type: depends-on, to: LPF1-1 }",
+          "  - { type: is-blocked-by, to: LPF1-1 }",
           "archived: true",
           "created: 2020-01-01T00:00:00Z",
           "updated: 2020-01-01T00:00:00Z",
@@ -252,7 +252,7 @@ describe("markdown create", () => {
         );
         yield* expectError(
           create(
-            "---\ntitle: T\nlinks:\n  - { type: relates-to, to: OT1-1 }\n---\nb",
+            "---\ntitle: T\nlinks:\n  - { type: blocks, to: OT1-1 }\n---\nb",
             "LPF1",
           ),
           "invalid_input",
@@ -326,7 +326,7 @@ describe("markdown update", () => {
         yield* seedF2();
         const before = yield* snapshot();
         const t0 = yield* get("LPF1-1");
-        const differing = `---\ntitle: ${t0.title}\ncolumn: done\nlinks:\n  - { type: relates-to, to: LPF1-2 }\narchived: true\n---\n${t0.body}`;
+        const differing = `---\ntitle: ${t0.title}\ncolumn: done\nlinks:\n  - { type: blocks, to: LPF1-2 }\narchived: true\n---\n${t0.body}`;
         const r1 = yield* update("LPF1-1", differing);
         expect(r1.warnings.length).toBe(3);
         expect(yield* snapshot()).toEqual(before);
@@ -420,7 +420,7 @@ describe("markdown rev check", () => {
         yield* (yield* Tickets).move({ id: "LPF1-1", column: "todo" });
         yield* (yield* Links).link({
           from: "LPF1-1",
-          type: "relates-to",
+          type: "blocks",
           to: "LPF1-2",
         });
         yield* claimAs("LPF1-1", "agent-a");
@@ -465,8 +465,7 @@ describe("markdown template", () => {
           "one of: backlog, todo, in-progress, review, done, qa",
         );
         expect(text).toContain("# column: backlog");
-        for (const t of ["depends-on", "blocks", "relates-to"])
-          expect(text).toContain(t);
+        for (const t of ["blocks", "is-blocked-by"]) expect(text).toContain(t);
         expect(text).not.toMatch(/^(id|rev|created|updated):/m);
       }),
     ));

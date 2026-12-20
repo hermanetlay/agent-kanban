@@ -13,7 +13,6 @@ export const TOOLS = [
   "create_ticket",
   "update_ticket",
   "move_ticket",
-  "next_ticket",
   "claim_ticket",
   "release_ticket",
   "get_claim_history",
@@ -23,6 +22,7 @@ export const TOOLS = [
 ];
 
 const FORBIDDEN = [
+  "next_ticket",
   "remove_column",
   "rename_tag",
   "merge_tags",
@@ -39,7 +39,7 @@ const FORBIDDEN = [
 ];
 
 describe("MCP tool list", () => {
-  test("TC-MCP-001 the tool list is exactly the 18 tools", async () => {
+  test("TC-MCP-001 the tool list is exactly the 17 tools", async () => {
     const store = await seedF2();
     await withMcp({ store }, async (mcp) => {
       const tools = await mcp.listTools();
@@ -90,14 +90,16 @@ describe("MCP tool list", () => {
         ["create_ticket", { title: "New one" }],
         ["update_ticket", { id: "LPF1-1", title: "Renamed", tags_add: ["x"] }],
         ["move_ticket", { id: "LPF1-1", column: "todo" }],
-        ["next_ticket", { column: "todo" }],
         ["claim_ticket", { id: "LPF1-2", holder: "agent-a" }],
         ["get_claim_history", { id: "LPF1-2" }],
         ["release_ticket", { id: "LPF1-2", holder: "agent-a" }],
-        ["link_tickets", { from: "LPF1-3", type: "depends-on", to: "LPF1-1" }],
+        [
+          "link_tickets",
+          { from: "LPF1-3", type: "is-blocked-by", to: "LPF1-1" },
+        ],
         [
           "unlink_tickets",
-          { from: "LPF1-3", type: "depends-on", to: "LPF1-1" },
+          { from: "LPF1-3", type: "is-blocked-by", to: "LPF1-1" },
         ],
         ["delete_tag", { tag: "x", replace_with: "y" }],
         ["add_column", { name: "qa" }],
@@ -106,7 +108,7 @@ describe("MCP tool list", () => {
         ["set_column_flags", { column: "qa2", auto_release: true }],
         ["release_board_claims", { board: "LPF1" }],
       ];
-      expect(calls.length).toBe(18 - 0);
+      expect(calls.length).toBe(17);
       for (const [name, input] of calls) {
         const r = await mcp.callTool(name, input);
         expect(r.isError, `${name}: ${r.content[0]?.text}`).toBeFalsy();
@@ -142,13 +144,9 @@ describe("MCP tool list", () => {
         expect((created.structuredContent as { board: string }).board).toBe(
           board,
         );
-        const next = await mcp.callTool("next_ticket", {
-          board,
-          column: "backlog",
-        });
-        const n = next.structuredContent as { board: string } | null;
-        if (n) expect(n.board).toBe(board);
-        else expect(next.content[0].text).toContain(board);
+        const c = created.structuredContent as { id: string };
+        const got = await mcp.callTool("get_ticket", { id: c.id });
+        expect((got.structuredContent as { board: string }).board).toBe(board);
       }
     });
   });

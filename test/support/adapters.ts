@@ -366,7 +366,7 @@ const runSetup = async (
       await exec(
         client.linkTickets({
           from: "LPF1-3",
-          type: "depends-on",
+          type: "is-blocked-by",
           to: "LPF1-1",
         }) as Effect.Effect<Any>,
       );

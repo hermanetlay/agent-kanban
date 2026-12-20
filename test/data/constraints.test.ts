@@ -214,7 +214,7 @@ describe("constraints", () => {
             [board, ticket],
           );
         const link = rawSql(
-          "insert into links (from_id, type, to_id) values ('LPF1-1', 'relates-to', 'LPF1-2')",
+          "insert into links (from_id, type, to_id) values ('LPF1-1', 'blocks', 'LPF1-2')",
         );
         yield* tag("LPF1", "LPF1-1");
         const dupTag = yield* sqlFailure(tag("LPF1", "LPF1-1"));

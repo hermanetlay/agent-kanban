@@ -2,7 +2,6 @@ import { Context, Effect, Layer } from "effect";
 import { effect } from "reylo/effect";
 import {
   addLink,
-  blockingPath,
   findLinkEitherDirection,
   getTicket,
   listReltypes,
@@ -10,7 +9,6 @@ import {
 } from "../queries/generated.ts";
 import { Db } from "./db.ts";
 import {
-  CycleDetected,
   InvalidInput,
   LinkNotFound,
   ReltypeNotFound,
@@ -57,7 +55,6 @@ interface NormalisedLink {
   readonly toId: string;
   readonly canonicalType: string;
   readonly symmetric: boolean;
-  readonly blocking: boolean;
 }
 
 /** Resolves both tickets, the board and the relationship type for a link pair. */
@@ -79,6 +76,14 @@ const normaliseLink = (
       id: toNorm,
     })) as TicketRow | null | undefined;
     if (!toTicket) return yield* new TicketNotFound({ id: input.to });
+    if (fromTicket.archived === 1)
+      return yield* new InvalidInput({
+        message: `Cannot link archived ticket ${fromTicket.id}.`,
+      });
+    if (toTicket.archived === 1)
+      return yield* new InvalidInput({
+        message: `Cannot link archived ticket ${toTicket.id}.`,
+      });
     if (fromTicket.board_id !== toTicket.board_id)
       return yield* new InvalidInput({
         message: `Both tickets must be on the same board (${fromTicket.board_id} and ${toTicket.board_id}).`,
@@ -96,7 +101,6 @@ const normaliseLink = (
       toId: flipped ? fromNorm : toNorm,
       canonicalType: row.id,
       symmetric: row.inverse === row.id,
-      blocking: row.blocking === 1,
     };
   });
 
@@ -126,20 +130,6 @@ export const LinksLive: Layer.Layer<Links> = Layer.succeed(Links, {
                 type: norm.canonicalType,
                 to: norm.toId,
               };
-          }
-          if (norm.blocking) {
-            // Adding from -> to closes a cycle exactly when to already reaches from.
-            const cycle = yield* effect(blockingPath, {
-              board_id: norm.boardId,
-              start: norm.toId,
-              target: norm.fromId,
-            });
-            if (cycle) {
-              const path = cycle.path
-                .split(",")
-                .filter((part) => part.length > 0);
-              return yield* new CycleDetected({ path });
-            }
           }
           const inserted = yield* effect(addLink, {
             from_id: norm.fromId,
