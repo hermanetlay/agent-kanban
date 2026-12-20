@@ -16,6 +16,7 @@ export const valid: Record<string, ValidInput> = {
   renameBoard: { input: { board: "OT1", name: "Ops" } },
   deleteBoard: { input: { board: "OT1" } },
   releaseBoardClaims: { input: { board: "LPF1", holder: "agent-a" } },
+  listColumns: { input: { board: "LPF1" } },
   addColumn: { input: { board: "LPF1", name: "qa" } },
   renameColumn: {
     input: { board: "LPF1", column: "review", name: "QA Review" },
