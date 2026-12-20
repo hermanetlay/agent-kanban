@@ -3,6 +3,7 @@
 // entry points are named in each helper; the owners of the adapters adjust
 // them here if the real API differs.
 import { Database } from "bun:sqlite";
+import { createHash } from "node:crypto";
 import {
   chmodSync,
   readdirSync,
@@ -14,6 +15,7 @@ import { dirname, join } from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer, ManagedRuntime } from "effect";
 import { Handle, type KbHome, loadCore, seedF3, tmpKbHome } from "./core.ts";
+import { TABLES } from "./sql.ts";
 import { tmpDirTracked } from "./tmp.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: adapters are loaded loosely until they exist
@@ -24,6 +26,22 @@ export interface CliResult {
   stderr: string;
   exit: number;
 }
+
+/** A pull-style stdin stream the CLI can read lazily; each read returns its next chunk or `null`. */
+export interface StdinReader {
+  read: (size?: number) => string | null;
+}
+
+const lazyStdin = (text: string): StdinReader => {
+  let sent = false;
+  return {
+    read: () => {
+      if (sent) return null;
+      sent = true;
+      return text;
+    },
+  };
+};
 
 /** The environment for a `tmpKbHome()`, with `extra` applied (undefined removes a key). */
 const homeEnv = (
@@ -48,16 +66,21 @@ const homeEnv = (
 /**
  * Calls the CLI entry point in-process against a `tmpKbHome()`. Assumes
  * `src/adapters/cli/index.ts` exports `run(argv, io): Promise<number>` where
- * `io = {stdout(s), stderr(s), tty, stdin, env, client?}`. `tty: true` selects readable
- * text, `false` selects JSON. Pass `home` to reuse a store across calls, and `client`
- * (a `KanbanClient` layer) to inject a client for the unexpected-error case.
+ * `io = {stdout(s), stderr(s), tty, stdin, env, client?}` and `io.stdin` is a lazy
+ * `StdinReader` (`read()` returns the next chunk or `null`), so commands that never need
+ * stdin never read it. `tty: true` selects readable text, `false` selects JSON. Pass `home`
+ * (from `tmpKbHome()` or `cliHome()`) to reuse a store across calls, and `client` (a
+ * `KanbanClient` layer) to inject a client for the unexpected-error case.
  */
 export const runCli = async (
   args: string[],
   opts: {
     env?: Record<string, string | undefined>;
     tty?: boolean;
-    stdin?: string;
+    /** Text made available through a lazy reader; never read unless the command asks for stdin. */
+    stdin?: string | StdinReader;
+    /** Custom stdin reader (for example a read-counting spy); takes precedence over `stdin`. */
+    stdinSpy?: StdinReader;
     home?: KbHome;
     client?: Any;
   } = {},
@@ -69,6 +92,11 @@ export const runCli = async (
   if (typeof kb.home !== "string") {
     throw new Error("runCli: home must be a KbHome from tmpKbHome()");
   }
+  const stdin: StdinReader =
+    opts.stdinSpy ??
+    (typeof opts.stdin === "string" || opts.stdin === undefined
+      ? lazyStdin(opts.stdin ?? "")
+      : opts.stdin);
   try {
     const cli = (await import("../../src/adapters/cli/index.ts")) as Any;
     if (typeof cli.run !== "function")
@@ -83,7 +111,7 @@ export const runCli = async (
         stderr += s;
       },
       tty: opts.tty ?? false,
-      stdin: opts.stdin ?? "",
+      stdin,
       env: homeEnv(kb, opts.env),
       client: opts.client,
     });
@@ -91,6 +119,97 @@ export const runCli = async (
   } finally {
     if (!opts.home) kb.restore();
   }
+};
+
+/**
+ * A fresh temp store home (`tmpKbHome()`), optionally seeded with `seed` (for example
+ * `seedF2()` or `seedF2`, an Effect or a function returning one). The seed runs through
+ * `seedHome` under the TestClock at T0; call `home.restore()` when done.
+ */
+export const cliHome = async (
+  seed?:
+    | Effect.Effect<unknown, unknown, Any>
+    | (() => Effect.Effect<unknown, unknown, Any>),
+): Promise<KbHome> => {
+  const kb = tmpKbHome();
+  if (seed !== undefined) {
+    try {
+      await seedHome(kb, typeof seed === "function" ? seed() : seed);
+    } catch (err) {
+      kb.restore();
+      throw err;
+    }
+  }
+  return kb;
+};
+
+type Row = Record<string, unknown>;
+type Param = string | number | null;
+
+/**
+ * Runs `sqlText` against the store file of `home` on a short-lived connection and returns
+ * the rows as plain objects. Works on any `KbHome` without needing `withCore` or `SqlClient`.
+ */
+export const rawSqlAt = async <T extends object = Row>(
+  home: KbHome,
+  sqlText: string,
+  params: Param[] = [],
+): Promise<T[]> => {
+  const db = new Database(home.file);
+  try {
+    const rows = db.query(sqlText).all(...params) as T[];
+    return rows.map((r) => ({ ...r }));
+  } finally {
+    db.close();
+  }
+};
+
+/**
+ * Every row of the named tables (default: all that exist) in `home`'s store file, ordered by
+ * rowid, as plain data. The file-backed counterpart of `snapshot()` for CLI tests.
+ */
+export const storeSnapshot = async (
+  home: KbHome,
+  tables?: readonly string[],
+): Promise<Record<string, Row[]>> => {
+  const db = new Database(home.file);
+  try {
+    const existing = (
+      db
+        .query(
+          "select name from sqlite_master where type = 'table' and name not like 'sqlite_%' and name != 'effect_sql_migrations'",
+        )
+        .all() as { name: string }[]
+    ).map((r) => r.name);
+    const names = (tables ?? TABLES).filter((t) => existing.includes(t));
+    const out: Record<string, Row[]> = {};
+    for (const t of names)
+      out[t] = (
+        db.query(`select * from ${t} order by rowid`).all() as Row[]
+      ).map((r) => ({ ...r }));
+    return out;
+  } finally {
+    db.close();
+  }
+};
+
+/**
+ * Checkpoints the WAL on `home`'s store file, then returns the SHA-256 of the file plus
+ * `storeSnapshot(home)`. The file-backed counterpart of `dbSnapshot()` for CLI tests.
+ */
+export const storeDbSnapshot = async (
+  home: KbHome,
+): Promise<{ sha256: string; rows: Record<string, Row[]> }> => {
+  const db = new Database(home.file);
+  try {
+    db.run("PRAGMA wal_checkpoint(TRUNCATE)");
+  } finally {
+    db.close();
+  }
+  const sha256 = createHash("sha256")
+    .update(readFileSync(home.file))
+    .digest("hex");
+  return { sha256, rows: await storeSnapshot(home) };
 };
 
 export interface McpHandle {
