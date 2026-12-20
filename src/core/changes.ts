@@ -104,6 +104,10 @@ const changesStream = (filename: string): ChangesShape["stream"] =>
             Effect.tapError((error) =>
               Effect.sync(() => emit({ kind: "error", error })),
             ),
+            // A failed poll tick (for example SQLITE_BUSY) is reported to the
+            // observer and skipped; polling resumes on the next tick so the
+            // stream's declared `never` error type stays true.
+            Effect.catch(() => Effect.succeed(false)),
           ),
         ),
         Stream.filter((changed) => changed),

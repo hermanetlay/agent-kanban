@@ -169,6 +169,11 @@ const decodeCursor = (
   Effect.suspend(() => {
     const fail = (message: string) =>
       Effect.fail(new InvalidInput({ message }));
+    // Reject non-base64url text up front: Buffer.from(..., "base64url")
+    // silently drops invalid characters instead of failing.
+    if (!/^[A-Za-z0-9_-]+$/.test(text)) {
+      return fail("The cursor is malformed.");
+    }
     let parsed: unknown;
     try {
       const raw = Buffer.from(text, "base64url").toString("utf8");
@@ -294,6 +299,7 @@ const list: QueryShape["list"] = (input = {}) =>
         return result;
       }),
     );
+    // R = never cast: Db (and through it SqlClient) is resolved from the caller's context at call time.
   }) as unknown as ReturnType<QueryShape["list"]>;
 
 const nextTicket: QueryShape["nextTicket"] = (input) =>
@@ -325,6 +331,7 @@ const nextTicket: QueryShape["nextTicket"] = (input) =>
         };
       }),
     );
+    // R = never cast: Db (and through it SqlClient) is resolved from the caller's context at call time.
   }) as unknown as ReturnType<QueryShape["nextTicket"]>;
 
 export const QueryLive: Layer.Layer<Query> = Layer.succeed(Query, {

@@ -338,6 +338,7 @@ const run = (input: { readonly fix?: boolean }) =>
     });
 
     return yield* fix ? db.write(body) : db.read(body);
+    // R = never cast: Db, Faults and SqlClient are resolved from the caller's context at call time.
   }) as unknown as ReturnType<DoctorShape["run"]>;
 
 export const DoctorLive: Layer.Layer<Doctor> = Layer.succeed(Doctor, {
