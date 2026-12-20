@@ -102,10 +102,10 @@ describe("MCP tool list", () => {
           { from: "LPF1-3", type: "depends-on", to: "LPF1-1" },
         ],
         ["merge_tags", { tags: ["x"], into: "y" }],
-        ["add_column", { name: "review" }],
-        ["rename_column", { column: "review", name: "qa" }],
-        ["reorder_column", { column: "qa", position: 1 }],
-        ["set_column_flags", { column: "qa", auto_release: true }],
+        ["add_column", { name: "qa" }],
+        ["rename_column", { column: "qa", name: "qa2" }],
+        ["reorder_column", { column: "qa2", position: 1 }],
+        ["set_column_flags", { column: "qa2", auto_release: true }],
         ["release_board_claims", { board: "LPF1" }],
       ];
       expect(calls.length).toBe(18 - 0);

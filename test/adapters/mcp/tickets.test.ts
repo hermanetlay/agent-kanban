@@ -9,7 +9,7 @@ describe("MCP ticket tools", () => {
       async (mcp) => {
         await mcp.callTool("update_ticket", {
           id: "LPF1-3",
-          description: "Body text",
+          body: "Body text",
           tags_add: ["ui"],
         });
         await mcp.callTool("link_tickets", {
@@ -49,7 +49,7 @@ describe("MCP ticket tools", () => {
       const r = await mcp.callTool("update_ticket", {
         id: "LPF1-1",
         title: "New title",
-        description: "New body",
+        body: "New body",
         tags_add: ["new"],
         tags_remove: ["old"],
       });
@@ -60,6 +60,7 @@ describe("MCP ticket tools", () => {
         tags: string[];
       };
       expect(t.title).toBe("New title");
+      expect(t.description).toBe("New body");
       expect(t.tags).toEqual(["new"]);
 
       const extra = await mcp.callTool("update_ticket", {
