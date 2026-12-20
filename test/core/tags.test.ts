@@ -249,6 +249,8 @@ describe("tags: merge", () => {
         yield* setTags("LPF1-1", ["a"]);
         yield* setTags("LPF1-2", ["b"]);
         yield* setTags("LPF1-3", ["a", "b"]);
+        // Archived tickets are still changed and reported by merge (OQ-55).
+        yield* (yield* Tickets).archive({ id: "LPF1-2" });
         const revs: Record<string, number> = {};
         for (const id of ["LPF1-1", "LPF1-2", "LPF1-3"])
           revs[id] = ((yield* getTicket(id)) as { rev: number }).rev;
@@ -269,6 +271,12 @@ describe("tags: merge", () => {
           expect(t.rev).toBe((revs[id] ?? 0) + 1);
         }
         expect(yield* tagNames("LPF1")).toEqual(["c"]);
+        const archived = (yield* getTicket("LPF1-2")) as {
+          archived: boolean;
+          rank: string;
+        };
+        expect(archived.archived).toBe(true);
+        expect(archived.rank).toBe("-1");
         // One write transaction: a single BEGIN IMMEDIATE (recordStatements spy
         // is a shared helper; the single-transaction rule is also covered by TC-TAG-016).
       }),

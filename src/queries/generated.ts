@@ -1311,15 +1311,15 @@ export declare namespace insertTicketBody {
 
 /**
  * ```sql
- * select max(rank) as rank from tickets where board_id = :board_id::text and column_id = :column_id::text
+ * select max(rank) as rank from tickets where board_id = :board_id::text and column_id = :column_id::text and archived = 0
  * ```
  */
 export const lastRankInColumn = reylo.defineSqliteQuery({
-  sql: "select max(rank) as rank from tickets where board_id = :board_id::text and column_id = :column_id::text\n",
+  sql: "select max(rank) as rank from tickets where board_id = :board_id::text and column_id = :column_id::text and archived = 0\n",
   params: ["board_id","column_id"],
   cardinality: "one",
   readOnly: true,
-  text: "select max(rank) as rank from tickets where board_id = CAST(? AS TEXT) and column_id = CAST(? AS TEXT)",
+  text: "select max(rank) as rank from tickets where board_id = CAST(? AS TEXT) and column_id = CAST(? AS TEXT) and archived = 0",
   order: ["board_id","column_id"],
   marks: [[60,61],[92,93]],
   inputs: {"board_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"column_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false}},
@@ -1480,37 +1480,37 @@ export declare namespace listColumnRanks {
  * Every ticket in a column, archived included, in board order, for moving a column's tickets (FR5b).
  *
  * ```sql
- * select id, rank, updated from tickets
+ * select id, rank, updated, archived from tickets
  * where board_id = :board_id::text and column_id = :column_id::text
  * order by rank, id
  * ```
  */
 export const listColumnTicketsForMove = reylo.defineSqliteQuery({
-  sql: "-- Every ticket in a column, archived included, in board order, for moving a column's tickets (FR5b).\nselect id, rank, updated from tickets\nwhere board_id = :board_id::text and column_id = :column_id::text\norder by rank, id\n",
+  sql: "-- Every ticket in a column, archived included, in board order, for moving a column's tickets (FR5b).\nselect id, rank, updated, archived from tickets\nwhere board_id = :board_id::text and column_id = :column_id::text\norder by rank, id\n",
   params: ["board_id","column_id"],
   cardinality: "many",
   readOnly: true,
-  text: "-- Every ticket in a column, archived included, in board order, for moving a column's tickets (FR5b).\nselect id, rank, updated from tickets\nwhere board_id = CAST(? AS TEXT) and column_id = CAST(? AS TEXT)\norder by rank, id",
+  text: "-- Every ticket in a column, archived included, in board order, for moving a column's tickets (FR5b).\nselect id, rank, updated, archived from tickets\nwhere board_id = CAST(? AS TEXT) and column_id = CAST(? AS TEXT)\norder by rank, id",
   order: ["board_id","column_id"],
-  marks: [[162,163],[194,195]],
+  marks: [[172,173],[204,205]],
   inputs: {"board_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"column_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false}},
-  columns: [["id","text"],["rank","text"],["updated","text"]],
-  row: (v) => ({ "id": v[0], "rank": v[1], "updated": v[2] }),
+  columns: [["id","text"],["rank","text"],["updated","text"],["archived","int"]],
+  row: (v) => ({ "id": v[0], "rank": v[1], "updated": v[2], "archived": v[3] }),
   valueChecks: { nonFinite: reylo.nonFiniteCheck },
   outer: {"order":true},
   source: "src/queries/columns/list_column_tickets_for_move.sql",
   sqlcommenter: true,
   checks: reylo.checks,
   drivers: [reylo.effectSqliteDriver, reylo.durableObjectDriver, reylo.syncSqliteDriver, reylo.bunSqliteDriver, reylo.d1Driver],
-}) as Query<{ board_id: string; column_id: string }, { id: string; rank: string; updated: string }, "many", "sqlite", import("reylo").SqliteQueryError<{}>> & QueryColumns<listColumnTicketsForMove.Row> & {
+}) as Query<{ board_id: string; column_id: string }, { id: string; rank: string; updated: string; archived: number }, "many", "sqlite", import("reylo").SqliteQueryError<{}>> & QueryColumns<listColumnTicketsForMove.Row> & {
   readonly source: string;
   readonly "~standard": listColumnTicketsForMove.StandardQuery;
 };
 export declare namespace listColumnTicketsForMove {
   type Params = { board_id: string; column_id: string };
-  type Row = { id: string; rank: string; updated: string };
+  type Row = { id: string; rank: string; updated: string; archived: number };
   type QueryError = import("reylo").SqliteQueryError<{}>;
-  interface StandardQuery { readonly query: { readonly columns: readonly [{ readonly name: "id"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "rank"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "updated"; decode(value: string | number | bigint | Uint8Array): string }] } }
+  interface StandardQuery { readonly query: { readonly columns: readonly [{ readonly name: "id"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "rank"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "updated"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "archived"; decode(value: string | number | bigint | Uint8Array): number }] } }
 }
 
 /**

@@ -504,6 +504,32 @@ describe("columns", () => {
       }),
     ));
 
+  test("TC-COL-023 remove a column holding an archived ticket keeps rank -1 (OQ-55)", () =>
+    withCore(
+      Effect.gen(function* () {
+        yield* seedF2();
+        const tickets = yield* Tickets;
+        const boards = yield* Boards;
+        yield* tickets.archive({ id: "LPF1-2" });
+        yield* boards.removeColumn({
+          board: "LPF1",
+          column: "todo",
+          move_to: "backlog",
+        });
+        const rows = (yield* rawSql(
+          "select id, rank, archived from tickets where board_id = 'LPF1' and column_id = 'backlog' order by rank, id",
+        )) as { id: string; rank: string; archived: number }[];
+        expect(rows.find((r) => r.id === "LPF1-2")).toMatchObject({
+          rank: "-1",
+          archived: 1,
+        });
+        expect(rows.filter((r) => r.archived === 0).map((r) => r.id)).toEqual([
+          "LPF1-1",
+          "LPF1-3",
+        ]);
+      }),
+    ));
+
   test("TC-COL-022 removing the last column fails with invalid_input (OQ-54)", () =>
     withCore(
       Effect.gen(function* () {

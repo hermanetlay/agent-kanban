@@ -899,14 +899,16 @@ const makeBoards = (): BoardsShape => {
               });
               let previous: string | null = last?.rank ?? null;
               for (const ticket of tickets) {
-                const rank = rankBetween(previous, null);
+                // OQ-55: archived tickets move column but keep rank -1.
+                const archived = ticket.archived === 1;
+                const rank = archived ? "-1" : rankBetween(previous, null);
                 yield* effect(moveTicket, {
                   id: ticket.id,
                   column_id: moveTo.id,
                   rank,
                   now: ticket.updated,
                 });
-                previous = rank;
+                if (!archived) previous = rank;
                 movedIds.push(ticket.id);
                 yield* faults.check("columns.remove.after-some-moved");
               }

@@ -390,6 +390,13 @@ const resolveNeighbour = (
       );
     const row = yield* effect(getTicket, { id });
     if (!row) return yield* Effect.fail(new TicketNotFound({ id }));
+    if (row.archived === 1)
+      return yield* Effect.fail(
+        new InvalidInput({
+          message:
+            "An archived ticket cannot be used as a before/after neighbour.",
+        }),
+      );
     if (row.column_id !== targetColumn)
       return yield* Effect.fail(
         new InvalidInput({
@@ -618,6 +625,10 @@ const moveInTx = (
       );
     const loaded = yield* loadTicket(input.id);
     const { row } = loaded;
+    if (loaded.view.archived)
+      return yield* Effect.fail(
+        new InvalidInput({ message: "An archived ticket cannot be moved." }),
+      );
     if (input.column !== undefined && typeof input.column !== "string")
       return yield* Effect.fail(
         new InvalidInput({ message: "A column ID must be a string." }),

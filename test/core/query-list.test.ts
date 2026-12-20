@@ -155,6 +155,22 @@ describe("list_tickets", () => {
           "LPF1-1",
           "LPF1-3",
         ]);
+        // A cursor issued for an archived-only list is rejected on an active list.
+        const archivedPage = yield* query.list({
+          board: "LPF1",
+          archived: true,
+          limit: 1,
+        });
+        expect(archivedPage.next_cursor).toBeDefined();
+        yield* expectError(
+          query.list({
+            board: "LPF1",
+            archived: false,
+            cursor: archivedPage.next_cursor as string,
+          }),
+          "invalid_input",
+          { exit: 2 },
+        );
       }),
     ));
 

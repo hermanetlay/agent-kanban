@@ -530,6 +530,32 @@ describe("tickets", () => {
       }),
     ));
 
+  test("TC-TKT-029 archived tickets cannot be moved or used as neighbours (OQ-55)", () =>
+    withCore(
+      Effect.gen(function* () {
+        yield* seedF2();
+        const tickets = yield* Tickets;
+        yield* tickets.archive({ id: "LPF1-2" });
+        const before = yield* snapshot();
+        yield* expectError(
+          tickets.move({ id: "LPF1-2", column: "backlog" }),
+          "invalid_input",
+          { exit: 2 },
+        );
+        yield* expectError(
+          tickets.move({ id: "LPF1-3", before: "LPF1-2" }),
+          "invalid_input",
+          { exit: 2 },
+        );
+        yield* expectError(
+          tickets.create({ title: "x", column: "todo", before: "LPF1-2" }),
+          "invalid_input",
+          { exit: 2 },
+        );
+        expect(yield* snapshot()).toEqual(before);
+      }),
+    ));
+
   test("TC-TKT-020 archive hides, keeps and reserves", () =>
     withCore(
       Effect.gen(function* () {
