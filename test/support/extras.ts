@@ -5,6 +5,7 @@
 
 import { expect } from "bun:test";
 import { copyFileSync } from "node:fs";
+import { inspect } from "node:util";
 import { Effect, Exit, Layer } from "effect";
 import {
   type ChangesPollEvent,
@@ -38,7 +39,9 @@ export const expectFault = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
     const exit = yield* Effect.exit(effect);
     expect(Exit.isFailure(exit)).toBe(true);
-    expect(JSON.stringify(exit)).toContain(FAULT_MARKER);
+    // InjectedFault keeps the marker in Error.message, which is non-enumerable
+    // and dropped by JSON.stringify; util.inspect renders the error message.
+    expect(inspect(exit, { depth: 10 })).toContain(FAULT_MARKER);
     return exit;
   });
 

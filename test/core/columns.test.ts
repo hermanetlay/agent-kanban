@@ -251,6 +251,18 @@ describe("columns", () => {
       Effect.gen(function* () {
         yield* seedF2();
         const boards = yield* Boards;
+        // Compute the expected order from the pre-move ranks: target tickets
+        // first (in their rank order), then the moved tickets in their old order.
+        const targetBefore = yield* rawSql(
+          "select id from tickets where column_id='backlog' and board_id='LPF1' order by rank",
+        );
+        const sourceBefore = yield* rawSql(
+          "select id from tickets where column_id='todo' and board_id='LPF1' order by rank",
+        );
+        const expected = [
+          ...targetBefore.map((r) => r.id as string),
+          ...sourceBefore.map((r) => r.id as string),
+        ];
         yield* boards.removeColumn({
           board: "LPF1",
           column: "todo",
@@ -263,7 +275,7 @@ describe("columns", () => {
         const order = yield* rawSql(
           "select id from tickets where column_id='backlog' and board_id='LPF1' order by rank",
         );
-        expect(order.map((r) => r.id)).toEqual(["LPF1-1", "LPF1-2", "LPF1-3"]);
+        expect(order.map((r) => r.id)).toEqual(expected);
       }),
     ));
 

@@ -685,6 +685,11 @@ describe("claims", () => {
 
     const query = yield* Query;
     yield* seedF2();
+    // Put LPF1-2 in done while unclaimed, then claim it there: moving a
+    // claimed ticket into done would auto-release it (TC-COL-011), but a
+    // claim made inside done survives (TC-COL-013) and proves OQ-34's
+    // "a claimed ticket in done is included" for the list filters.
+    yield* tickets.move({ id: "LPF1-2", column: "done" });
     yield* claims.claim({ id: "LPF1-2", holder: "agent-a" });
     yield* min(40);
     yield* claims.claim({ id: "LPF1-1", holder: "agent-b" });
@@ -707,14 +712,15 @@ describe("claims", () => {
         expect(
           nums(yield* query.list({ board: "LPF1", claimed: false })),
         ).toEqual([3, 4]);
+        // LPF1-2 was moved to done and claimed there in the fixture, so the
+        // stale filter includes a claimed ticket in done (OQ-34).
         expect(nums(yield* query.list({ board: "LPF1", stale: true }))).toEqual(
           [2],
         );
-        // A claimed ticket in done is included.
-        yield* tickets.move({ id: "LPF1-2", column: "done" });
-        expect(nums(yield* query.list({ board: "LPF1", stale: true }))).toEqual(
-          [2],
-        );
+        expect(yield* tickets.get({ id: "LPF1-2" })).toMatchObject({
+          column: "done",
+          claim: { holder: "agent-a", stale: true },
+        });
         // An archived one is left out unless include_archived.
         yield* tickets.archive({ id: "LPF1-2" });
         expect(nums(yield* query.list({ board: "LPF1", stale: true }))).toEqual(
@@ -743,8 +749,10 @@ describe("claims", () => {
         const page = yield* query.list({ board: "LPF1" });
         const t2 = page.tickets.find((t) => t.id === "LPF1-2");
         const t1 = page.tickets.find((t) => t.id === "LPF1-1");
-        expect(t2?.claim).toMatchObject({ holder: "agent-a", stale: true });
-        expect(t1?.claim).toMatchObject({ holder: "agent-b", stale: false });
+        // List summaries carry holder and stale directly (RFC-0004 §4), not
+        // the nested claim object that Tickets.get returns.
+        expect(t2).toMatchObject({ holder: "agent-a", stale: true });
+        expect(t1).toMatchObject({ holder: "agent-b", stale: false });
         for (const t of page.tickets) {
           expect(t).not.toHaveProperty("description");
           expect(t).not.toHaveProperty("body");

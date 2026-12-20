@@ -306,12 +306,17 @@ const viaServices = Effect.fn("seed.services")(function* (
   const boards = yield* core.Boards;
   const tix = yield* core.Tickets;
   const board = yield* boards.create({ name });
-  for (const t of tickets)
-    yield* tix.create({
+  const lastInColumn: Record<string, string> = {};
+  for (const t of tickets) {
+    const after = lastInColumn[t.column];
+    const created = yield* tix.create({
       board: board.board_id,
       title: t.title,
       column: t.column,
+      ...(after === undefined ? {} : { after }),
     });
+    lastInColumn[t.column] = created.id;
+  }
 });
 
 const seedBoardWith = (

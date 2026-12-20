@@ -246,7 +246,7 @@ describe("markdown create", () => {
         yield* seedF3();
         const before = yield* snapshot();
         yield* expectError(
-          create("---\ntitle: T\ncolumn: nope\n---\nb"),
+          create("---\ntitle: T\ncolumn: nope\n---\nb", "LPF1"),
           "column_not_found",
           { exit: 12 },
         );

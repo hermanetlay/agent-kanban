@@ -23,14 +23,18 @@ describe("atomicity", () => {
           yield* rawSql("SELECT 1 FROM tickets WHERE title = 'x'"),
         ).toHaveLength(0);
       }),
-      { fault: "tickets.create.after-ticket-insert" },
+      // seedF2 creates 4 tickets (each checks after-ticket-insert); target is 5th.
+      { fault: { point: "tickets.create.after-ticket-insert", nth: 5 } },
     ));
 
   test.each([
-    ["update", "tickets.update.after-body"],
-    ["purge", "tickets.purge.after-body-delete"],
-    ["tag merge", "tags.merge.after-first-ticket"],
-  ])("TC-CONC-007 a failed %s leaves nothing visible", (name, point) =>
+    // The two setup updates above each check tickets.update.after-body during
+    // seeding; the target update is the 3rd check. Other points are untouched
+    // by seeding/setup, so they fire on their 1st check.
+    ["update", "tickets.update.after-body", 3],
+    ["purge", "tickets.purge.after-body-delete", 1],
+    ["tag merge", "tags.merge.after-first-ticket", 1],
+  ] as const)("TC-CONC-007 a failed %s leaves nothing visible", (name, point, nth) =>
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
@@ -48,15 +52,17 @@ describe("atomicity", () => {
         yield* expectFault(op);
         expect(yield* snapshot()).toEqual(before);
       }),
-      { fault: point },
+      { fault: { point, nth } },
     ),
   );
 
   test.each([
-    ["board create", "boards.create.after-board-row"],
-    ["board delete", "boards.delete.midway"],
-    ["column removal", "columns.remove.after-some-moved"],
-  ])("TC-CONC-008 a failed %s leaves nothing visible", (name, point) =>
+    // seedF2 creates one board through Boards.create, which checks
+    // boards.create.after-board-row; the target board create is the 2nd check.
+    ["board create", "boards.create.after-board-row", 2],
+    ["board delete", "boards.delete.midway", 1],
+    ["column removal", "columns.remove.after-some-moved", 1],
+  ] as const)("TC-CONC-008 a failed %s leaves nothing visible", (name, point, nth) =>
     withCore(
       Effect.gen(function* () {
         yield* seedF2();
@@ -75,7 +81,7 @@ describe("atomicity", () => {
         yield* expectFault(op);
         expect(yield* snapshot()).toEqual(before);
       }),
-      { fault: point },
+      { fault: { point, nth } },
     ),
   );
 

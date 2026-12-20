@@ -190,7 +190,10 @@ describe("tickets", () => {
         );
         expect(yield* snapshot()).toEqual(before);
       }),
-      { fault: "tickets.create.after-links" },
+      // seedF3 creates 5 tickets through Tickets.create (each checks this
+      // point); the invalid-link calls above abort before the check, so the
+      // target create is the 6th check.
+      { fault: { point: "tickets.create.after-links", nth: 6 } },
     ));
 
   test("TC-TKT-006 title is required", () =>
