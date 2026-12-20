@@ -396,7 +396,7 @@ const loadTicket = (
 
 const listColumns = (
   boardId: string,
-): Effect.Effect<readonly ColumnInfo[], TicketError, Boards> =>
+): Effect.Effect<readonly ColumnInfo[], TicketError, Boards | Db | Faults> =>
   Effect.gen(function* () {
     const boards = yield* Boards;
     return (yield* boards.listColumns({
@@ -458,7 +458,7 @@ const createInTx = (
 ): Effect.Effect<
   TicketView,
   TicketError,
-  Boards | Links | Faults | SqlClient.SqlClient
+  Boards | Db | Links | Faults | SqlClient.SqlClient
 > =>
   Effect.gen(function* () {
     const title = yield* requireTitle(input.title);
@@ -634,7 +634,7 @@ const moveInTx = (
 ): Effect.Effect<
   TicketView,
   TicketError,
-  Boards | Faults | SqlClient.SqlClient
+  Boards | Db | Faults | SqlClient.SqlClient
 > =>
   Effect.gen(function* () {
     if (Object.hasOwn(input, "position"))

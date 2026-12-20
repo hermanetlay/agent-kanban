@@ -84,7 +84,7 @@ export interface BoardsShape {
     BoardsDeps
   >;
   rename: (input: {
-    readonly board?: string;
+    readonly board?: string | undefined;
     readonly name: string;
   }) => Effect.Effect<
     { readonly board_id: string; readonly name: string },
@@ -92,7 +92,7 @@ export interface BoardsShape {
     BoardsDeps
   >;
   delete: (input: {
-    readonly board?: string;
+    readonly board?: string | undefined;
   }) => Effect.Effect<
     { readonly board_id: string },
     BoardNotFound | BoardRequired | DbError,
@@ -100,14 +100,14 @@ export interface BoardsShape {
   >;
   list: () => Effect.Effect<BoardRef[], DbError, BoardsDeps>;
   resolve: (input: {
-    readonly board?: string;
+    readonly board?: string | undefined;
   }) => Effect.Effect<
     string,
     BoardNotFound | BoardRequired | DbError,
     BoardsDeps
   >;
   resolveForTemplate: (input: {
-    readonly board?: string;
+    readonly board?: string | undefined;
   }) => Effect.Effect<
     Option.Option<string>,
     BoardNotFound | DbError,
@@ -122,14 +122,14 @@ export interface BoardsShape {
     BoardsDeps
   >;
   listColumns: (input: {
-    readonly board?: string;
+    readonly board?: string | undefined;
   }) => Effect.Effect<
     Column[],
     BoardNotFound | BoardRequired | DbError,
     BoardsDeps
   >;
   addColumn: (input: {
-    readonly board?: string;
+    readonly board?: string | undefined;
     readonly name: string;
     readonly position?: number;
     readonly auto_release?: boolean;
@@ -144,7 +144,7 @@ export interface BoardsShape {
     BoardsDeps
   >;
   renameColumn: (input: {
-    readonly board?: string;
+    readonly board?: string | undefined;
     readonly column: string;
     readonly name: string;
   }) => Effect.Effect<
@@ -158,7 +158,7 @@ export interface BoardsShape {
     BoardsDeps
   >;
   removeColumn: (input: {
-    readonly board?: string;
+    readonly board?: string | undefined;
     readonly column: string;
     readonly move_to?: string;
   }) => Effect.Effect<
@@ -172,7 +172,7 @@ export interface BoardsShape {
     BoardsDeps
   >;
   reorderColumn: (input: {
-    readonly board?: string;
+    readonly board?: string | undefined;
     readonly column: string;
     readonly before?: string;
     readonly after?: string;
@@ -183,7 +183,7 @@ export interface BoardsShape {
     BoardsDeps
   >;
   setColumnFlags: (input: {
-    readonly board?: string;
+    readonly board?: string | undefined;
     readonly column: string;
     readonly auto_release?: boolean;
   }) => Effect.Effect<
@@ -192,14 +192,14 @@ export interface BoardsShape {
     BoardsDeps
   >;
   listRelTypes: (input: {
-    readonly board?: string;
+    readonly board?: string | undefined;
   }) => Effect.Effect<
     RelType[],
     BoardNotFound | BoardRequired | DbError,
     BoardsDeps
   >;
   addRelType: (input: {
-    readonly board?: string;
+    readonly board?: string | undefined;
     readonly id: string;
     readonly name?: string;
     readonly inverse?: string;
@@ -210,7 +210,7 @@ export interface BoardsShape {
     BoardsDeps
   >;
   removeRelType: (input: {
-    readonly board?: string;
+    readonly board?: string | undefined;
     readonly id: string;
   }) => Effect.Effect<
     { readonly id: string },

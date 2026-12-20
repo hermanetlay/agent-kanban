@@ -130,9 +130,9 @@ type DbMode = "read" | "write";
  * records the open transaction: a nested `Db.write` inside a `Db.read` dies
  * rather than upgrading a deferred read transaction.
  *
- * Forked fibers (`forkDetach`/`forkScoped`) inside a request do not inherit
- * this marker, so a call to `Db` from them runs outside the transaction
- * guarantee. Services must not fork within `Db`.
+ * Forked fibers inherit this marker; a fiber that outlives the request would
+ * run later `Db` calls inline, outside any transaction. Services must not fork
+ * within `Db`.
  */
 class DbInTransaction extends Context.Service<DbInTransaction, DbMode>()(
   "kb/Db/InTransaction",

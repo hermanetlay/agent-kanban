@@ -163,7 +163,7 @@ describe("claims", () => {
           tickets.get({ id: "LPF1-1" }),
           (t) => t.claim?.stale,
         );
-        yield* TestClock.adjust("29 minutes 59 seconds");
+        yield* TestClock.adjust("1799 seconds");
         expect(yield* stale).toBe(false);
         yield* TestClock.adjust("1 second");
         expect(yield* stale).toBe(false);
@@ -179,7 +179,7 @@ describe("claims", () => {
           tickets.get({ id: "LPF1-2" }),
           (t) => t.claim?.stale,
         );
-        yield* TestClock.adjust("9 minutes 59 seconds");
+        yield* TestClock.adjust("599 seconds");
         expect(yield* stale2).toBe(false);
         yield* TestClock.adjust("1 second");
         expect(yield* stale2).toBe(false);
