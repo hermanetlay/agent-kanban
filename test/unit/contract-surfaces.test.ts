@@ -20,7 +20,9 @@ const operationName = (tool: string) =>
 
 const mcpTools = async () => {
   const mcp = await load("../../src/adapters/mcp/index.ts");
-  return new Set<string>(mcp.toolNames);
+  return new Set<string>(
+    (mcp.tools as { name: string }[]).map((tool) => tool.name),
+  );
 };
 
 describe("contract surfaces", () => {

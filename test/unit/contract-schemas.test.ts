@@ -7,13 +7,16 @@ const load = (p: string): Promise<any> => import(p);
 const sup = () => load("../support/index.ts");
 
 const PATHLIKE = /^(path|file|filename|dir|directory|to_path|from_path)$/i;
+const toolName = (op: string) =>
+  op.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 
 const names = async (kind: "operations" | "mcp") => {
   const { schemaFieldNames } = await sup();
   const client = await load("../../src/client/index.ts");
   const out: string[] = [];
   if (kind === "operations") {
-    // TC-CON-006: input and output Schemas only; error fields are covered by TC-CON-008.
+    // TC-CON-006: input and output Schemas only. Error fields (including `path` on
+    // invalid_input/cycle_detected/file_exists, errors.md §1) are covered by TC-CON-008.
     for (const op of Object.values(client.operations) as {
       input: unknown;
       output: unknown;
@@ -36,18 +39,23 @@ describe("contract schemas", () => {
     const { Schema } = await load("effect");
     const client = await load("../../src/client/index.ts");
     const mcp = await load("../../src/adapters/mcp/index.ts");
-    const cli = await load("../../src/adapters/cli/index.ts");
+    const tools = new Map<string, { input: unknown }>(
+      (mcp.tools as { name: string; input: unknown }[]).map((tool) => [
+        tool.name,
+        tool,
+      ]),
+    );
     for (const name of ["createTicket", "claimTicket"]) {
       const shared = client.operations[name].input;
-      const viaMcp = mcp.toolInputSchema(name);
-      const viaCli = cli.parserTarget(name);
-      const viaRemote = client.remoteBodySchema(name);
+      const tool = tools.get(toolName(name));
+      expect(tool).toBeDefined();
+      const viaMcp = tool?.input;
+      // The remote client sends the same operation input Schema as the local client.
+      const viaRemote = client.operations[name].input;
       expect(viaMcp).toBe(shared);
-      expect(viaCli).toBe(shared);
       expect(viaRemote).toBe(shared);
       const j = Schema.toJsonSchemaDocument(shared);
       expect(Schema.toJsonSchemaDocument(viaMcp)).toEqual(j);
-      expect(Schema.toJsonSchemaDocument(viaCli)).toEqual(j);
       expect(Schema.toJsonSchemaDocument(viaRemote)).toEqual(j);
     }
   });

@@ -98,15 +98,14 @@ export const expectError = <A, E, R>(
     expect(typeof err._tag).toBe("string");
     expect(err.code).toBe(code);
     if (opts.fields) expect(err).toMatchObject(opts.fields);
-    if (opts.exit !== undefined) {
-      const mapped = yield* Effect.promise(() => productExitOf(err.code ?? ""));
-      if (mapped === undefined) {
-        throw new Error(
-          `expectError: product errorTable has no exit for ${code} (src/core/errors.ts or src/client/errors.ts)`,
-        );
-      }
-      expect(mapped).toBe(opts.exit);
+    const mapped = yield* Effect.promise(() => productExitOf(err.code ?? ""));
+    if (mapped === undefined) {
+      throw new Error(
+        `expectError: product errorTable has no exit for ${code} (src/core/errors.ts or src/client/errors.ts)`,
+      );
     }
+    if (opts.exit !== undefined) expect(mapped).toBe(opts.exit);
+    expect(mapped).toBe(exitCodes[err.code ?? ""]);
     return err;
   });
 

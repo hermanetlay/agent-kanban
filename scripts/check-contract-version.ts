@@ -1,7 +1,7 @@
 // TC-CON-013 (RFC-0004 §7): contractVersion is bumped for a removal or a changed meaning, and
 // not for an optional addition or a new operation. Compares contract/*.json at the last release
 // tag (git) with the working tree. Required CI check.
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 type Json = {
@@ -281,17 +281,23 @@ if (import.meta.main) {
   }
 
   const root = resolve(import.meta.dir, "..");
+  const dir = join(root, "contract");
   const git = (...args: string[]) => {
     const p = Bun.spawnSync(["git", ...args], { cwd: root });
     return { code: p.exitCode, out: p.stdout.toString() };
   };
   const tag = git("describe", "--tags", "--abbrev=0");
   if (tag.code !== 0) {
-    console.log("no release tag yet: nothing to compare");
+    if (existsSync(dir)) {
+      console.error(
+        "contract/ exists but no release tag was found: tag a release first (git describe --tags failed; a shallow clone may need fetch-depth: 0)",
+      );
+      process.exit(1);
+    }
+    console.log("no contract/ and no release tag yet: nothing to compare");
     process.exit(0);
   }
   const ref = tag.out.trim();
-  const dir = join(root, "contract");
   const isOpFile = (f: string) => f.endsWith(".json") && f !== "version.json";
   const names = readdirSync(dir).filter(isOpFile);
   const read = (
