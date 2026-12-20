@@ -24,6 +24,8 @@ const listParams = {
   now: T0,
   board_id: "LPF1",
   archived: 0,
+  has_link: null,
+  no_link: null,
   limit: 50,
   cursor_position: -1,
   cursor_rank: "",
@@ -98,6 +100,29 @@ describe("query plans", () => {
     expect(plans.tag.join("\n")).toContain("tags_board_tag");
     expect(plans.link.join("\n")).toContain("links_to");
     expect(plans.log.join("\n")).toContain("claim_log_ticket");
+  });
+
+  test("TC-DATA-021 link filters use the links indexes and no body table", async () => {
+    const specs = JSON.stringify([
+      { type: "blocks", side: "from" },
+      { type: "blocks", side: "to" },
+    ]);
+    const plan = await withCore(
+      Effect.gen(function* () {
+        yield* seedF2();
+        const q = queryText(listTickets, {
+          ...listParams,
+          has_link: specs,
+          no_link: specs,
+        });
+        return { sql: q.sql, plan: yield* explainPlan(q.sql, q.params) };
+      }),
+    );
+    expect(plan.sql).not.toContain("ticket_bodies");
+    for (const line of plan.plan) {
+      expect(line).not.toMatch(/SCAN l\b|SCAN links/);
+      expect(line).not.toContain("ticket_bodies");
+    }
   });
 
   test("TC-DATA-021 list queries never read ticket_bodies", async () => {

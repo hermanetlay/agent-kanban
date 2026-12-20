@@ -1,6 +1,11 @@
 import { Context, Effect, Layer } from "effect";
 import { effect } from "reylo/effect";
-import { getColumn, listBoards, listTickets } from "../queries/generated.ts";
+import {
+  getColumn,
+  listBoards,
+  listReltypes,
+  listTickets,
+} from "../queries/generated.ts";
 import { Db } from "./db.ts";
 import type { DbBusy, DbCorrupt } from "./errors.ts";
 import {
@@ -8,6 +13,7 @@ import {
   BoardRequired,
   ColumnNotFound,
   InvalidInput,
+  ReltypeNotFound,
 } from "./errors.ts";
 import { nowIso } from "./time.ts";
 
@@ -21,6 +27,8 @@ export interface QueryListInput {
   readonly claimed?: boolean;
   readonly stale?: boolean;
   readonly archived?: boolean;
+  readonly has_link?: readonly string[];
+  readonly no_link?: readonly string[];
   readonly limit?: number;
   readonly cursor?: string;
 }
@@ -50,6 +58,7 @@ export interface QueryShape {
     | BoardNotFound
     | BoardRequired
     | ColumnNotFound
+    | ReltypeNotFound
     | DbBusy
     | DbCorrupt,
     never
@@ -107,6 +116,32 @@ const parseTags = (value: unknown): string[] => {
   return [];
 };
 
+type LinkSpec = { type: string; side: "from" | "to" | "both" };
+
+/** Turns relationship-type names (either side of a pair) into link specs. Null means no filter. */
+const resolveLinkTypes = (
+  boardId: string,
+  names: readonly string[] | undefined,
+) =>
+  Effect.gen(function* () {
+    if (names === undefined || names.length === 0) return null;
+    const types = yield* effect(listReltypes, { board_id: boardId });
+    const specs = new Map<string, LinkSpec>();
+    for (const name of new Set(names)) {
+      const byId = types.find((r) => r.id === name);
+      const byInverse = types.find((r) => r.inverse === name);
+      const found = byId ?? byInverse;
+      if (found === undefined)
+        return yield* new ReltypeNotFound({ type: name });
+      const side: LinkSpec["side"] =
+        found.inverse === found.id ? "both" : byId ? "from" : "to";
+      specs.set(`${found.id}:${side}`, { type: found.id, side });
+    }
+    return [...specs.values()].sort((a, b) =>
+      `${a.type}:${a.side}`.localeCompare(`${b.type}:${b.side}`),
+    );
+  });
+
 interface CursorPayload {
   readonly v: 1;
   readonly board: string;
@@ -115,6 +150,8 @@ interface CursorPayload {
   readonly claimed: boolean | null;
   readonly stale: boolean | null;
   readonly archived: boolean;
+  readonly has_link: LinkSpec[] | null;
+  readonly no_link: LinkSpec[] | null;
   readonly position: number;
   readonly rank: string;
   readonly id: string;
@@ -127,6 +164,8 @@ interface CursorScope {
   readonly claimed: boolean | null;
   readonly stale: boolean | null;
   readonly archived: boolean;
+  readonly has_link: LinkSpec[] | null;
+  readonly no_link: LinkSpec[] | null;
 }
 
 const encodeCursor = (payload: CursorPayload): string =>
@@ -155,6 +194,16 @@ const decodeCursor = (
       return fail("The cursor is malformed.");
     }
     const p = parsed as Record<string, unknown>;
+    const isSpecs = (v: unknown) =>
+      v === null ||
+      (Array.isArray(v) &&
+        v.every(
+          (x) =>
+            x !== null &&
+            typeof x === "object" &&
+            typeof (x as LinkSpec).type === "string" &&
+            ["from", "to", "both"].includes((x as LinkSpec).side),
+        ));
     const isNullableBool = (v: unknown) => v === null || typeof v === "boolean";
     const isTags = (v: unknown) =>
       v === null ||
@@ -167,6 +216,8 @@ const decodeCursor = (
       !isNullableBool(p.claimed) ||
       !isNullableBool(p.stale) ||
       typeof p.archived !== "boolean" ||
+      !isSpecs(p.has_link) ||
+      !isSpecs(p.no_link) ||
       !Number.isInteger(p.position) ||
       typeof p.rank !== "string" ||
       typeof p.id !== "string"
@@ -174,12 +225,15 @@ const decodeCursor = (
       return fail("The cursor is malformed.");
     }
     const payload = p as unknown as CursorPayload;
+    const spec = (v: LinkSpec[] | null) => JSON.stringify(v);
     const sameScope =
       payload.board === scope.board &&
       payload.column === scope.column &&
       payload.claimed === scope.claimed &&
       payload.stale === scope.stale &&
       payload.archived === scope.archived &&
+      spec(payload.has_link) === spec(scope.has_link) &&
+      spec(payload.no_link) === spec(scope.no_link) &&
       JSON.stringify(payload.tags) === JSON.stringify(scope.tags);
     if (!sameScope) {
       return fail(
@@ -207,6 +261,8 @@ const list: QueryShape["list"] = (input = {}) =>
           input.claimed === undefined ? null : input.claimed === true;
         const stale = input.stale === undefined ? null : input.stale === true;
         const tags = canonicalTags(input.tags);
+        const hasLink = yield* resolveLinkTypes(board.id, input.has_link);
+        const noLink = yield* resolveLinkTypes(board.id, input.no_link);
         const scope: CursorScope = {
           board: board.id,
           column: input.column ?? null,
@@ -214,6 +270,8 @@ const list: QueryShape["list"] = (input = {}) =>
           claimed,
           stale,
           archived,
+          has_link: hasLink,
+          no_link: noLink,
         };
         const cursor =
           input.cursor === undefined
@@ -228,6 +286,8 @@ const list: QueryShape["list"] = (input = {}) =>
           tags: tags === null ? null : JSON.stringify(tags),
           claimed: claimed === null ? null : claimed ? 1 : 0,
           stale: stale === null ? null : stale ? 1 : 0,
+          has_link: hasLink === null ? null : JSON.stringify(hasLink),
+          no_link: noLink === null ? null : JSON.stringify(noLink),
           cursor_position: cursor?.position ?? -1,
           cursor_rank: cursor?.rank ?? "",
           cursor_id: cursor?.id ?? "",
