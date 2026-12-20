@@ -1,22 +1,6 @@
-// biome-ignore-all lint/suspicious/noExplicitAny: withTui provides the Effect layers
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { dbSnapshot, rawSql, seedF2, withTui } from "../../support/index.ts";
-
-// Expected harness shape (plan section 1.2, to be defined once in withTui).
-// withTui runs the body Effect with the store layers, TestClock and a TUI
-// handle over the same seeded store; the handle's actions return Effects and
-// its getters read the recorded state synchronously.
-interface TuiHarness {
-  start: () => Effect.Effect<void>;
-  state: () => { status: string };
-  exitRequest: () => { code: number; error: string } | undefined;
-  calls: () => { operation: string }[];
-}
-
-const runTui = withTui as unknown as <A, E>(
-  body: (tui: TuiHarness) => Effect.Effect<A, E, any>,
-) => Promise<A>;
 
 describe("TUI version check", () => {
   test.each([
@@ -25,7 +9,7 @@ describe("TUI version check", () => {
   ])(
     "TC-VER-011 The TUI reports a schema mismatch (user_version %i)",
     async (v, code, exit) => {
-      await runTui((tui) =>
+      await withTui((tui) =>
         Effect.gen(function* () {
           yield* seedF2();
           yield* rawSql(`PRAGMA user_version = ${v}`);
