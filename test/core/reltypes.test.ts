@@ -23,14 +23,8 @@ describe("relationship types", () => {
         yield* seedF1();
         const rows = yield* types("LPF1");
         const by = Object.fromEntries(rows.map((r) => [r.id, r]));
-        expect(Object.keys(by).sort()).toEqual([
-          "blocking",
-          "blocks",
-          "depends-on",
-          "relates-to",
-        ]);
+        expect(Object.keys(by).sort()).toEqual(["depends-on", "relates-to"]);
         expect(by["depends-on"]?.inverse).toBe("blocks");
-        expect(by.blocks?.inverse).toBe("depends-on");
         expect(by["relates-to"]?.inverse).toBe("relates-to");
         // OQ-20: only depends-on is blocking.
         expect(rows.filter((r) => r.blocking === 1).map((r) => r.id)).toEqual([
@@ -55,13 +49,13 @@ describe("relationship types", () => {
         });
         yield* links.link({ from: "LPF1-2", type: "needs", to: "LPF1-1" });
         const rows = yield* rawSql(
-          "select * from links where from_ticket = 'LPF1-2'",
+          "select * from links where from_id = 'LPF1-2'",
         );
         expect(rows).toHaveLength(1);
         expect(rows[0]).toMatchObject({
-          from_ticket: "LPF1-2",
+          from_id: "LPF1-2",
           type: "needs",
-          to_ticket: "LPF1-1",
+          to_id: "LPF1-1",
         });
         yield* expectError(
           links.link({ from: "LPF1-1", type: "needs", to: "LPF1-2" }),
