@@ -172,7 +172,7 @@ describe("claims", () => {
         // Same boundary with a 10 minute board threshold.
         yield* boards.setStaleThreshold({
           board: "LPF1",
-          stale_threshold_minutes: 10,
+          minutes: 10,
         });
         yield* claims.claim({ id: "LPF1-2", holder: "agent-a" });
         const stale2 = Effect.map(
