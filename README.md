@@ -82,6 +82,68 @@ All features below are planned for v1 unless marked otherwise. See [Milestones](
 - **Remote access (v2).** `kb serve` lets agents on other devices in your private network use the board. It works through MCP over HTTP behind `tailscale serve`, and `kb --remote` does the same for the CLI.
 - **Backup, restore and export (v3).** `kb backup`, `kb restore`, and `kb export` of a whole board to markdown.
 
+## Planned commands
+
+None of these work yet; the `kb` command only prints its version so far. This is the planned surface, from the [CLI RFC](https://github.com/hermanetlay/herman-center/blob/main/docs/agent-kanban/rfc/RFC-0005-cli-adapter.md). Most commands take `--board <id>` (or `KB_BOARD`), and claim commands need `--as <name>` (or `KB_AGENT`).
+
+```
+kb                                  open the TUI (prints help when not a terminal)
+kb mcp                              start the MCP server on stdio
+kb --version                        app, contract, schema and SQLite versions
+
+# Boards
+kb board create <name>
+kb board list
+kb board rename <board> <name>
+kb board delete <board> [--yes]
+kb board set-stale-threshold <board> <minutes>
+kb board release-claims --board <id>
+
+# Columns (per board)
+kb column add | rename | remove | reorder
+kb column set-flags <column> --auto-release true|false
+
+# Relationship types
+kb reltype list | add | remove
+
+# Tickets
+kb ticket list [--archived] [--limit <n>] [--cursor <c>] [--all]
+kb ticket get <id>
+kb ticket create --title ... [--body ...] [--column ...] [--tag ...] [--link <type>:<id>]
+kb ticket update <id>
+kb ticket move <id>
+kb ticket claim <id>
+kb ticket release <id>
+kb ticket link <from> <type> <to>
+kb ticket unlink <from> <type> <to>
+kb ticket next --column <column> [--tag <tag>]...
+kb ticket stale
+kb ticket history <id>
+kb ticket archive <id>
+kb ticket purge <id> [--yes]
+
+# Markdown round trip
+kb ticket export <id> [--to <file>] [--force]
+kb ticket template [--board <id>] [--to <file>] [--force]
+kb ticket create --from <file|->
+kb ticket update <id> --from <file|-> [--force]
+
+# Tags
+kb tag list
+kb tag delete <tag> [--replace-with <tag>]   also renames or merges
+
+# Maintenance
+kb doctor [--fix]
+kb migrate                          specified, built when a second schema version exists
+
+# Later
+kb serve                            v2: MCP over HTTP for other devices
+kb --remote <url> <command>         v2: run a command against a remote server
+kb backup | restore | export        v3
+```
+
+Global flags: `--board`, `--as`, `--json` (JSON is also the output when piped), `--remote`. Environment: `KB_BOARD`, `KB_AGENT`, `KB_REMOTE`, `KB_HOME`, `NO_COLOR`.
+
 ## Milestones
 
 | Milestone                               | Scope                                                                                                         | Status      |
