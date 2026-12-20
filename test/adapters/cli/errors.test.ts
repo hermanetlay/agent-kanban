@@ -6,23 +6,27 @@ import {
   runCli,
   seedF3,
 } from "../../support/index.ts";
-import { errOf, kb } from "./helpers.ts";
+import { cliHome, errOf, kb } from "./helpers.ts";
 
 describe("CLI errors", () => {
   test("TC-CLI-027 errors go to stderr only", async () => {
-    const home = await seedF3();
-    const tty = await kb(home, ["ticket", "list"], { tty: true });
-    const piped = await kb(home, ["ticket", "list"], { tty: false });
-    expect(tty.stdout).toBe("");
-    expect(piped.stdout).toBe("");
-    expect(tty.exit).toBe(3);
-    expect(piped.exit).toBe(3);
-    expect(tty.stderr).toContain("LPF1");
-    expect(tty.stderr).toContain("OT1");
-    const e = errOf(piped);
-    expect(e.code).toBe("board_required");
-    expect(e).toHaveProperty("message");
-    expect(e).toHaveProperty("boards");
+    const home = await cliHome(seedF3());
+    try {
+      const tty = await kb(home, ["ticket", "list"], { tty: true });
+      const piped = await kb(home, ["ticket", "list"], { tty: false });
+      expect(tty.stdout).toBe("");
+      expect(piped.stdout).toBe("");
+      expect(tty.exit).toBe(3);
+      expect(piped.exit).toBe(3);
+      expect(tty.stderr).toContain("LPF1");
+      expect(tty.stderr).toContain("OT1");
+      const e = errOf(piped);
+      expect(e.code).toBe("board_required");
+      expect(e).toHaveProperty("message");
+      expect(e).toHaveProperty("boards");
+    } finally {
+      home.restore();
+    }
   });
 
   // TC-CLI-028: errors.md §1 local v1 codes, plus unexpected (1) and doctor findings (60).
