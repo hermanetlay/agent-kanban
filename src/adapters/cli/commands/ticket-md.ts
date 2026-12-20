@@ -2,9 +2,12 @@
 // Lane C (plan §5.1) owns this file. `createFromSource` and `updateFromSource` are called by
 // ticket-write.ts (lane B) when `--from` is given; lane C replaces the stubs below.
 import { Effect } from "effect";
-import type { Command } from "effect/cli";
+import { Argument, Command, Flag } from "effect/cli";
 import type { Ctx } from "../context.ts";
-import { InvalidInputError } from "../format/errors.ts";
+import { readFrom, writeTo } from "../files.ts";
+import { jsonLine } from "../format/json.ts";
+import { globals } from "../globals.ts";
+import { boardOf, opt } from "../input.ts";
 
 export interface FromCreateArgs {
   readonly from: string; // a file path, or "-" for stdin
@@ -18,21 +21,117 @@ export interface FromUpdateArgs {
   readonly json: boolean;
 }
 
+/** Raw markdown commands: print the markdown itself, or `{"text": ...}` with `--json`. */
+const emitMarkdown = (
+  ctx: Ctx,
+  text: string,
+  json: boolean,
+  to: string | undefined,
+  force: boolean,
+): Effect.Effect<void, unknown> =>
+  Effect.gen(function* () {
+    if (to !== undefined) {
+      yield* writeTo(to, text, force);
+      return;
+    }
+    ctx.io.stdout(json ? jsonLine({ text }) : text);
+  });
+
+/** Import warnings go to stderr in the current output mode (plan §4.5). */
+const emitWarnings = (
+  ctx: Ctx,
+  warnings: readonly string[],
+  json: boolean,
+): void => {
+  const asJson = json || !ctx.io.tty;
+  for (const w of warnings) {
+    ctx.io.stderr(asJson ? jsonLine({ warning: w }) : `warning: ${w}\n`);
+  }
+};
+
 export const createFromSource = (
-  _ctx: Ctx,
-  _args: FromCreateArgs,
+  ctx: Ctx,
+  args: FromCreateArgs,
   // biome-ignore lint/suspicious/noExplicitAny: error channel is open
 ): Effect.Effect<void, any> =>
-  Effect.fail(new InvalidInputError("create --from is not implemented yet."));
+  Effect.gen(function* () {
+    const text = yield* readFrom(ctx.io, args.from);
+    const r = yield* ctx.use((client) =>
+      client.createFromMarkdown({
+        text,
+        ...(args.board !== undefined ? { board: args.board } : {}),
+      }),
+    );
+    emitWarnings(ctx, r.warnings, args.json);
+    ctx.emit(args.json, r.ticket, (t) => `Created ${t.id}`);
+  });
 
 export const updateFromSource = (
-  _ctx: Ctx,
-  _args: FromUpdateArgs,
+  ctx: Ctx,
+  args: FromUpdateArgs,
   // biome-ignore lint/suspicious/noExplicitAny: error channel is open
 ): Effect.Effect<void, any> =>
-  Effect.fail(new InvalidInputError("update --from is not implemented yet."));
+  Effect.gen(function* () {
+    const text = yield* readFrom(ctx.io, args.from);
+    const r = yield* ctx.use((client) =>
+      client.updateFromMarkdown({
+        id: args.id,
+        text,
+        ...(args.force ? { force: true } : {}),
+      }),
+    );
+    emitWarnings(ctx, r.warnings, args.json);
+    ctx.emit(args.json, r.ticket, (t) => `Updated ${t.id}`);
+  });
+
+// A no-value boolean flag: `Flag.Boolean` alone is required in effect/cli.
+const boolFlag = (name: string) => Flag.withDefault(Flag.Boolean(name), false);
 
 // biome-ignore lint/suspicious/noExplicitAny: a list of commands of different input types
 export const ticketMdCommands = (
-  _ctx: Ctx,
-): Command.Command<string, any, any, any, any>[] => [];
+  ctx: Ctx,
+): Command.Command<string, any, any, any, any>[] => {
+  const exportCmd = Command.make(
+    "export",
+    {
+      ...globals,
+      json: boolFlag("json"),
+      id: Argument.String("id"),
+      to: Flag.optional(Flag.String("to")),
+      force: boolFlag("force"),
+    },
+    (i) =>
+      Effect.gen(function* () {
+        const text = yield* ctx.use((client) =>
+          client.exportTicket({ id: i.id }),
+        );
+        yield* emitMarkdown(ctx, text, i.json, opt(i.to), i.force);
+      }),
+  );
+
+  const templateCmd = Command.make(
+    "template",
+    {
+      ...globals,
+      json: boolFlag("json"),
+      to: Flag.optional(Flag.String("to")),
+      force: boolFlag("force"),
+    },
+    (i) =>
+      Effect.gen(function* () {
+        const board = boardOf(i, ctx.io.env);
+        const text = yield* ctx.use((client) =>
+          client.ticketTemplate({ ...(board !== undefined ? { board } : {}) }),
+        );
+        yield* emitMarkdown(ctx, text, i.json, opt(i.to), i.force);
+      }),
+  );
+
+  return [exportCmd, templateCmd] as Command.Command<
+    string,
+    any,
+    any,
+    any,
+    any
+  >[];
+};

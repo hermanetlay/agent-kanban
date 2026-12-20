@@ -132,12 +132,14 @@ export class KanbanClient extends Context.Service<
 }
 
 /** KanbanClient.local over the real core and the Bun platform services: what `main.ts` and the CLI use. */
-export const KanbanClientLive: Layer.Layer<KanbanClient, unknown, never> =
-  KanbanClient.local.pipe(
-    // biome-ignore lint/suspicious/noExplicitAny: CoreLive is the merged core layer (typed loosely in core/layers.ts)
-    Layer.provide(
-      (CoreLive as Layer.Layer<any, any, any>).pipe(
-        Layer.provide(BunServices.layer),
-      ),
+export const KanbanClientLive: Layer.Layer<KanbanClient, unknown, never> = (
+  KanbanClient.local as Layer.Layer<any, any, any>
+).pipe(
+  // biome-ignore lint/suspicious/noExplicitAny: CoreLive is the merged core layer (typed loosely in core/layers.ts)
+  // provideMerge keeps the core services visible: client methods yield Db et al. at call time.
+  Layer.provideMerge(
+    (CoreLive as Layer.Layer<any, any, any>).pipe(
+      Layer.provide(BunServices.layer),
     ),
-  ) as Layer.Layer<KanbanClient, unknown, never>;
+  ),
+) as Layer.Layer<KanbanClient, unknown, never>;
