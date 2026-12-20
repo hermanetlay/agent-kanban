@@ -1,6 +1,6 @@
 // CLI adapter on effect/cli (RFC-0005). `run` never rejects: every failure is an exit code.
 import { BunServices } from "@effect/platform-bun";
-import { Cause, Effect, Exit, Layer } from "effect";
+import { Cause, Effect, Exit, Layer, Logger } from "effect";
 import { CliError, CliOutput, Command } from "effect/cli";
 import { KanbanClientLive, version } from "../../client/index.ts";
 import { makeCtx } from "./context.ts";
@@ -41,6 +41,17 @@ const silent = Layer.succeed(CliOutput.Presenter, {
   present: () => Effect.void,
 });
 
+// Warnings (for example a source build without the pinned SQLite) go to stderr (RFC-0005 §4).
+// Other log levels are dropped: fiber-failure logs would pollute the JSON on stderr.
+const warnings = (io: CliIo) =>
+  Logger.layer([
+    Logger.make((options) => {
+      if (options.logLevel !== "Warn") return;
+      const m = options.message;
+      io.stderr(`${Array.isArray(m) ? m.map(String).join(" ") : String(m)}\n`);
+    }),
+  ]);
+
 const isTagged = (e: unknown): e is { code: string; message: string } =>
   typeof e === "object" &&
   e !== null &&
@@ -61,7 +72,7 @@ export const run = async (argv: string[], io: CliIo): Promise<number> => {
   })(argv);
   const exit = await Effect.runPromiseExit(
     (program as Effect.Effect<void, unknown>).pipe(
-      Effect.provide(Layer.mergeAll(BunServices.layer, silent)),
+      Effect.provide(Layer.mergeAll(BunServices.layer, silent, warnings(io))),
     ) as Effect.Effect<void, unknown>,
   );
   if (Exit.isSuccess(exit)) return 0;
