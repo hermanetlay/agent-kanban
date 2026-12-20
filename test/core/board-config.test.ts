@@ -33,7 +33,6 @@ describe("board config", () => {
     withCore(
       Effect.gen(function* () {
         const boards = yield* Boards;
-        const tickets = yield* Tickets;
         writeConfig(CONFIG);
         const a = yield* boards.create({ name: "Learning Platform FE" });
         const cols = yield* columnsOf(a.board_id);
@@ -55,7 +54,6 @@ describe("board config", () => {
     withCore(
       Effect.gen(function* () {
         const boards = yield* Boards;
-        const tickets = yield* Tickets;
         yield* seedF1();
         writeConfig(CONFIG);
         const b = yield* boards.create({ name: "Ops Team" });
@@ -110,7 +108,6 @@ describe("board config", () => {
     withCore(
       Effect.gen(function* () {
         const boards = yield* Boards;
-        const tickets = yield* Tickets;
         writeConfig("stale_threshold_minutes: [unclosed\n");
         const e = yield* Effect.flip(
           boards.create({ name: "Learning Platform FE" }),
@@ -128,7 +125,6 @@ describe("board config", () => {
     await withCore(
       Effect.gen(function* () {
         const boards = yield* Boards;
-        const tickets = yield* Tickets;
         writeConfig("stale_threshold_minutes: 10\ncolor: red\n");
         yield* boards.create({ name: "Learning Platform FE" });
         const [b] = yield* rawSql(
