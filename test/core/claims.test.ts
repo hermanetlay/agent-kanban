@@ -5,6 +5,7 @@ import { Boards, Claims, Query, Tickets } from "../../src/core/index.ts";
 import {
   claimAs,
   expectError,
+  expectFault,
   rawSql,
   seedF1,
   seedF2,
@@ -12,7 +13,6 @@ import {
   snapshot,
   T0,
   withCore,
-  expectFault,
 } from "../support/index.ts";
 
 const min = (n: number) => TestClock.adjust(`${n} minutes`);
