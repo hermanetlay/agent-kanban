@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { chmodSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Effect } from "effect";
 import { TestClock } from "effect/testing";
 import { Backup, Restore, Tickets } from "../../src/core/index.ts";
@@ -11,6 +11,8 @@ import {
   dbSnapshot,
   expectError,
   expectFault,
+  Handle,
+  rawFkOff,
   rawSql,
   seedF2,
   snapshot,
@@ -39,11 +41,18 @@ describe("restore", () => {
         const mutated = yield* snapshot();
         const result = yield* restore.run({ file: b1, force: true });
         expect(yield* snapshot()).toEqual(atB1);
-        const safety = readdirSync(to).filter((f) =>
+        const backupsDir = join(dirname((yield* Handle).kb.home), "kb-backups");
+        const safety = readdirSync(backupsDir).filter((f) =>
           f.startsWith("kb-before-restore-"),
         );
         expect(safety).toHaveLength(1);
-        expect(result.preRestoreBackup).toContain(safety[0] as string);
+        expect(result.preRestoreBackup).toBe(
+          join(backupsDir, safety[0] as string),
+        );
+        expect(dirname(result.preRestoreBackup)).toBe(backupsDir);
+        // A second restore in the same second would collide with the first
+        // pre-restore copy (OQ-33), so move the test clock on.
+        yield* TestClock.adjust("1 minute");
         yield* restore.run({ file: result.preRestoreBackup, force: true });
         expect(yield* snapshot()).toEqual(mutated);
       }),
@@ -158,11 +167,9 @@ describe("restore", () => {
         yield* seedF2();
         const backup = yield* Backup;
         const restore = yield* Restore;
-        yield* rawSql("PRAGMA foreign_keys = OFF");
-        yield* rawSql(
-          "INSERT INTO ticket_tags (ticket_id, tag) VALUES ('LPF1-999', 'ghost')",
+        yield* rawFkOff(
+          "INSERT INTO tags (board_id, ticket_id, tag) VALUES ('LPF1', 'LPF1-999', 'ghost')",
         );
-        yield* rawSql("PRAGMA foreign_keys = ON");
         const b = yield* backup.create({ to: tmp() });
         const bv = new Database(b, { readonly: true });
         const backupVersion = (

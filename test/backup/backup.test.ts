@@ -8,15 +8,16 @@ import {
   readFileSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Effect } from "effect";
 import { Backup } from "../../src/core/index.ts";
 import {
   claimAs,
   expectError,
+  Handle,
+  runCli,
   seedF2,
   storeDir,
-  tmpKbHome,
   withCore,
   withExpectedVersion,
 } from "../support/index.ts";
@@ -45,14 +46,47 @@ describe("backup", () => {
       Effect.gen(function* () {
         yield* seedF2();
         const backup = yield* Backup;
-        const home = yield* tmpKbHome();
-        const dir = yield* storeDir();
+        const kb = (yield* Handle).kb;
         const path = (yield* backup.create({})) as string;
+        const backupsDir = join(dirname(kb.home), "kb-backups");
         expect(path).toMatch(/kb-backup-.+\.sqlite$/);
         expect(existsSync(path)).toBe(true);
-        expect(path.startsWith(dir)).toBe(false);
-        expect(path).toContain("kb-backups");
-        void home;
+        expect(dirname(path)).toBe(backupsDir);
+        expect(path.startsWith(kb.home)).toBe(false);
+        expect(readdirSync(backupsDir)).toContain(
+          path.slice(backupsDir.length + 1),
+        );
+      }),
+    );
+
+    await withCore(
+      Effect.gen(function* () {
+        const kb = (yield* Handle).kb;
+        const env = { KB_HOME: undefined, XDG_DATA_HOME: undefined };
+        const created = yield* Effect.promise(() =>
+          runCli(["board", "create", "Learning Platform FE"], {
+            home: kb,
+            env,
+          }),
+        );
+        expect(created.exit).toBe(0);
+        const res = yield* Effect.promise(() =>
+          runCli(["backup"], { home: kb, env }),
+        );
+        expect(res.exit).toBe(0);
+        const userHome = join(dirname(kb.home), "home");
+        const backupsDir = join(userHome, ".local", "share", "kb-backups");
+        const matches = readdirSync(backupsDir).filter((f) =>
+          /^kb-backup-.+\.sqlite$/.test(f),
+        );
+        expect(matches).toHaveLength(1);
+        const path = join(backupsDir, matches[0] as string);
+        expect(existsSync(path)).toBe(true);
+        expect(dirname(path)).toBe(backupsDir);
+        expect(path.startsWith(join(userHome, ".local", "share", "kb"))).toBe(
+          false,
+        );
+        expect(res.stdout).toContain(path);
       }),
     );
   });
