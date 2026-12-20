@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { Effect } from "effect";
 import { TestClock } from "effect/testing";
 import { Query, Tickets } from "../../src/core/index.ts";
@@ -6,12 +7,15 @@ import {
   claimAs,
   expectError,
   explainPlan,
+  queryText,
   rawSql,
   recordStatements,
   seedF1,
   seedF2,
   seedF3,
   seedMany,
+  stripSqlComments,
+  T0,
   withCore,
 } from "../support/index.ts";
 
@@ -176,6 +180,12 @@ describe("list_tickets", () => {
         const all = yield* seedMany("LPF1", 120, {
           columns: ["backlog", "todo", "review"],
         });
+        const counts = Object.fromEntries(
+          (yield* rawSql<{ column_id: string; n: number }>(
+            "SELECT column_id, COUNT(*) AS n FROM tickets WHERE board_id = 'LPF1' GROUP BY column_id",
+          )).map((r) => [r.column_id, r.n]),
+        );
+        expect(counts).toEqual({ backlog: 40, todo: 40, review: 40 });
         const pages = yield* allPages({ board: "LPF1" });
         expect(pages.map((p) => p.tickets.length)).toEqual([50, 50, 20]);
         const got = pages.flatMap(ids);
@@ -366,15 +376,12 @@ describe("list_tickets", () => {
   test("TC-QRY-011 paging uses a keyset, with no OFFSET", () =>
     withCore(
       Effect.gen(function* () {
-        const _query = yield* Query;
-        const _tickets = yield* Tickets;
+        const query = yield* Query;
         yield* seedF1();
         yield* seedMany("LPF1", 1000);
-        const rec = yield* recordStatements();
+        const rec = recordStatements();
         const runPage = (cursor?: string) =>
           Effect.gen(function* () {
-            const query = yield* Query;
-            const _tickets = yield* Tickets;
             const t0 = performance.now();
             const page: Page = yield* query.list({
               board: "LPF1",
@@ -382,26 +389,56 @@ describe("list_tickets", () => {
               cursor,
             });
             return { page, ms: performance.now() - t0 };
-          });
+          }).pipe(Effect.provide(rec.layer));
         const first = yield* runPage();
-        const firstStmt = rec
-          .statements()
-          .filter((s) => /FROM\s+tickets/i.test(s.sql))
-          .at(-1);
-        expect(firstStmt).toBeDefined();
-        expect(firstStmt?.sql).not.toMatch(/OFFSET/i);
+        const firstStmts: string[] = [...rec.statements];
+        expect(firstStmts.length).toBeGreaterThan(0);
+        expect(firstStmts.some((s) => /FROM\s+tickets/i.test(s))).toBe(true);
+        for (const s of firstStmts)
+          expect(stripSqlComments(s)).not.toMatch(/OFFSET/i);
         // Walk to a deep page (page 19 of 20).
         let cursor = first.page.next_cursor;
         for (let i = 0; i < 17; i++)
           cursor = (yield* runPage(cursor)).page.next_cursor;
         const deepRun = yield* runPage(cursor);
-        const deepStmt = rec
-          .statements()
-          .filter((s) => /FROM\s+tickets/i.test(s.sql))
-          .at(-1);
-        expect(deepStmt?.sql).not.toMatch(/OFFSET/i);
-        for (const s of [firstStmt, deepStmt]) {
-          const plan = (yield* explainPlan(s?.sql ?? "", s?.params)).join("\n");
+        const deepStmts: string[] = [...rec.statements];
+        expect(deepStmts.length).toBeGreaterThan(firstStmts.length);
+        for (const s of deepStmts)
+          expect(stripSqlComments(s)).not.toMatch(/OFFSET/i);
+        // Explain the SQL from the query file: page 1 uses the start cursor
+        // below every row, and a deep page uses a later cursor. Both share one
+        // keyset shape (RFC-0003 §4).
+        const listSql = readFileSync(
+          new URL(
+            "../../src/queries/tickets/list_tickets.sql",
+            import.meta.url,
+          ),
+          "utf8",
+        );
+        expect(stripSqlComments(listSql)).not.toMatch(/OFFSET/i);
+        const baseParams = {
+          now: T0,
+          board_id: "LPF1",
+          include_archived: 0,
+          limit: 50,
+          cursor_position: -1,
+          cursor_rank: "",
+          cursor_id: "",
+        };
+        const queries = [
+          queryText({ sql: listSql }, baseParams),
+          queryText(
+            { sql: listSql },
+            {
+              ...baseParams,
+              cursor_position: 1,
+              cursor_rank: "m0000p0",
+              cursor_id: "LPF1-900",
+            },
+          ),
+        ];
+        for (const q of queries) {
+          const plan = (yield* explainPlan(q.sql, q.params)).join("\n");
           expect(plan).toContain("USING INDEX columns_board_position");
           expect(plan).toContain("USING INDEX tickets_board_column_rank");
           expect(plan).not.toContain("USE TEMP B-TREE");

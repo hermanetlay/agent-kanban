@@ -5,6 +5,7 @@ import { Links, Query, Tickets } from "../../src/core/index.ts";
 import {
   claimAs,
   expectError,
+  newTicket,
   rawSql,
   seedF1,
   seedF2,
@@ -190,7 +191,12 @@ describe("next_ticket", () => {
       Effect.gen(function* () {
         yield* seedF1();
         expect(yield* next()).toBeNull();
-        yield* seedF2();
+        // Add F2's tickets on the same board instead of calling seedF2(),
+        // which would try to create LPF1 a second time.
+        yield* newTicket("LPF1", "One", "backlog");
+        yield* newTicket("LPF1", "Two", "todo");
+        yield* newTicket("LPF1", "Three", "todo");
+        yield* newTicket("LPF1", "Four", "in-progress");
         for (const n of [2, 3]) yield* claimAs(`LPF1-${n}`, "agent-a");
         expect(yield* next()).toBeNull();
       }),
