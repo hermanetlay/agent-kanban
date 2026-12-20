@@ -11,6 +11,7 @@ import {
 } from "./format/errors.ts";
 import type { CliIo } from "./io.ts";
 import { buildProgram } from "./program.ts";
+import { runVersion } from "./version-command.ts";
 
 export type { CliIo } from "./io.ts";
 
@@ -52,6 +53,7 @@ export const run = async (argv: string[], io: CliIo): Promise<number> => {
     io.stdout(HELP);
     return 0;
   }
+  if (argv.includes("--version")) return runVersion(io, json);
   const ctx = makeCtx(io, io.client ?? KanbanClientLive);
   const program = Command.runWith(buildProgram(ctx), {
     version,

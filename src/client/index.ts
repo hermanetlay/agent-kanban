@@ -1,25 +1,62 @@
 // KanbanClient service (RFC-0004). Thin: each method calls one core service method.
 // No Schemas yet (the contract is a later task); the CLI parses its own flags.
+import { Database } from "bun:sqlite";
 import { BunServices } from "@effect/platform-bun";
 import { Context, Effect, Layer } from "effect";
-import { type BoardsShape, Boards } from "../core/boards.ts";
-import { type ClaimsShape, Claims } from "../core/claims.ts";
+import pinnedSqliteVersionText from "../../sqlite.version" with {
+  type: "text",
+};
+import { Boards, type BoardsShape } from "../core/boards.ts";
+import { Claims, type ClaimsShape } from "../core/claims.ts";
 import { CoreLive } from "../core/layers.ts";
-import { type LinksShape, Links } from "../core/links.ts";
+import { Links, type LinksShape } from "../core/links.ts";
 import { CURRENT } from "../core/migrations.ts";
-import { type QueryShape, Query } from "../core/query.ts";
+import { Query, type QueryShape } from "../core/query.ts";
 import { storedVersion } from "../core/schema-version.ts";
-import { type TagsShape, Tags } from "../core/tags.ts";
-import { type TicketsShape, Tickets } from "../core/tickets.ts";
+import { Tags, type TagsShape } from "../core/tags.ts";
+import { Tickets, type TicketsShape } from "../core/tickets.ts";
 
 export { version } from "../version.ts";
 export const contractVersion = 1;
+
+export interface SqliteStatus {
+  readonly version: string;
+  readonly pinned: boolean;
+}
 
 export interface SchemaStatus {
   readonly stored: number;
   readonly expected: number;
   readonly state: "ok" | "outdated" | "too_new";
+  readonly sqlite?: SqliteStatus;
 }
+
+export interface SchemaStatusInput {
+  readonly sqlite?: boolean;
+}
+
+const pinnedSqliteVersion = /^version=(.+)$/m
+  .exec(pinnedSqliteVersionText)?.[1]
+  ?.trim();
+
+const sqliteStatus = (): SqliteStatus => {
+  const db = new Database(":memory:");
+  try {
+    const row = db.query("select sqlite_version() as v").get() as {
+      v?: string;
+    } | null;
+    const loaded = row?.v ?? "";
+    const lib = process.env.KB_SQLITE_LIB;
+    const executable = import.meta.dir.startsWith("/$bunfs");
+    const pinned =
+      pinnedSqliteVersion !== undefined &&
+      loaded === pinnedSqliteVersion &&
+      ((lib !== undefined && lib.length > 0) || executable);
+    return { version: loaded, pinned };
+  } finally {
+    db.close();
+  }
+};
 
 export interface KanbanClientShape {
   readonly createBoard: BoardsShape["create"];
@@ -55,7 +92,9 @@ export interface KanbanClientShape {
   readonly ticketTemplate: TicketsShape["template"];
   readonly createFromMarkdown: TicketsShape["createFromMarkdown"];
   readonly updateFromMarkdown: TicketsShape["updateFromMarkdown"];
-  readonly schemaStatus: () => Effect.Effect<SchemaStatus, never, never>;
+  readonly schemaStatus: (
+    input?: SchemaStatusInput,
+  ) => Effect.Effect<SchemaStatus, never, never>;
 }
 
 export class KanbanClient extends Context.Service<
@@ -77,7 +116,7 @@ export class KanbanClient extends Context.Service<
       const claims = yield* Claims;
       const query = yield* Query;
       // Runs outside Db.read: it must work when the versions differ (RFC-0004 §4).
-      const schemaStatus: KanbanClientShape["schemaStatus"] = () =>
+      const schemaStatus: KanbanClientShape["schemaStatus"] = (input) =>
         (storedVersion as Effect.Effect<number>).pipe(
           Effect.map((stored) => ({
             stored,
@@ -88,6 +127,7 @@ export class KanbanClient extends Context.Service<
                 : stored < CURRENT
                   ? ("outdated" as const)
                   : ("too_new" as const),
+            ...(input?.sqlite === true ? { sqlite: sqliteStatus() } : {}),
           })),
           Effect.orDie,
         );
@@ -135,7 +175,7 @@ export class KanbanClient extends Context.Service<
 export const KanbanClientLive: Layer.Layer<KanbanClient, unknown, never> =
   KanbanClient.local.pipe(
     // biome-ignore lint/suspicious/noExplicitAny: CoreLive is the merged core layer (typed loosely in core/layers.ts)
-    Layer.provide(
+    Layer.provideMerge(
       (CoreLive as Layer.Layer<any, any, any>).pipe(
         Layer.provide(BunServices.layer),
       ),
