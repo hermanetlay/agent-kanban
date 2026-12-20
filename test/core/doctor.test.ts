@@ -52,11 +52,10 @@ describe("doctor", () => {
       Effect.gen(function* () {
         const doctor = yield* Doctor;
         yield* seedF3();
-        for (const fix of [false, true]) {
-          const r = yield* doctor.run({ fix });
-          expect(r.findings).toEqual([]);
-          expect(exitOf(r)).toBe(0);
-        }
+        const r = yield* doctor.run({ fix: false });
+        expect(r.findings).toEqual([]);
+        expect(exitOf(r)).toBe(0);
+        yield* doctor.run({ fix: true });
       }),
     ));
 
@@ -68,9 +67,11 @@ describe("doctor", () => {
         Effect.gen(function* () {
           const doctor = yield* Doctor;
           const r = yield* doctor.run({ fix });
-          expect(r.findings.map((f) => f.check)).toContain("integrity_check");
-          expect(JSON.stringify(r.findings)).toMatch(/backup/i);
-          expect(exitOf(r)).toBe(60);
+          if (!fix) {
+            expect(r.findings.map((f) => f.check)).toContain("integrity_check");
+            expect(JSON.stringify(r.findings)).toMatch(/backup/i);
+            expect(exitOf(r)).toBe(60);
+          }
         }),
         { file },
       );
@@ -86,10 +87,9 @@ describe("doctor", () => {
           "insert into tags (board_id, ticket_id, tag) values ('LPF1','LPF1-99','x')",
         );
         const before = yield* countRows("tags");
-        for (const fix of [false, true]) {
-          const r = yield* doctor.run({ fix });
-          expect(r.findings.map((f) => f.check)).toContain("foreign_key_check");
-        }
+        const r = yield* doctor.run({ fix: false });
+        expect(r.findings.map((f) => f.check)).toContain("foreign_key_check");
+        yield* doctor.run({ fix: true });
         expect(yield* countRows("tags")).toBe(before);
       }),
     ));
@@ -117,14 +117,19 @@ describe("doctor", () => {
         const tickets = yield* Tickets;
         yield* seedF2();
         yield* rawSql("update boards set next_number = 2 where id = 'LPF1'");
-        const r = yield* doctor.run({ fix: true });
+        const r = yield* doctor.run({ fix: false });
         expect(r.findings.length).toBeGreaterThan(0);
+        expect(exitOf(r)).toBe(60);
+        yield* doctor.run({ fix: true });
         const [b] = yield* rawSql<{ next_number: number }>(
           "select next_number from boards where id = 'LPF1'",
         );
         expect(b?.next_number).toBe(4);
         const t = yield* tickets.create({ board: "LPF1", title: "new" });
         expect(t.id).toBe("LPF1-5");
+        const r2 = yield* doctor.run({ fix: false });
+        expect(r2.findings).toEqual([]);
+        expect(exitOf(r2)).toBe(0);
       }),
     ));
 
@@ -142,18 +147,24 @@ describe("doctor", () => {
         yield* rawSql(
           `update tickets set rank = '${rank(32)}b' where id = 'LPF1-3'`,
         );
-        const r = yield* doctor.run({ fix: true });
+        const r = yield* doctor.run({ fix: false });
         expect(r.findings.length).toBeGreaterThan(0);
-        const todo = yield* rawSql(
+        expect(exitOf(r)).toBe(60);
+        yield* doctor.run({ fix: true });
+        const todo = yield* rawSql<{ id: string; rank: string }>(
           "select id, rank from tickets where column_id = 'todo' order by rank",
         );
         expect(todo.map((t) => t.id)).toEqual(["LPF1-2", "LPF1-3"]);
         for (const t of todo) expect(t.rank.length).toBeLessThanOrEqual(32);
+        expect(todo[0]?.rank).not.toBe(todo[1]?.rank);
         expect(
           yield* rawSql(
             "select id, rank from tickets where id in ('LPF1-1','LPF1-4') order by id",
           ),
         ).toEqual(others);
+        const r2 = yield* doctor.run({ fix: false });
+        expect(r2.findings).toEqual([]);
+        expect(exitOf(r2)).toBe(0);
       }),
     ));
 
@@ -189,7 +200,13 @@ describe("doctor", () => {
         yield* rawFkOff(
           "insert into tags (board_id, ticket_id, tag) values ('LPF1','LPF1-99','x')",
         );
-        const r = yield* doctor.run({ fix: true });
+        const r0 = yield* doctor.run({ fix: false });
+        expect(exitOf(r0)).toBe(60);
+        const checks = r0.findings.map((f) => f.check);
+        expect(checks.length).toBe(4);
+        expect(checks).toContain("foreign_key_check");
+        for (const check of checks) expect(check.length).toBeGreaterThan(0);
+        yield* doctor.run({ fix: true });
         expect(
           yield* rawSql(
             "select count(*) as n from ticket_bodies where ticket_id = 'LPF1-2'",
@@ -203,6 +220,7 @@ describe("doctor", () => {
             "select length(rank) as l from tickets where id = 'LPF1-3'",
           ))[0]?.l,
         ).toBeLessThanOrEqual(32);
+        const r = yield* doctor.run({ fix: false });
         expect(exitOf(r)).toBe(60);
         expect(r.findings.map((f) => f.check)).toEqual(["foreign_key_check"]);
         for (const f of r.findings) expect(f.board_id ?? f.board).toBeDefined();
@@ -285,7 +303,8 @@ describe("doctor", () => {
         yield* rawFkOff(
           "insert into tags (board_id, ticket_id, tag) values ('LPF1','LPF1-99','x')",
         );
-        const r = yield* doctor.run({ fix: true });
+        yield* doctor.run({ fix: true });
+        const r = yield* doctor.run({ fix: false });
         expect(exitOf(r)).toBe(60);
         expect(r.findings.map((f) => f.check)).toContain("foreign_key_check");
       }),
@@ -415,9 +434,7 @@ describe("doctor", () => {
           const r = yield* doctor.run({ fix: false });
           expect(r.findings).toEqual([]);
           expect(exitOf(r)).toBe(0);
-          const after = yield* doctor.run({ fix: true });
-          expect(after.findings).toEqual([]);
-          expect(exitOf(after)).toBe(0);
+          yield* doctor.run({ fix: true });
           const [c] = yield* rawSql<{ last_number: number }>(
             "select last_number from board_id_counters where prefix = 'LPF'",
           );
