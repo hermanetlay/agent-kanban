@@ -62,7 +62,14 @@ describe("ticket commands", () => {
         ["ticket", "stale"],
       ];
       for (const c of cmds) {
+        // unlink twice would fail the second time: relink before each run
+        const relink = async () => {
+          if (c[1] === "unlink")
+            await kb(home, ["ticket", "link", ...c.slice(2)]);
+        };
+        await relink();
         const t = await kb(home, c, { tty: true });
+        await relink();
         const p = await kb(home, c, { tty: false });
         expect(t.exit).toBe(0);
         expect(p.exit).toBe(0);
@@ -126,36 +133,46 @@ describe("ticket commands", () => {
     }
   });
 
-  test("TC-CLI-018 ticket next output", async () => {
-    // OQ-12: next takes no holder. It is scoped to one column (decided 2026-12-20).
-    const next = ["ticket", "next", "--column", "todo", "--json"];
+  test("TC-CLI-018 ticket list with link filters", async () => {
     const f2 = await cliHome(seedF2());
     try {
-      const r = await kb(f2, next);
-      expect(r.exit).toBe(0);
-      const v = json(r.stdout);
-      expect((v.ticket ?? v).id).toBe("LPF1-2");
+      for (const l of [
+        ["LPF1-1", "blocks", "LPF1-2"],
+        ["LPF1-4", "blocks", "LPF1-3"],
+      ])
+        expect((await kb(f2, ["ticket", "link", ...l])).exit).toBe(0);
+      const ids = async (...flags: string[]) => {
+        const r = await kb(f2, ["ticket", "list", "--json", ...flags]);
+        expect(r.exit).toBe(0);
+        return json(r.stdout).tickets.map((t: any) => t.id);
+      };
+      expect(
+        await ids("--has-link", "blocks", "--no-link", "is-blocked-by"),
+      ).toEqual(["LPF1-1", "LPF1-4"]);
+      expect(
+        await ids("--has-link", "blocks", "--has-link", "is-blocked-by"),
+      ).toEqual([]);
+      const nope = await kb(f2, ["ticket", "list", "--has-link", "nope"]);
+      expect(nope.exit).toBe(13);
+      expect(errOf(nope).code).toBe("reltype_not_found");
+      // `ticket next` was cut (OQ-58): it is an unknown command
+      expect((await kb(f2, ["ticket", "next", "--json"])).exit).toBe(2);
     } finally {
       f2.restore();
     }
-
     const f1 = await cliHome(seedF1());
     try {
-      const empty = await kb(f1, next);
-      expect(empty.exit).toBe(0);
-      expect(empty.stdout.trim()).toBe("null");
+      const r = await kb(f1, [
+        "ticket",
+        "list",
+        "--has-link",
+        "blocks",
+        "--json",
+      ]);
+      expect(r.exit).toBe(0);
+      expect(json(r.stdout).tickets).toEqual([]);
     } finally {
       f1.restore();
-    }
-
-    // Without a column there is nothing to scope to.
-    const f2b = await cliHome(seedF2());
-    try {
-      const noColumn = await kb(f2b, ["ticket", "next", "--json"]);
-      expect(noColumn.exit).toBe(2);
-      expect(errOf(noColumn).code).toBe("invalid_input");
-    } finally {
-      f2b.restore();
     }
   });
 });

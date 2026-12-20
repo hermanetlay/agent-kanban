@@ -71,7 +71,7 @@ export const formatDefect = (
 ): number => {
   const message = error instanceof Error ? error.message : String(error);
   if (json || !out.tty)
-    out.stderr(`${JSON.stringify({ code: "unexpected", message })}\n`);
+    out.stderr(`${JSON.stringify({ message })}\n`); // no code: RFC-0004 §5
   else out.stderr(`unexpected error: ${message}\n`);
   return 1;
 };

@@ -21,7 +21,8 @@ describe("board selection", () => {
       expect(env.exit).toBe(0);
       expect(env.stdout).toContain("OT1");
 
-      const only = await kb(f1, ["ticket", "list"]);
+      // F1 has no tickets, so an empty list names no board; create one to see the board used.
+      const only = await kb(f1, ["ticket", "create", "--title", "x"]);
       expect(only.exit).toBe(0);
       expect(only.stdout).toContain("LPF1");
 

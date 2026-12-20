@@ -1,4 +1,5 @@
 // What every command handler gets: the io, the client, and ways to print a result.
+import { join } from "node:path";
 import { Effect, Layer } from "effect";
 import { KanbanClient, type KanbanClientShape } from "../../client/index.ts";
 import { jsonLine } from "./format/json.ts";
@@ -15,17 +16,65 @@ export interface Ctx {
   readonly emit: <A>(json: boolean, value: A, text: (v: A) => string) => void;
 }
 
+const STORE_ENV_KEYS = [
+  "KB_HOME",
+  "XDG_DATA_HOME",
+  "HOME",
+  "XDG_CONFIG_HOME",
+  "KB_SQLITE_LIB",
+] as const;
+
+/** The test entry point passes the run's env in `io.env`; the core reads the store path from process.env. */
+// biome-ignore lint/suspicious/noExplicitAny: mirrors Ctx.use
+export const withStoreEnv = <A>(
+  ctx: { io: CliIo },
+  run: () => Effect.Effect<A, any, any>,
+): Effect.Effect<A, any> =>
+  Effect.suspend(() => {
+    const saved = new Map<string, string | undefined>();
+    for (const key of STORE_ENV_KEYS) {
+      saved.set(key, process.env[key]);
+      const value = ctx.io.env[key];
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    // Bun caches os.homedir() at startup, so pass a run's HOME through XDG_DATA_HOME.
+    if (
+      process.env.KB_HOME === undefined &&
+      process.env.XDG_DATA_HOME === undefined &&
+      process.env.HOME !== undefined &&
+      process.env.HOME !== ""
+    ) {
+      process.env.XDG_DATA_HOME = join(process.env.HOME, ".local", "share");
+    }
+    return run().pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          for (const key of STORE_ENV_KEYS) {
+            const value = saved.get(key);
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+          }
+        }),
+      ),
+    ) as Effect.Effect<A, any>;
+  });
+
 export const makeCtx = (
   io: CliIo,
   layer: Layer.Layer<KanbanClient, unknown>,
 ): Ctx => ({
   io,
   use: (f) =>
-    // biome-ignore lint/suspicious/noExplicitAny: the requirement is satisfied by `layer`
-    Effect.gen(function* () {
-      const client = yield* KanbanClient;
-      return yield* f(client);
-    }).pipe(Effect.provide(layer)) as any,
+    withStoreEnv(
+      { io },
+      () =>
+        // biome-ignore lint/suspicious/noExplicitAny: the requirement is satisfied by `layer`
+        Effect.gen(function* () {
+          const client = yield* KanbanClient;
+          return yield* f(client);
+        }).pipe(Effect.provide(layer)) as any,
+    ),
   emit: (json, value, text) => {
     if (json || !io.tty) io.stdout(jsonLine(value));
     else io.stdout(`${text(value)}\n`);

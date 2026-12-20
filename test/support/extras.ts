@@ -7,6 +7,10 @@ import { expect } from "bun:test";
 import { copyFileSync } from "node:fs";
 import { inspect } from "node:util";
 import { Effect, Exit, Layer } from "effect";
+import {
+  KanbanClient,
+  type KanbanClientShape,
+} from "../../src/client/index.ts";
 import { Handle, withCore } from "./core.ts";
 import { FAULT_MARKER } from "./faults.ts";
 import { rawSql } from "./sql.ts";
@@ -84,8 +88,11 @@ export const copyStore = async (
 };
 
 /** A client layer whose operations all die, for the unexpected-error cases. */
-export const dyingClientLayer: Layer.Layer<never> = Layer.effectDiscard(
-  Effect.die(notBuilt("dyingClientLayer needs the KanbanClient service")),
+export const dyingClientLayer: Layer.Layer<KanbanClient> = Layer.succeed(
+  KanbanClient,
+  new Proxy({} as KanbanClientShape, {
+    get: () => () => Effect.die(new Error("injected defect")),
+  }),
 );
 
 /** An MCP server whose handler dies, with stderr captured through `onStderr`. */
