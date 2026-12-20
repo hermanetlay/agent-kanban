@@ -1,26 +1,44 @@
 import { expect, test } from "bun:test";
-import { seedF2, seedHome, tmpKbHome } from "../../support/index.ts";
-import { kb } from "./helpers.ts";
+import { seedF2 } from "../../support/index.ts";
+import { cliHome, kb } from "./helpers.ts";
 
-// BLOCKED-BY impl1: runCli/kb have no lazy stdin reader hook yet (`Opts.stdin` is
-// a plain string, `stdinSpy` is dropped, and runCli passes the string straight
-// through), so `reads` below is always 0. Once impl1 wires a lazy reader, this
-// test must pass that reader through kb and assert on its read count.
+const VALID = "---\ntitle: From stdin\ncolumn: todo\n---\nbody text\n";
+
 test("TC-CLI-035 stdin is only read when asked", async () => {
-  const home = tmpKbHome();
-  await seedHome(home, seedF2());
-  let reads = 0;
-  const spy = {
-    read: () => {
-      reads++;
-      return null;
-    },
-  };
-  const withIn = await kb(home, ["ticket", "list"], {
-    stdin: "garbage",
-    stdinSpy: spy,
-  } as any);
-  const without = await kb(home, ["ticket", "list"]);
-  expect(withIn.stdout).toBe(without.stdout);
-  expect(reads).toBe(0);
+  const home = await cliHome(seedF2());
+  try {
+    let reads = 0;
+    const spy = {
+      read: () => {
+        reads++;
+        return null;
+      },
+    };
+    const withIn = await kb(home, ["ticket", "list"], {
+      stdin: "garbage",
+      stdinSpy: spy,
+    });
+    const without = await kb(home, ["ticket", "list"]);
+    expect(withIn.stdout).toBe(without.stdout);
+    expect(reads).toBe(0);
+
+    // Positive control: `--from -` does read stdin, so a wired spy must see reads.
+    let bodyReads = 0;
+    let sent = false;
+    const bodySpy = {
+      read: () => {
+        bodyReads++;
+        if (sent) return null;
+        sent = true;
+        return VALID;
+      },
+    };
+    const created = await kb(home, ["ticket", "create", "--from", "-"], {
+      stdinSpy: bodySpy,
+    });
+    expect(created.exit).toBe(0);
+    expect(bodyReads).toBeGreaterThan(0);
+  } finally {
+    home.restore();
+  }
 });
