@@ -43,7 +43,9 @@ export const kb = (
     ...(opts.stdinSpy !== undefined ? { stdinSpy: opts.stdinSpy } : {}),
   });
 
+// biome-ignore lint/suspicious/noExplicitAny: test JSON payloads are inspected loosely
 export const json = (s: string): any => JSON.parse(s);
+// biome-ignore lint/suspicious/noExplicitAny: test JSON payloads are inspected loosely
 export const errOf = (r: Out): any => JSON.parse(r.stderr);
 
 export const tmpDir = (): string => tmpDirTracked("kb-cli-test-");

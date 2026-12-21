@@ -89,7 +89,7 @@ describe("ticket commands", () => {
       const entries = Array.isArray(h) ? h : (h.entries ?? h.history ?? []);
       expect(entries.length).toBeGreaterThan(0);
       // the claim we made is present: a claim by agent-a for LPF1-1 (ticket_id per RFC-0002 §3)
-      const claimEntry = entries.find((e: any) => {
+      const claimEntry = entries.find((e: Record<string, unknown>) => {
         const holder =
           e.holder ?? e.by ?? e.agent ?? e.claimed_by ?? e.claimedBy;
         const ticket =
@@ -144,7 +144,7 @@ describe("ticket commands", () => {
       const ids = async (...flags: string[]) => {
         const r = await kb(f2, ["ticket", "list", "--json", ...flags]);
         expect(r.exit).toBe(0);
-        return json(r.stdout).tickets.map((t: any) => t.id);
+        return json(r.stdout).tickets.map((t: { id: string }) => t.id);
       };
       expect(
         await ids("--has-link", "blocks", "--no-link", "is-blocked-by"),

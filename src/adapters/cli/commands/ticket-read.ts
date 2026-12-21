@@ -2,7 +2,7 @@
 import { Effect, type Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import type { KanbanClientShape } from "../../../client/index.ts";
-import type { Ctx } from "../context.ts";
+import type { AnyCommand, Ctx } from "../context.ts";
 import { ticketListText, ticketOneText } from "../format/text.ts";
 import { globals } from "../globals.ts";
 import { boardOf, opt, toNumber } from "../input.ts";
@@ -151,10 +151,7 @@ const readCommands = (ctx: Ctx) => {
     list("list", false, "List tickets."),
     list("stale", true, "List stale tickets."),
     get,
-    // biome-ignore lint/suspicious/noExplicitAny: commands of different input types in one list
-  ] as Command.Command<string, any, any, any, any>[];
+  ] as AnyCommand[];
 };
 
-export const ticketReadCommands = (
-  ctx: Ctx,
-): Command.Command<string, any, any, any, any>[] => readCommands(ctx);
+export const ticketReadCommands = (ctx: Ctx): AnyCommand[] => readCommands(ctx);

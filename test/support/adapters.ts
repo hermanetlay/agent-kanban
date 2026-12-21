@@ -4,12 +4,10 @@
 // them here if the real API differs.
 import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer, ManagedRuntime } from "effect";
-import { migrate } from "../../src/core/migrations.ts";
-import { SqliteLive } from "../../src/core/sqlite.ts";
 import { Handle, type KbHome, loadCore, seedF3, tmpKbHome } from "./core.ts";
 import { TABLES } from "./sql.ts";
 
@@ -346,7 +344,7 @@ export const withMcp = async (
 type SetupName =
   "claim-LPF1-1" | "link-LPF1-3-depends-LPF1-1" | "tag-a-on-LPF1-1";
 
-type Exec = <A>(eff: Effect.Effect<A, any, any>) => Promise<A>;
+type Exec = <A>(eff: Effect.Effect<A, Any, Any>) => Promise<A>;
 
 const runSetup = async (
   client: Any,
@@ -388,7 +386,7 @@ const runSetup = async (
  */
 export const makeLocalClient = async (): Promise<{
   client: Any;
-  run: <A>(eff: Effect.Effect<A, any, any>) => Promise<A>;
+  run: <A>(eff: Effect.Effect<A, Any, Any>) => Promise<A>;
   close: () => Promise<void>;
 }> => {
   const kb = tmpKbHome();
@@ -402,18 +400,18 @@ export const makeLocalClient = async (): Promise<{
     kb.restore();
     throw new Error("KanbanClient.local is not built yet");
   }
-  const base = (core.CoreLive as Layer.Layer<any, any, any>).pipe(
+  const base = (core.CoreLive as Layer.Layer<Any, Any, Any>).pipe(
     Layer.provide(BunServices.layer),
   );
   // provideMerge keeps CoreLive services visible for seedF3(); Handle is needed by seed helpers.
   const layer = Layer.mergeAll(
-    (KanbanClient.local as Layer.Layer<any, any, any>).pipe(
+    (KanbanClient.local as Layer.Layer<Any, Any, Any>).pipe(
       Layer.provideMerge(base),
     ),
     Layer.succeed(Handle, { kb, core: true }),
   );
   const runtime = ManagedRuntime.make(layer);
-  const run = <A>(eff: Effect.Effect<A, any, any>) => runtime.runPromise(eff);
+  const run = <A>(eff: Effect.Effect<A, Any, Any>) => runtime.runPromise(eff);
   try {
     await run(seedF3() as Effect.Effect<void>);
     const client = await run(
@@ -444,7 +442,7 @@ export const makeLocalClient = async (): Promise<{
 export const contractSuite = (
   make: () => Promise<{
     client: Any;
-    run?: <A>(eff: Effect.Effect<A, any, any>) => Promise<A>;
+    run?: <A>(eff: Effect.Effect<A, Any, Any>) => Promise<A>;
     close: () => Promise<void>;
   }>,
   inputs?: {
@@ -459,7 +457,7 @@ export const contractSuite = (
       name: "reports its contract version",
       run: async () => {
         const { client, run, close } = await make();
-        const exec = run ?? ((eff: any) => Effect.runPromise(eff));
+        const exec = run ?? ((eff: Any) => Effect.runPromise(eff));
         try {
           // `schemaStatus` is the RFC-0004 operation (version is not).
           const v = await exec(client.schemaStatus() as Effect.Effect<Any>);
@@ -478,13 +476,13 @@ export const contractSuite = (
         name: `${op} accepts a valid input`,
         run: async () => {
           const { client, run, close } = await make();
-          const exec = run ?? ((eff: any) => Effect.runPromise(eff));
+          const exec = run ?? ((eff: Any) => Effect.runPromise(eff));
           try {
             if (spec.setup) await runSetup(client, spec.setup, exec);
             const eff =
               spec.input === undefined
-                ? (client as any)[op]()
-                : (client as any)[op](spec.input);
+                ? (client as Any)[op]()
+                : (client as Any)[op](spec.input);
             await exec(eff as Effect.Effect<Any>);
           } finally {
             await close();

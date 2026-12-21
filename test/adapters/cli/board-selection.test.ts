@@ -29,7 +29,7 @@ describe("board selection", () => {
       const none = await kb(f3, ["ticket", "list"]);
       expect(none.exit).toBe(3);
       expect(errOf(none).code).toBe("board_required");
-      expect(errOf(none).boards.map((b: any) => b.id)).toEqual(
+      expect(errOf(none).boards.map((b: { id: string }) => b.id)).toEqual(
         expect.arrayContaining(["LPF1", "OT1"]),
       );
 

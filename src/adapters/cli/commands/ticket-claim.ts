@@ -1,7 +1,7 @@
 // Ticket claim commands (plan Phase 8): claim, release, history.
 import { Effect } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
-import type { Ctx } from "../context.ts";
+import type { AnyCommand, Ctx } from "../context.ts";
 import {
   claimHistoryText,
   claimOkText,
@@ -63,15 +63,8 @@ const claimCommands = (ctx: Ctx) => {
       }),
   );
 
-  return [
-    claim,
-    release,
-    history,
-    // biome-ignore lint/suspicious/noExplicitAny: commands of different input types in one list
-  ] as Command.Command<string, any, any, any, any>[];
+  return [claim, release, history] as AnyCommand[];
 };
 
-// biome-ignore lint/suspicious/noExplicitAny: a list of commands of different input types
-export const ticketClaimCommands = (
-  ctx: Ctx,
-): Command.Command<string, any, any, any, any>[] => claimCommands(ctx);
+export const ticketClaimCommands = (ctx: Ctx): AnyCommand[] =>
+  claimCommands(ctx);

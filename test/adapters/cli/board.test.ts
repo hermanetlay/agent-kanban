@@ -87,7 +87,10 @@ describe("board commands", () => {
         : (released.released ?? released.claims ?? released.items ?? []);
       expect(arr).toHaveLength(2);
       const byTicket = new Map(
-        arr.map((e: any) => [e.ticket_id ?? e.ticketId ?? e.ticket ?? e.id, e]),
+        arr.map((e: Record<string, unknown>) => [
+          e.ticket_id ?? e.ticketId ?? e.ticket ?? e.id,
+          e,
+        ]),
       );
       const e2 = byTicket.get("LPF1-2");
       const e3 = byTicket.get("LPF1-3");
@@ -100,7 +103,7 @@ describe("board commands", () => {
         e3.holder ?? e3.previous_holder ?? e3.previousHolder ?? e3.agent,
       ).toBe("agent-b");
       const iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/;
-      const timeOf = (e: any) =>
+      const timeOf = (e: Record<string, unknown>) =>
         e.released_at ?? e.releasedAt ?? e.time ?? e.timestamp ?? e.at;
       expect(String(timeOf(e2))).toMatch(iso);
       expect(String(timeOf(e3))).toMatch(iso);

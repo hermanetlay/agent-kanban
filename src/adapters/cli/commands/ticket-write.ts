@@ -2,7 +2,7 @@
 import { Effect } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { confirm } from "../confirm.ts";
-import type { Ctx } from "../context.ts";
+import type { AnyCommand, Ctx } from "../context.ts";
 import { InvalidInputError } from "../format/errors.ts";
 import { okLine, ticketOneText } from "../format/text.ts";
 import { globals } from "../globals.ts";
@@ -240,18 +240,8 @@ const writeCommands = (ctx: Ctx) => {
       }),
   );
 
-  return [
-    create,
-    update,
-    move,
-    link,
-    unlink,
-    archive,
-    purge,
-    // biome-ignore lint/suspicious/noExplicitAny: commands of different input types in one list
-  ] as Command.Command<string, any, any, any, any>[];
+  return [create, update, move, link, unlink, archive, purge] as AnyCommand[];
 };
 
-export const ticketWriteCommands = (
-  ctx: Ctx,
-): Command.Command<string, any, any, any, any>[] => writeCommands(ctx);
+export const ticketWriteCommands = (ctx: Ctx): AnyCommand[] =>
+  writeCommands(ctx);

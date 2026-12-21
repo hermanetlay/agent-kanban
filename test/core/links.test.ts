@@ -5,7 +5,6 @@ import {
   claimAs,
   expectError,
   rawSql,
-  seedF1,
   seedF2,
   seedF3,
   snapshot,

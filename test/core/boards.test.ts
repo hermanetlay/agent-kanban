@@ -260,7 +260,6 @@ describe("boards: the board rule", () => {
 
   test("TC-BRD-015 the current directory is never used to choose a board", async () => {
     const { mkdirSync, writeFileSync, readdirSync } = await import("node:fs");
-    const { tmpdir } = await import("node:os");
     const { join } = await import("node:path");
     const dir = join(tmpDirTracked("kb-cwd-"), "ops-team");
     mkdirSync(join(dir, ".git"), { recursive: true });

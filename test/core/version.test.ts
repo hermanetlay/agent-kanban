@@ -1,9 +1,9 @@
+// biome-ignore-all lint/suspicious/noExplicitAny: planned APIs are loaded at run time
 import { describe, expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { Effect } from "effect";
 
-// biome-ignore-all lint/suspicious/noExplicitAny: planned APIs are loaded at run time
 // The core, client and adapters (RFC-0003/0004) are not built yet. Their modules and the
 // shared helpers (plan section 1.2) load at run time so this file type-checks today.
 const load = (p: string): Promise<any> => import(p);

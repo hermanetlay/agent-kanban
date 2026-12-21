@@ -1,7 +1,7 @@
+// biome-ignore-all lint/suspicious/noExplicitAny: planned APIs are loaded at run time
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 
-// biome-ignore-all lint/suspicious/noExplicitAny: planned APIs are loaded at run time
 const load = (p: string): Promise<any> => import(p);
 const sup = () => load("../support/index.ts");
 

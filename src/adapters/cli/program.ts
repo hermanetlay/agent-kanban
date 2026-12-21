@@ -18,10 +18,7 @@ import { ticketClaimCommands } from "./commands/ticket-claim.ts";
 import { ticketMdCommands } from "./commands/ticket-md.ts";
 import { ticketReadCommands } from "./commands/ticket-read.ts";
 import { ticketWriteCommands } from "./commands/ticket-write.ts";
-import type { Ctx } from "./context.ts";
-
-// biome-ignore lint/suspicious/noExplicitAny: commands of different input types in one list
-type AnyCommand = Command.Command<string, any, any, any, any>;
+import type { AnyCommand, Ctx } from "./context.ts";
 
 const group = (name: string, commands: AnyCommand[]): AnyCommand[] =>
   commands.length === 0

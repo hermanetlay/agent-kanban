@@ -1,7 +1,7 @@
 // Column commands (plan §4.2, Phase 5).
 import { Effect } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
-import type { Ctx } from "../context.ts";
+import type { AnyCommand, Ctx, OpenRun } from "../context.ts";
 import { okLine } from "../format/text.ts";
 import { globals } from "../globals.ts";
 import { boardOf, opt, toBool, toNumber } from "../input.ts";
@@ -20,15 +20,9 @@ const columnView = <T extends { readonly auto_release: number | boolean }>(
   auto_release: Boolean(c.auto_release),
 });
 
-export const columnCommands = (
-  ctx: Ctx,
-  // biome-ignore lint/suspicious/noExplicitAny: a list of commands of different input types
-): Command.Command<any, any, any, any, any>[] => {
-  // biome-ignore lint/suspicious/noExplicitAny: mirrors Ctx.use
+export const columnCommands = (ctx: Ctx): AnyCommand[] => {
   const use = <A>(
-    f: (
-      client: Parameters<Parameters<Ctx["use"]>[0]>[0],
-    ) => Effect.Effect<A, any, any>,
+    f: (client: Parameters<Parameters<Ctx["use"]>[0]>[0]) => OpenRun<A>,
   ) => withStoreEnv(ctx, () => ctx.use(f));
 
   const list = Command.make("list", { ...commandGlobals }, (i) =>

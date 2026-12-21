@@ -58,14 +58,13 @@ export const runVersion = async (io: CliIo, json: boolean): Promise<number> => {
       }),
     );
   } else {
-    io.stdout(
-      [
-        `kb ${version}`,
-        `contract ${contractVersion}`,
-        `schema expected ${status.expected} stored ${status.stored}`,
-        `sqlite ${sqlite.version} ${sqlite.pinned ? "pinned" : "not pinned"}`,
-      ].join("\n") + "\n",
-    );
+    const lines = [
+      `kb ${version}`,
+      `contract ${contractVersion}`,
+      `schema expected ${status.expected} stored ${status.stored}`,
+      `sqlite ${sqlite.version} ${sqlite.pinned ? "pinned" : "not pinned"}`,
+    ];
+    io.stdout(`${lines.join("\n")}\n`);
   }
   return 0;
 };

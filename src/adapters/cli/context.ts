@@ -1,17 +1,25 @@
 // What every command handler gets: the io, the client, and ways to print a result.
 import { join } from "node:path";
-import { Effect, Layer } from "effect";
+import { Effect, type Layer } from "effect";
+import type { Command } from "effect/cli";
 import { KanbanClient, type KanbanClientShape } from "../../client/index.ts";
 import { jsonLine } from "./format/json.ts";
 import type { CliIo } from "./io.ts";
 
+// biome-ignore lint/suspicious/noExplicitAny: the error channel is open: tagged errors and defects
+export type OpenEffect<A, R = never> = Effect.Effect<A, any, R>;
+// biome-ignore lint/suspicious/noExplicitAny: the requirement stays open until the client layer is provided
+export type OpenRun<A> = OpenEffect<A, any>;
+
+// biome-ignore lint/suspicious/noExplicitAny: commands of different input types in one list
+export type AnyCommand = Command.Command<any, any, any, any, any>;
+
 export interface Ctx {
   readonly io: CliIo;
   /** Run `f` with the client. The core layer is built here, only when a command runs. */
-  // biome-ignore lint/suspicious/noExplicitAny: the error channel is open: tagged errors and defects
   readonly use: <A>(
-    f: (client: KanbanClientShape) => Effect.Effect<A, any, any>,
-  ) => Effect.Effect<A, any>;
+    f: (client: KanbanClientShape) => OpenRun<A>,
+  ) => OpenEffect<A>;
   /** Print a success result: JSON when piped or `--json`, else `text(value)`. */
   readonly emit: <A>(json: boolean, value: A, text: (v: A) => string) => void;
 }
@@ -25,11 +33,10 @@ const STORE_ENV_KEYS = [
 ] as const;
 
 /** The test entry point passes the run's env in `io.env`; the core reads the store path from process.env. */
-// biome-ignore lint/suspicious/noExplicitAny: mirrors Ctx.use
 export const withStoreEnv = <A>(
   ctx: { io: CliIo },
-  run: () => Effect.Effect<A, any, any>,
-): Effect.Effect<A, any> =>
+  run: () => OpenEffect<A>,
+): OpenEffect<A> =>
   Effect.suspend(() => {
     const saved = new Map<string, string | undefined>();
     for (const key of STORE_ENV_KEYS) {
@@ -57,7 +64,7 @@ export const withStoreEnv = <A>(
           }
         }),
       ),
-    ) as Effect.Effect<A, any>;
+    );
   });
 
 export const makeCtx = (
@@ -65,15 +72,14 @@ export const makeCtx = (
   layer: Layer.Layer<KanbanClient, unknown>,
 ): Ctx => ({
   io,
-  use: (f) =>
+  use: <A>(f: (client: KanbanClientShape) => OpenRun<A>): OpenEffect<A> =>
     withStoreEnv(
       { io },
       () =>
-        // biome-ignore lint/suspicious/noExplicitAny: the requirement is satisfied by `layer`
         Effect.gen(function* () {
           const client = yield* KanbanClient;
           return yield* f(client);
-        }).pipe(Effect.provide(layer)) as any,
+        }).pipe(Effect.provide(layer)) as unknown as OpenEffect<A>,
     ),
   emit: (json, value, text) => {
     if (json || !io.tty) io.stdout(jsonLine(value));

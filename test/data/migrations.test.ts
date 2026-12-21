@@ -9,7 +9,6 @@ import { applyMigrations } from "../../scripts/migrations.ts";
 import { CURRENT, statements } from "../../src/core/migrations.ts";
 import { SqliteLive } from "../../src/core/sqlite.ts";
 import { Handle, rawSql, tmpDbFile, withCore } from "../support/index.ts";
-import { tmpDirTracked } from "../support/tmp.ts";
 
 const root = resolve(import.meta.dir, "../..");
 const migrationsDir = join(root, "migrations");

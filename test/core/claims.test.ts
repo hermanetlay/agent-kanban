@@ -28,7 +28,6 @@ const runHistoryScenario = Effect.gen(function* () {
   const claims = yield* Claims;
   const tickets = yield* Tickets;
   const boards = yield* Boards;
-  const query = yield* Query;
   yield* seedF2();
   yield* claims.claim({ id: "LPF1-1", holder: "agent-a" }); // claim
   yield* min(1);
@@ -56,9 +55,6 @@ describe("claims", () => {
     withCore(
       Effect.gen(function* () {
         const claims = yield* Claims;
-        const tickets = yield* Tickets;
-        const boards = yield* Boards;
-        const query = yield* Query;
         yield* seedF2();
         yield* claims.claim({ id: "LPF1-1", holder: "agent-a" });
         const claimRows = yield* rawSql("SELECT * FROM claims");
@@ -83,9 +79,6 @@ describe("claims", () => {
     withCore(
       Effect.gen(function* () {
         const claims = yield* Claims;
-        const tickets = yield* Tickets;
-        const boards = yield* Boards;
-        const query = yield* Query;
         yield* seedF2();
         yield* claims.claim({ id: "LPF1-1", holder: "agent-a" });
         yield* min(5);
@@ -108,9 +101,6 @@ describe("claims", () => {
     withCore(
       Effect.gen(function* () {
         const claims = yield* Claims;
-        const tickets = yield* Tickets;
-        const boards = yield* Boards;
-        const query = yield* Query;
         yield* seedF2();
         yield* claims.claim({ id: "LPF1-1", holder: "agent-a" });
         yield* min(31);
@@ -128,8 +118,6 @@ describe("claims", () => {
       Effect.gen(function* () {
         const claims = yield* Claims;
         const tickets = yield* Tickets;
-        const boards = yield* Boards;
-        const query = yield* Query;
         yield* seedF2();
         yield* claims.claim({ id: "LPF1-1", holder: "agent-a" });
         yield* min(29);
@@ -156,7 +144,6 @@ describe("claims", () => {
         const claims = yield* Claims;
         const tickets = yield* Tickets;
         const boards = yield* Boards;
-        const query = yield* Query;
         yield* seedF2();
         yield* claims.claim({ id: "LPF1-1", holder: "agent-a" });
         const stale = Effect.map(
@@ -193,8 +180,6 @@ describe("claims", () => {
       Effect.gen(function* () {
         const claims = yield* Claims;
         const tickets = yield* Tickets;
-        const boards = yield* Boards;
-        const query = yield* Query;
         yield* seedF2();
         yield* claims.claim({ id: "LPF1-1", holder: "agent-a" });
         const row = yield* rawSql("SELECT * FROM claims");
@@ -214,8 +199,6 @@ describe("claims", () => {
     withCore(
       Effect.gen(function* () {
         const claims = yield* Claims;
-        const tickets = yield* Tickets;
-        const boards = yield* Boards;
         const query = yield* Query;
         yield* seedF2();
         yield* claims.claim({ id: "LPF1-1", holder: "agent-a" });
@@ -233,9 +216,6 @@ describe("claims", () => {
     withCore(
       Effect.gen(function* () {
         const claims = yield* Claims;
-        const tickets = yield* Tickets;
-        const boards = yield* Boards;
-        const query = yield* Query;
         yield* seedF2();
         yield* claims.claim({ id: "LPF1-1", holder: "agent-a" });
         const released = yield* claims.release({
@@ -252,9 +232,6 @@ describe("claims", () => {
     withCore(
       Effect.gen(function* () {
         const claims = yield* Claims;
-        const tickets = yield* Tickets;
-        const boards = yield* Boards;
-        const query = yield* Query;
         yield* seedF2();
         yield* claims.claim({ id: "LPF1-1", holder: "agent-a" });
         const before = yield* snapshot();
@@ -271,9 +248,6 @@ describe("claims", () => {
     withCore(
       Effect.gen(function* () {
         const claims = yield* Claims;
-        const tickets = yield* Tickets;
-        const boards = yield* Boards;
-        const query = yield* Query;
         yield* seedF2();
         yield* claims.claim({ id: "LPF1-1", holder: "agent-a" });
         const released = yield* claims.release({
@@ -306,9 +280,6 @@ describe("claims", () => {
     withCore(
       Effect.gen(function* () {
         const claims = yield* Claims;
-        const tickets = yield* Tickets;
-        const boards = yield* Boards;
-        const query = yield* Query;
         yield* seedF2();
         // OQ-10: errors.md section 2, not_claimed (27), with and without force.
         yield* expectError(
@@ -329,9 +300,6 @@ describe("claims", () => {
     withCore(
       Effect.gen(function* () {
         const claims = yield* Claims;
-        const tickets = yield* Tickets;
-        const boards = yield* Boards;
-        const query = yield* Query;
         yield* seedF3();
         yield* claims.claim({ id: "LPF1-1", holder: "agent-a" });
         yield* claims.claim({ id: "LPF1-2", holder: "agent-b" });
@@ -368,9 +336,6 @@ describe("claims", () => {
     withCore(
       Effect.gen(function* () {
         const claims = yield* Claims;
-        const tickets = yield* Tickets;
-        const boards = yield* Boards;
-        const query = yield* Query;
         yield* seedF2();
         const before = yield* logRows();
         expect(
@@ -384,9 +349,6 @@ describe("claims", () => {
     withCore(
       Effect.gen(function* () {
         const claims = yield* Claims;
-        const tickets = yield* Tickets;
-        const boards = yield* Boards;
-        const query = yield* Query;
         yield* seedF1();
         // errors.md section 2: board_required (3) on a one-board store.
         yield* expectError(
@@ -402,9 +364,6 @@ describe("claims", () => {
     withCore(
       Effect.gen(function* () {
         const claims = yield* Claims;
-        const tickets = yield* Tickets;
-        const boards = yield* Boards;
-        const query = yield* Query;
         yield* seedF1();
         yield* expectError(
           claims.releaseBoard({ board: "ZZZ9", holder: "agent-a" }),
@@ -418,9 +377,6 @@ describe("claims", () => {
     withCore(
       Effect.gen(function* () {
         const claims = yield* Claims;
-        const tickets = yield* Tickets;
-        const boards = yield* Boards;
-        const query = yield* Query;
         yield* seedF2();
         const before = yield* snapshot();
         yield* expectError(
@@ -446,9 +402,6 @@ describe("claims", () => {
     withCore(
       Effect.gen(function* () {
         const claims = yield* Claims;
-        const tickets = yield* Tickets;
-        const boards = yield* Boards;
-        const query = yield* Query;
         yield* seedF2();
         yield* expectError(
           claims.claim({ id: "LPF1-99", holder: "agent-a" }),
@@ -464,8 +417,6 @@ describe("claims", () => {
       Effect.gen(function* () {
         const claims = yield* Claims;
         const tickets = yield* Tickets;
-        const boards = yield* Boards;
-        const query = yield* Query;
         yield* seedF2();
         yield* tickets.archive({ id: "LPF1-2" });
         yield* tickets.move({ id: "LPF1-4", column: "done" });
@@ -479,10 +430,6 @@ describe("claims", () => {
   test("TC-CLM-019 the log has an entry for every change, newest first", () =>
     withCore(
       Effect.gen(function* () {
-        const claims = yield* Claims;
-        const tickets = yield* Tickets;
-        const boards = yield* Boards;
-        const query = yield* Query;
         const history = yield* runHistoryScenario;
         expect(history).toHaveLength(7);
         expect(history.map((h) => h.action)).toEqual([
@@ -508,10 +455,6 @@ describe("claims", () => {
   test("TC-CLM-020 performed_by equals holder except for force-release", () =>
     withCore(
       Effect.gen(function* () {
-        const claims = yield* Claims;
-        const tickets = yield* Tickets;
-        const boards = yield* Boards;
-        const query = yield* Query;
         const history = yield* runHistoryScenario;
         for (const h of history) {
           if (h.action === "force-release")
@@ -527,8 +470,6 @@ describe("claims", () => {
       Effect.gen(function* () {
         const claims = yield* Claims;
         const tickets = yield* Tickets;
-        const boards = yield* Boards;
-        const query = yield* Query;
         yield* seedF2();
         yield* claimAs("LPF1-1", "agent-a");
         yield* claims.release({ id: "LPF1-1", holder: "agent-a" });
@@ -546,8 +487,8 @@ describe("claims", () => {
           tickets.purge({ id: "LPF1-3" }),
         ];
         const exits: Array<[number, string]> = [];
-        for (let i = 0; i < steps.length; i++) {
-          const exit = yield* Effect.exit(steps[i]!);
+        for (const [i, step] of steps.entries()) {
+          const exit = yield* Effect.exit(step);
           exits.push([i, exit._tag]);
           const after = (yield* snapshot(["claim_log"])) as unknown as {
             claim_log: unknown[];
@@ -568,9 +509,6 @@ describe("claims", () => {
     withCore(
       Effect.gen(function* () {
         const claims = yield* Claims;
-        const tickets = yield* Tickets;
-        const boards = yield* Boards;
-        const query = yield* Query;
         yield* seedF2();
         expect(yield* claims.history({ id: "LPF1-1" })).toEqual([]);
         yield* expectError(
@@ -590,9 +528,6 @@ describe("claims", () => {
       withCore(
         Effect.gen(function* () {
           const claims = yield* Claims;
-          const tickets = yield* Tickets;
-          const boards = yield* Boards;
-          const query = yield* Query;
           yield* seedF2();
           if (held) yield* claims.claim({ id: "LPF1-1", holder: "agent-a" });
           const before = yield* snapshot(["claims", "claim_log"]);
@@ -612,9 +547,6 @@ describe("claims", () => {
     withCore(
       Effect.gen(function* () {
         const claims = yield* Claims;
-        const tickets = yield* Tickets;
-        const boards = yield* Boards;
-        const query = yield* Query;
         yield* seedF2();
         yield* claims.claim({ id: "LPF1-1", holder: "agent-a" });
         yield* claims.release({ id: "LPF1-1", holder: "agent-a" });
@@ -632,9 +564,6 @@ describe("claims", () => {
     withCore(
       Effect.gen(function* () {
         const claims = yield* Claims;
-        const tickets = yield* Tickets;
-        const boards = yield* Boards;
-        const query = yield* Query;
         yield* seedF2();
         // OQ-10: holders match exactly, case included.
         yield* claims.claim({
@@ -662,8 +591,6 @@ describe("claims", () => {
       Effect.gen(function* () {
         const claims = yield* Claims;
         const tickets = yield* Tickets;
-        const boards = yield* Boards;
-        const query = yield* Query;
         yield* seedF2();
         yield* claims.claim({ id: "LPF1-2", holder: "agent-a" });
         yield* tickets.archive({ id: "LPF1-2" });
@@ -681,9 +608,6 @@ describe("claims", () => {
 
     const tickets = yield* Tickets;
 
-    const boards = yield* Boards;
-
-    const query = yield* Query;
     yield* seedF2();
     // Put LPF1-2 in done while unclaimed, then claim it there: moving a
     // claimed ticket into done would auto-release it (TC-COL-011), but a
@@ -700,9 +624,7 @@ describe("claims", () => {
   test("TC-CLM-027 claim filter and stale filter", () =>
     withCore(
       Effect.gen(function* () {
-        const claims = yield* Claims;
         const tickets = yield* Tickets;
-        const boards = yield* Boards;
         const query = yield* Query;
         yield* claimsFixture;
         // OQ-34/OQ-55: archived tickets are left out unless archived: true asks for them.
@@ -741,9 +663,7 @@ describe("claims", () => {
   test("TC-CLM-028 claim state shows on list and get", () =>
     withCore(
       Effect.gen(function* () {
-        const claims = yield* Claims;
         const tickets = yield* Tickets;
-        const boards = yield* Boards;
         const query = yield* Query;
         yield* claimsFixture;
         const page = yield* query.list({ board: "LPF1" });

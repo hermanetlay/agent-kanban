@@ -104,8 +104,8 @@ describe("ranks", () => {
         r = undefined;
       }
       if (r !== undefined) {
-        const lo = a < b ? a : b;
-        const hi = a < b ? b : a;
+        const lo = Math.min(a, b);
+        const hi = Math.max(a, b);
         expect(lo <= r && r <= hi).toBe(true);
       }
     }

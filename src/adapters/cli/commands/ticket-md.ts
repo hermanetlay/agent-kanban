@@ -3,7 +3,7 @@
 // ticket-write.ts (lane B) when `--from` is given; lane C replaces the stubs below.
 import { Effect } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
-import type { Ctx } from "../context.ts";
+import type { AnyCommand, Ctx, OpenEffect } from "../context.ts";
 import { readFrom, writeTo } from "../files.ts";
 import { jsonLine } from "../format/json.ts";
 import { globals } from "../globals.ts";
@@ -52,8 +52,7 @@ const emitWarnings = (
 export const createFromSource = (
   ctx: Ctx,
   args: FromCreateArgs,
-  // biome-ignore lint/suspicious/noExplicitAny: error channel is open
-): Effect.Effect<void, any> =>
+): OpenEffect<void> =>
   Effect.gen(function* () {
     const text = yield* readFrom(ctx.io, args.from);
     const r = yield* ctx.use((client) =>
@@ -69,8 +68,7 @@ export const createFromSource = (
 export const updateFromSource = (
   ctx: Ctx,
   args: FromUpdateArgs,
-  // biome-ignore lint/suspicious/noExplicitAny: error channel is open
-): Effect.Effect<void, any> =>
+): OpenEffect<void> =>
   Effect.gen(function* () {
     const text = yield* readFrom(ctx.io, args.from);
     const r = yield* ctx.use((client) =>
@@ -87,10 +85,7 @@ export const updateFromSource = (
 // A no-value boolean flag: `Flag.Boolean` alone is required in effect/cli.
 const boolFlag = (name: string) => Flag.withDefault(Flag.Boolean(name), false);
 
-// biome-ignore lint/suspicious/noExplicitAny: a list of commands of different input types
-export const ticketMdCommands = (
-  ctx: Ctx,
-): Command.Command<string, any, any, any, any>[] => {
+export const ticketMdCommands = (ctx: Ctx): AnyCommand[] => {
   const exportCmd = Command.make(
     "export",
     {
@@ -127,11 +122,5 @@ export const ticketMdCommands = (
       }),
   );
 
-  return [exportCmd, templateCmd] as Command.Command<
-    string,
-    any,
-    any,
-    any,
-    any
-  >[];
+  return [exportCmd, templateCmd] as AnyCommand[];
 };

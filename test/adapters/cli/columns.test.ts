@@ -40,7 +40,7 @@ test("TC-CLI-010 column commands", async () => {
     expect(flagsOut.exit).toBe(0);
     const cols = json(flagsOut.stdout);
     const arr = Array.isArray(cols) ? cols : (cols.columns ?? cols.items ?? []);
-    const qa = arr.find((c: any) => c.id === "triage");
+    const qa = arr.find((c: Record<string, unknown>) => c.id === "triage");
     expect(qa?.auto_release ?? qa?.autoRelease).toBe(true);
 
     // todo holds LPF1-2 and LPF1-3: removal needs a target

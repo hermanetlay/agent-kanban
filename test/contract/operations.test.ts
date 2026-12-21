@@ -1,6 +1,6 @@
+// biome-ignore-all lint/suspicious/noExplicitAny: planned APIs are loaded at run time
 import { describe, expect, test } from "bun:test";
 
-// biome-ignore-all lint/suspicious/noExplicitAny: planned APIs are loaded at run time
 const load = (p: string): Promise<any> => import(p);
 
 const { contractSuite, makeLocalClient } = await load("../support/index.ts");

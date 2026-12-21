@@ -3,19 +3,15 @@
 import { Effect } from "effect";
 import { Command, Flag } from "effect/cli";
 import { NotAvailable } from "../../../client/errors.ts";
-import type { Ctx } from "../context.ts";
+import type { AnyCommand, Ctx } from "../context.ts";
 import { globals } from "../globals.ts";
 
-// biome-ignore lint/suspicious/noExplicitAny: a list of commands of different input types
 const commandGlobals = {
   ...globals,
   json: Flag.withDefault(globals.json, false),
 };
 
-export const migrateCommands = (
-  ctx: Ctx,
-  // biome-ignore lint/suspicious/noExplicitAny: a list of commands of different input types
-): Command.Command<any, any, any, any, any>[] => {
+export const migrateCommands = (ctx: Ctx): AnyCommand[] => {
   const migrate = Command.make("migrate", { ...commandGlobals }, () =>
     Effect.gen(function* () {
       ctx.io.stdout("kb migrate is not available in this version.\n");
