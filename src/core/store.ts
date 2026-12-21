@@ -9,6 +9,11 @@ import pinnedSqliteVersionText from "../../sqlite.version" with {
   type: "text",
 };
 import { isSqliteBusyError, isSqliteCorruptError } from "./db.ts";
+import {
+  cacheDir,
+  type EmbeddedFile,
+  extractEmbeddedSqlite,
+} from "./embedded-sqlite.ts";
 import { DbBusy, SqliteUnsupported } from "./errors.ts";
 import { CURRENT, migrate } from "./migrations.ts";
 import { checkSchemaVersionWith } from "./schema-version.ts";
@@ -43,11 +48,16 @@ const pinnedVersion = /^version=(.+)$/m
 const isExecutableBuild = (): boolean => import.meta.dir.startsWith("/$bunfs");
 
 /**
- * Seam for the compiled macOS executable (RFC-0002 §7): the release build embeds
- * libsqlite3.dylib with `{ type: "file" }`, extracts and caches it to a real path,
- * and returns that path here. Not implemented until release packaging lands.
+ * The compiled macOS executable (RFC-0002 §7) carries libsqlite3.dylib, added by
+ * scripts/build.ts. It is extracted to the cache directory and that path is returned;
+ * undefined when the executable has no embedded library or extraction fails.
  */
-const executableSqliteLibrary = (): string | undefined => undefined;
+const executableSqliteLibrary = (): Promise<string | undefined> =>
+  extractEmbeddedSqlite({
+    files: Bun.embeddedFiles as unknown as ReadonlyArray<EmbeddedFile>,
+    dir: cacheDir(),
+    version: pinnedVersion ?? "unknown",
+  }).catch(() => undefined);
 
 const compareVersions = (a: string, b: string): number => {
   const pa = a.split(".").map((x) => Number(x) || 0);
@@ -108,7 +118,7 @@ const defaultLoadSqlite = (): Effect.Effect<
       // setCustomSQLite is macOS-only; Linux keeps Bun's built-in SQLite.
       if (process.platform === "darwin") yield* setCustomSqlite(lib);
     } else if (isExecutableBuild() && process.platform === "darwin") {
-      const embedded = executableSqliteLibrary();
+      const embedded = yield* Effect.promise(executableSqliteLibrary);
       if (embedded === undefined) {
         return yield* new SqliteUnsupported({
           found: "unavailable",

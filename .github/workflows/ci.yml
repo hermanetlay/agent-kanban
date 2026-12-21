@@ -52,3 +52,5 @@ jobs:
         run: bun run sqlite:build
       - name: sqlite:build script check
         run: bun run scripts/check-sqlite-build.ts
+      - name: executable carries and loads the pinned SQLite
+        run: bun run scripts/check-executable-sqlite.ts

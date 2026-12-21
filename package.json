@@ -14,7 +14,7 @@
     "kb": "KB_SQLITE_LIB=${KB_SQLITE_LIB:-$PWD/.dev/lib/libsqlite3.$([ \"$(uname)\" = Darwin ] && echo dylib || echo so)} bun run src/main.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
-    "build": "bun build --compile src/main.ts --outfile dist/kb",
+    "build": "bun run scripts/build.ts",
     "lint": "bun run lint:biome && bun run lint:sql",
     "format": "biome format --write .",
     "sqlite:build": "bun run scripts/sqlite-build.ts",
