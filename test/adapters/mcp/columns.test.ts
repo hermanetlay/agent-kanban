@@ -26,13 +26,13 @@ test("TC-MCP-020 column tools", async () => {
         expect(ren.isError).toBeFalsy();
         const ord = await mcp.callTool("reorder_column", {
           ...b,
-          column: `qa2${suffix}`,
+          column: `qa${suffix}`,
           position: 1,
         });
         expect(ord.isError).toBeFalsy();
         const fl = await mcp.callTool("set_column_flags", {
           ...b,
-          column: `qa2${suffix}`,
+          column: `qa${suffix}`,
           auto_release: true,
         });
         expect(fl.isError).toBeFalsy();

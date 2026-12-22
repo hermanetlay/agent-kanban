@@ -6,7 +6,7 @@ import {
   KanbanClientLive,
   version,
 } from "../../client/index.ts";
-import { withStoreEnv } from "./commands/board.ts";
+import { withStoreEnv } from "../../client/store-env.ts";
 import { makeCtx } from "./context.ts";
 import {
   formatDefect,
@@ -26,7 +26,7 @@ export const runVersion = async (io: CliIo, json: boolean): Promise<number> => {
   const ctx = makeCtx(io, io.client ?? KanbanClientLive);
   const exit = await Effect.runPromiseExit(
     withStoreEnv(
-      ctx,
+      io.env,
       () =>
         ctx.use((client) =>
           client.schemaStatus({ sqlite: true }),

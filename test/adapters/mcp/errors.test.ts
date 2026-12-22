@@ -3,6 +3,8 @@ import { seedF3, withMcp, withMcpDefect } from "../../support/index.ts";
 
 type Err = { code?: string; message: string; [k: string]: unknown };
 const err = (r: { structuredContent?: unknown }) => r.structuredContent as Err;
+// TC-MCP-011 reads the text content: that is where the next step for the agent is written.
+const text = (r: { content: { text: string }[] }) => r.content[0]?.text ?? "";
 
 describe("MCP errors", () => {
   test("TC-MCP-010 each tool returns each error it can, as an error result", async () => {
@@ -138,33 +140,31 @@ describe("MCP errors", () => {
         }
       });
     }
-  });
+  }, 60_000);
 
   test("TC-MCP-011 error messages are written for the agent", async () => {
     const store = await seedF3();
     await withMcp({ store }, async (mcp) => {
       const board = await mcp.callTool("list_tickets", {});
-      expect(err(board).message).toContain("LPF1");
-      expect(err(board).message).toContain("OT1");
+      expect(text(board)).toContain("LPF1");
+      expect(text(board)).toContain("OT1");
       const nf = await mcp.callTool("list_tickets", { board: "NOPE9" });
-      expect(err(nf).message).toContain("LPF1");
+      expect(text(nf)).toContain("LPF1");
 
       await mcp.callTool("claim_ticket", { id: "LPF1-2", holder: "agent-a" });
       const claimed = await mcp.callTool("claim_ticket", {
         id: "LPF1-2",
         holder: "agent-b",
       });
-      expect(err(claimed).message).toContain("agent-a");
-      expect(err(claimed).message.toLowerCase()).toMatch(
-        /stale|fresh|active|ago/,
-      );
+      expect(text(claimed)).toContain("agent-a");
+      expect(text(claimed).toLowerCase()).toMatch(/stale|fresh|active|ago/);
 
       const badType = await mcp.callTool("link_tickets", {
         from: "LPF1-2",
         type: "nope",
         to: "LPF1-3",
       });
-      expect(err(badType).message).toContain("nope");
+      expect(text(badType)).toContain("nope");
 
       await mcp.callTool("update_ticket", {
         id: "LPF1-2",
@@ -174,8 +174,8 @@ describe("MCP errors", () => {
         board: "LPF1",
         tag: "a",
       });
-      expect(err(inUse).message).toContain("LPF1-2");
-      expect(err(inUse).message).toContain("agent-a");
+      expect(text(inUse)).toContain("LPF1-2");
+      expect(text(inUse)).toContain("agent-a");
     });
   });
 

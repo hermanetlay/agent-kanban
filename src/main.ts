@@ -1,4 +1,6 @@
 #!/usr/bin/env bun
+import { BunRuntime, BunStdio } from "@effect/platform-bun";
+import { Effect } from "effect";
 import { run } from "./adapters/cli/index.ts";
 
 // First read() returns all of stdin, the next returns null. Nothing is read before.
@@ -13,15 +15,28 @@ const lazyStdin = () => {
   };
 };
 
-const code = await run(process.argv.slice(2), {
-  stdout: (t) => {
-    process.stdout.write(t);
-  },
-  stderr: (t) => {
-    process.stderr.write(t);
-  },
-  tty: process.stdout.isTTY === true,
-  stdin: lazyStdin(),
-  env: process.env,
-});
-process.exit(code);
+// `kb mcp` serves MCP on stdio. main.ts is the only file that knows both adapters.
+if (process.argv[2] === "mcp") {
+  const { runStdio } = await import("./adapters/mcp/index.ts");
+  runStdio({ env: process.env }).pipe(
+    Effect.provide(BunStdio.layer),
+    BunRuntime.runMain,
+  );
+} else {
+  await runCli();
+}
+
+async function runCli(): Promise<never> {
+  const code = await run(process.argv.slice(2), {
+    stdout: (t) => {
+      process.stdout.write(t);
+    },
+    stderr: (t) => {
+      process.stderr.write(t);
+    },
+    tty: process.stdout.isTTY === true,
+    stdin: lazyStdin(),
+    env: process.env,
+  });
+  process.exit(code);
+}

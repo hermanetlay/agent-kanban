@@ -1,0 +1,74 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`MCP tool list TC-MCP-001 the tool list is exactly the 17 tools 1`] = `
+[
+  {
+    "description": "Add a column to a board and return it. Use \`position\` to choose where it sits (0 is first) and \`auto_release\` to release a ticket's claim when it is moved into the column.",
+    "name": "add_column",
+  },
+  {
+    "description": "Claim a ticket for a holder so you can work on it: list tickets you could take, claim one, work, then release it or move it to a column that releases. Fails with already_claimed if another holder has it, carrying the holder and whether the claim is stale; use release_ticket with force to take over a stale claim.",
+    "name": "claim_ticket",
+  },
+  {
+    "description": "Create a new kanban board and return its ID. Use it when you need a fresh board; board names are unique regardless of case.",
+    "name": "create_board",
+  },
+  {
+    "description": "Create a ticket on a board, optionally in a column and with tags or links. Returns the new ticket with its ID, board and rev; use it to add work that is not on the board yet.",
+    "name": "create_ticket",
+  },
+  {
+    "description": "Delete a tag from every ticket on a board, optionally replacing it with another tag (the replacement is created if it does not exist yet). Use it to clean up or merge tags; it is refused with tag_in_use while any ticket carrying the tag is claimed, and an unknown tag fails with tag_not_found.",
+    "name": "delete_tag",
+  },
+  {
+    "description": "List the claim history of a ticket, newest first, with each action (claim, re-claim, release, force-release) and who performed it. Use it to see who held a ticket and when.",
+    "name": "get_claim_history",
+  },
+  {
+    "description": "Get one ticket by ID with its full body, tags, links and current claim. Use it after list_tickets when you need the text or details before working on the ticket.",
+    "name": "get_ticket",
+  },
+  {
+    "description": "Link two tickets on the same board with a relationship type. A link is stored once and shows in both directions, and type may name either side of a pair. A link to itself, to or from an archived ticket, or across boards fails with invalid_input; cycles are not checked.",
+    "name": "link_tickets",
+  },
+  {
+    "description": "List tickets on a board, then claim one, work on it, and release it or move it to a releasing column. Lists active tickets only by default; pass archived: true to list archived tickets only. has_link needs every listed type and no_link needs none of them; returns at most 50 tickets by default and 200 at most, and pass next_cursor back as cursor for more.",
+    "name": "list_tickets",
+  },
+  {
+    "description": "Move a ticket to another column or reorder it within its column, optionally before or after another ticket. Moving into a column that releases claims releases the ticket's claim; returns the moved ticket.",
+    "name": "move_ticket",
+  },
+  {
+    "description": "Release every claim on a board. The board is always required for this tool and is never taken from KB_BOARD; use it to clear all claims after a crash or when agents have stopped.",
+    "name": "release_board_claims",
+  },
+  {
+    "description": "Release a ticket claim. Without force only the holder can release it, and anyone else gets not_claim_holder. With force you release a claim held by someone else, whether or not it is stale, to take over abandoned work; the result shows the former holder.",
+    "name": "release_ticket",
+  },
+  {
+    "description": "Rename a column on a board. A column keeps its ID when renamed, so tickets and links stay attached to it.",
+    "name": "rename_column",
+  },
+  {
+    "description": "Reorder a column on a board by giving exactly one of \`before\`, \`after\` (column IDs) or \`position\` (0 is first). Reordering changes only the column order and moves no tickets.",
+    "name": "reorder_column",
+  },
+  {
+    "description": "Set the \`auto_release\` flag of a column on a board. When \`auto_release\` is true, a move into the column releases the ticket's claim.",
+    "name": "set_column_flags",
+  },
+  {
+    "description": "Remove a relationship link between two tickets. A link is stored once and shows in both directions, so type may name either side of a pair. It fails with ticket_not_found for an unknown ticket and with link_not_found when the two tickets are not linked that way.",
+    "name": "unlink_tickets",
+  },
+  {
+    "description": "Update a ticket's title, body or tags by ID without a revision check. Pass tags_add to add tags and tags_remove to remove them; use it for small, immediate edits.",
+    "name": "update_ticket",
+  },
+]
+`;

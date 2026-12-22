@@ -45,6 +45,7 @@ export interface TicketSummary {
 }
 
 export interface QueryListResult {
+  readonly board: string;
   readonly tickets: TicketSummary[];
   readonly next_cursor?: string;
 }
@@ -305,11 +306,12 @@ const list: QueryShape["list"] = (input = {}) =>
           holder: row.claim_holder ?? null,
           stale: row.stale === 1,
         }));
-        const result: QueryListResult = { tickets };
+        const result: QueryListResult = { board: board.id, tickets };
         if (hasMore) {
           const last = pageRows[pageRows.length - 1];
           if (last !== undefined) {
             const next: QueryListResult = {
+              board: board.id,
               tickets,
               next_cursor: encodeCursor({
                 v: 1,

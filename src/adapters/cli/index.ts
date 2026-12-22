@@ -27,6 +27,7 @@ Commands:
              link, unlink, archive, purge, export, template
   tag        list, delete
   migrate    reserved; not available in this version
+  mcp        start the MCP server on stdio
 
 Global flags:
   --board <id>    the board (or KB_BOARD)
