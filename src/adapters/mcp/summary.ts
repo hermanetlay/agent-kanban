@@ -12,7 +12,7 @@ export const deleteTagSummary = (result: {
   tag: string;
   tickets: unknown[];
 }): string =>
-  `Deleted tag ${result.tag} from ${result.tickets.length} tickets.`;
+  `Deleted tag ${result.tag} from ${result.tickets.length} ticket${result.tickets.length === 1 ? "" : "s"}.`;
 export const columnToolSummary = (result: {
   readonly id: string;
   readonly board_id?: string;

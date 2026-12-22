@@ -104,9 +104,9 @@ describe("MCP tool list", () => {
         ["delete_tag", { tag: "x", replace_with: "y" }],
         ["add_column", { name: "qa" }],
         ["rename_column", { column: "qa", name: "qa2" }],
-        ["reorder_column", { column: "qa2", position: 1 }],
-        ["set_column_flags", { column: "qa2", auto_release: true }],
-        ["release_board_claims", { board: "LPF1" }],
+        ["reorder_column", { column: "qa", position: 1 }],
+        ["set_column_flags", { column: "qa", auto_release: true }],
+        ["release_board_claims", { board: "LPF1", holder: "agent-a" }],
       ];
       expect(calls.length).toBe(17);
       for (const [name, input] of calls) {

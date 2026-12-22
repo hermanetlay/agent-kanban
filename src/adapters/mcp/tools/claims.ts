@@ -34,7 +34,7 @@ const releaseTicketInput = Schema.Struct({
 export const releaseTicket = defineTool({
   name: "release_ticket",
   description:
-    "Release a ticket claim held by the given holder, or release a stale claim held by someone else. Use force only for a stale claim of someone else; another holder's claim without force fails with not_claim_holder.",
+    "Release a ticket claim. Without force only the holder can release it, and anyone else gets not_claim_holder. With force you release a claim held by someone else, whether or not it is stale, to take over abandoned work; the result shows the former holder.",
   input: releaseTicketInput,
   run: (args, ctx) => {
     const holder = holderOf(args, ctx.env);

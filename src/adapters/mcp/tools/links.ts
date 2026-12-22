@@ -24,7 +24,7 @@ export const linkTickets = defineTool({
 export const unlinkTickets = defineTool({
   name: "unlink_tickets",
   description:
-    "Remove a relationship link between two tickets on the same board. A link is stored once and shows in both directions, so type may name either side of a pair. A link to itself, to or from an archived ticket, or across boards fails with invalid_input, and cycles are not checked.",
+    "Remove a relationship link between two tickets. A link is stored once and shows in both directions, so type may name either side of a pair. It fails with ticket_not_found for an unknown ticket and with link_not_found when the two tickets are not linked that way.",
   input: linkInput,
   run: (args, ctx) =>
     ctx

@@ -74,4 +74,79 @@ describe("MCP ticket tools", () => {
       );
     });
   });
+
+  test("TC-MCP-031 list_tickets link filters", async () => {
+    const store = await seedF2();
+    await withMcp(
+      { store, env: { KB_BOARD: "LPF1", KB_AGENT: "agent-a" } },
+      async (mcp) => {
+        for (const [from, to] of [
+          ["LPF1-1", "LPF1-2"],
+          ["LPF1-4", "LPF1-3"],
+        ] as const) {
+          const linked = await mcp.callTool("link_tickets", {
+            from,
+            type: "blocks",
+            to,
+          });
+          expect(linked.isError).toBeFalsy();
+        }
+        const ids = async (args: Record<string, unknown>) => {
+          const r = await mcp.callTool("list_tickets", args);
+          expect(r.isError).toBeFalsy();
+          return (r.structuredContent as { tickets: { id: string }[] }).tickets
+            .map((t) => t.id)
+            .sort();
+        };
+        // A link is seen from both ends: 1 and 4 block; 2 and 3 are blocked.
+        expect(await ids({ has_link: ["blocks"] })).toEqual([
+          "LPF1-1",
+          "LPF1-4",
+        ]);
+        expect(await ids({ no_link: ["is-blocked-by"] })).toEqual([
+          "LPF1-1",
+          "LPF1-4",
+        ]);
+        expect(
+          await ids({ has_link: ["blocks"], no_link: ["is-blocked-by"] }),
+        ).toEqual(["LPF1-1", "LPF1-4"]);
+        expect(await ids({ has_link: ["is-blocked-by"] })).toEqual([
+          "LPF1-2",
+          "LPF1-3",
+        ]);
+        // "Every type": no ticket has both, so the list is empty.
+        expect(await ids({ has_link: ["blocks", "is-blocked-by"] })).toEqual(
+          [],
+        );
+        // "Any type": every ticket has one of the two, so the list is empty.
+        expect(await ids({ no_link: ["blocks", "is-blocked-by"] })).toEqual([]);
+
+        const unknown = await mcp.callTool("list_tickets", {
+          has_link: ["nope"],
+        });
+        expect(unknown.isError).toBe(true);
+        expect((unknown.structuredContent as { code: string }).code).toBe(
+          "reltype_not_found",
+        );
+        const text = unknown.content[0]?.text ?? "";
+        expect(text).toContain("nope");
+
+        const wrong = await mcp.callTool("list_tickets", {
+          has_link: "blocks",
+        });
+        expect(wrong.isError).toBe(true);
+        expect((wrong.structuredContent as { code: string }).code).toBe(
+          "invalid_input",
+        );
+
+        const tools = await mcp.listTools();
+        const description =
+          tools.find((t) => t.name === "list_tickets")?.description ?? "";
+        expect(description).toContain("has_link");
+        expect(description).toContain("no_link");
+        expect(description).toMatch(/every/i);
+        expect(description).toMatch(/none/i);
+      },
+    );
+  });
 });
