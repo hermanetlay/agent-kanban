@@ -133,12 +133,12 @@ const operationNames = (operations: any): string[] =>
 
 describe("contract errors", () => {
   test.each(ERROR_CASES)("TC-CON-002 $operation returns $code", async (c) => {
-    const { withCore, seedF2, expectError } = await sup();
+    const { withCore, seedF3, expectError } = await sup();
     const { KanbanClient } = await load("../../src/client/index.ts");
     if (!KanbanClient) throw new Error("KanbanClient is not built yet");
     await withCore(
       Effect.gen(function* () {
-        yield* seedF2();
+        yield* seedF3();
         const client = (yield* KanbanClient) as any;
         const input = yield* prepare(client, c);
         const err = yield* expectError(

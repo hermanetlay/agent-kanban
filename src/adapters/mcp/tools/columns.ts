@@ -1,21 +1,16 @@
 // Column tools (Phase 3, lane A2).
-import { Effect, Schema } from "effect";
+
+import { Effect } from "effect";
+import { operations } from "../../../client/operations.ts";
 import { boardOf } from "../env.ts";
 import { columnToolSummary } from "../summary.ts";
 import { defineTool, type ToolDef } from "../tool.ts";
-
-const addColumnInput = Schema.Struct({
-  name: Schema.String,
-  position: Schema.optional(Schema.Number),
-  auto_release: Schema.optional(Schema.Boolean),
-  board: Schema.optional(Schema.String),
-});
 
 export const addColumn = defineTool({
   name: "add_column",
   description:
     "Add a column to a board and return it. Use `position` to choose where it sits (0 is first) and `auto_release` to release a ticket's claim when it is moved into the column.",
-  input: addColumnInput,
+  input: operations.addColumn.input,
   run: (args, ctx) => {
     const board = boardOf(args, ctx.env);
     return ctx.use((client) =>
@@ -32,17 +27,11 @@ export const addColumn = defineTool({
   summary: columnToolSummary,
 });
 
-const renameColumnInput = Schema.Struct({
-  column: Schema.String,
-  name: Schema.String,
-  board: Schema.optional(Schema.String),
-});
-
 export const renameColumn = defineTool({
   name: "rename_column",
   description:
     "Rename a column on a board. A column keeps its ID when renamed, so tickets and links stay attached to it.",
-  input: renameColumnInput,
+  input: operations.renameColumn.input,
   run: (args, ctx) => {
     const board = boardOf(args, ctx.env);
     return ctx.use((client) =>
@@ -56,19 +45,11 @@ export const renameColumn = defineTool({
   summary: columnToolSummary,
 });
 
-const reorderColumnInput = Schema.Struct({
-  column: Schema.String,
-  before: Schema.optional(Schema.String),
-  after: Schema.optional(Schema.String),
-  position: Schema.optional(Schema.Number),
-  board: Schema.optional(Schema.String),
-});
-
 export const reorderColumn = defineTool({
   name: "reorder_column",
   description:
     "Reorder a column on a board by giving exactly one of `before`, `after` (column IDs) or `position` (0 is first). Reordering changes only the column order and moves no tickets.",
-  input: reorderColumnInput,
+  input: operations.reorderColumn.input,
   run: (args, ctx) => {
     const board = boardOf(args, ctx.env);
     return ctx
@@ -91,17 +72,11 @@ export const reorderColumn = defineTool({
   summary: columnToolSummary,
 });
 
-const setColumnFlagsInput = Schema.Struct({
-  column: Schema.String,
-  auto_release: Schema.optional(Schema.Boolean),
-  board: Schema.optional(Schema.String),
-});
-
 export const setColumnFlags = defineTool({
   name: "set_column_flags",
   description:
     "Set the `auto_release` flag of a column on a board. When `auto_release` is true, a move into the column releases the ticket's claim.",
-  input: setColumnFlagsInput,
+  input: operations.setColumnFlags.input,
   run: (args, ctx) => {
     const board = boardOf(args, ctx.env);
     return ctx.use((client) =>

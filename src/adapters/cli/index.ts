@@ -2,7 +2,12 @@
 import { BunServices } from "@effect/platform-bun";
 import { Cause, Effect, Exit, Layer, Logger } from "effect";
 import { CliError, CliOutput, Command } from "effect/cli";
-import { KanbanClientLive, version } from "../../client/index.ts";
+import {
+  KanbanClientLive,
+  type OperationName,
+  operations,
+  version,
+} from "../../client/index.ts";
 import { makeCtx } from "./context.ts";
 import {
   formatDefect,
@@ -14,6 +19,51 @@ import { buildProgram } from "./program.ts";
 import { runVersion } from "./version-command.ts";
 
 export type { CliIo } from "./io.ts";
+
+/**
+ * The client operations the CLI commands call (RFC-0004 §9). The test in
+ * `test/unit/cli-command-operations.test.ts` checks this list against the command files.
+ */
+export const commandOperations: readonly OperationName[] = [
+  "addColumn",
+  "addRelType",
+  "archiveTicket",
+  "claimTicket",
+  "createBoard",
+  "createFromMarkdown",
+  "createTicket",
+  "deleteBoard",
+  "deleteTag",
+  "exportTicket",
+  "getClaimHistory",
+  "getTicket",
+  "linkTickets",
+  "listBoards",
+  "listColumns",
+  "listRelTypes",
+  "listTags",
+  "listTickets",
+  "moveTicket",
+  "purgeTicket",
+  "releaseBoardClaims",
+  "releaseTicket",
+  "removeColumn",
+  "removeRelType",
+  "renameBoard",
+  "renameColumn",
+  "reorderColumn",
+  "schemaStatus",
+  "setColumnFlags",
+  "setStaleThreshold",
+  "ticketTemplate",
+  "unlinkTickets",
+  "updateFromMarkdown",
+  "updateTicket",
+];
+
+/** Test-only (OQ-46): the Schema a command's input is parsed into, the contract's own. */
+export const parserTarget = (operation: OperationName) =>
+  operations[operation].input;
 
 const HELP = `kb: agent-friendly kanban board
 

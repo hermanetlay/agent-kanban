@@ -33,7 +33,7 @@ describe("contract surfaces", () => {
         ops.filter(([, o]) => o.surfaces.includes(m)).map(([name]) => name),
       );
     const tools = await mcpTools();
-    expect(tools.size).toBe(18);
+    expect(tools.size).toBe(17);
     expect(tools).toEqual(new Set([...marked("M")].map(toolName)));
     const commands = new Set<string>(cli.commandOperations);
     for (const name of marked("C")) expect(commands.has(name)).toBe(true);

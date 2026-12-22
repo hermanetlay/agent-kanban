@@ -6,6 +6,8 @@ import type { KanbanClient } from "../../client/index.ts";
 import { KanbanClientLive } from "../../client/index.ts";
 import { registrationFor } from "./server.ts";
 
+export { type McpToolContract, toolInputSchema, tools } from "./contract.ts";
+
 export interface McpOptions {
   /** KB_BOARD, KB_AGENT, KB_HOME and the other store variables; replaces process.env. */
   env: Record<string, string | undefined>;

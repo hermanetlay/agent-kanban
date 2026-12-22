@@ -1,19 +1,15 @@
 // Link tools (RFC-0006 §3; plan §4.6).
-import { Effect, Schema } from "effect";
+
+import { Effect } from "effect";
+import { operations } from "../../../client/operations.ts";
 import { linkTicketsSummary, unlinkTicketsSummary } from "../summary.ts";
 import { defineTool, type ToolDef } from "../tool.ts";
-
-const linkInput = Schema.Struct({
-  from: Schema.String,
-  type: Schema.String,
-  to: Schema.String,
-});
 
 export const linkTickets = defineTool({
   name: "link_tickets",
   description:
     "Link two tickets on the same board with a relationship type. A link is stored once and shows in both directions, and type may name either side of a pair. A link to itself, to or from an archived ticket, or across boards fails with invalid_input; cycles are not checked.",
-  input: linkInput,
+  input: operations.linkTickets.input,
   run: (args, ctx) =>
     ctx.use((client) =>
       client.linkTickets({ from: args.from, type: args.type, to: args.to }),
@@ -25,7 +21,7 @@ export const unlinkTickets = defineTool({
   name: "unlink_tickets",
   description:
     "Remove a relationship link between two tickets. A link is stored once and shows in both directions, so type may name either side of a pair. It fails with ticket_not_found for an unknown ticket and with link_not_found when the two tickets are not linked that way.",
-  input: linkInput,
+  input: operations.unlinkTickets.input,
   run: (args, ctx) =>
     ctx
       .use((client) =>

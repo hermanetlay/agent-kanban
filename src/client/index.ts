@@ -1,5 +1,5 @@
 // KanbanClient service (RFC-0004). Thin: each method calls one core service method.
-// No Schemas yet (the contract is a later task); the CLI parses its own flags.
+// `operations` (operations.ts) holds the input and output Schemas the adapters share.
 import { Database } from "bun:sqlite";
 import { BunServices } from "@effect/platform-bun";
 import { Context, Effect, Layer } from "effect";
@@ -17,6 +17,12 @@ import { Tags, type TagsShape } from "../core/tags.ts";
 import { Tickets, type TicketsShape } from "../core/tickets.ts";
 
 export { version } from "../version.ts";
+export {
+  type OperationName,
+  operations,
+  type Surface,
+  toolNameOf,
+} from "./operations.ts";
 export const contractVersion = 1;
 
 export interface SqliteStatus {
