@@ -7,3 +7,11 @@ export const createBoardSummary = (result: { board_id: string }): string =>
 export const releaseBoardClaimsSummary = (result: {
   released: unknown[];
 }): string => `Released ${result.released.length} claims.`;
+
+export const linkTicketsSummary = (result: {
+  from: string;
+  type: string;
+  to: string;
+}): string => `Linked ${result.from} ${result.type} ${result.to}.`;
+
+export const unlinkTicketsSummary = (): string => "Unlinked tickets.";
