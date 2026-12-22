@@ -27,3 +27,23 @@ export const linkTicketsSummary = (result: {
 }): string => `Linked ${result.from} ${result.type} ${result.to}.`;
 
 export const unlinkTicketsSummary = (): string => "Unlinked tickets.";
+export const listTicketsSummary = (result: {
+  readonly board: string;
+  readonly tickets: readonly unknown[];
+  readonly next_cursor?: string | undefined;
+  readonly remaining?: number | undefined;
+}): string => {
+  const head = `${result.tickets.length} tickets on ${result.board}.`;
+  if (result.next_cursor === undefined) return head;
+  const more =
+    result.remaining !== undefined
+      ? `${result.remaining} more match`
+      : "More match";
+  return `${head} ${more}: pass next_cursor as cursor, or narrow with column, tags or the link filters.`;
+};
+
+export const ticketViewSummary = (result: {
+  readonly id: string;
+  readonly board: string;
+  readonly rev: number;
+}): string => `${result.id} on ${result.board} (rev ${result.rev}).`;
