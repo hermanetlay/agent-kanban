@@ -47,3 +47,19 @@ export const ticketViewSummary = (result: {
   readonly board: string;
   readonly rev: number;
 }): string => `${result.id} on ${result.board} (rev ${result.rev}).`;
+export const claimTicketSummary = (result: {
+  ticket_id: string;
+  holder: string;
+}): string => `Claimed ${result.ticket_id} as ${result.holder}.`;
+
+export const releaseTicketSummary = (result: {
+  ticket_id: string;
+  holder: string;
+}): string => `Released ${result.ticket_id} (was ${result.holder}).`;
+
+export const claimHistorySummary = (result: {
+  entries: { ticket_id: string }[];
+}): string => {
+  const id = result.entries[0]?.ticket_id;
+  return `${result.entries.length} entries${id !== undefined ? ` for ${id}` : ""}.`;
+};
