@@ -79,7 +79,8 @@ watch --log <path> --pid <n>`, which blocks until a line to act on
   so `bun test` leaves them alone. Gap check:
   `bun run oracle-gaps --package . --seed 1 --source src/core/markdown.ts,src/core/tickets.ts`.
   Write `bun run oracle-gaps` wherever this block says `oracle-gaps`.
-  Oracles only, without the gap check: `bun run test:oracles`. Both run on Bun,
+  CI runs `bun run test:oracles`, which is Vitest alone: `oracle-gaps` exits 0
+  even when an oracle fails, so read its output. Both run on Bun,
   because Node cannot load `bun:sqlite`. Run one gap check at a time.
 
 <!-- END @tanstack/oracles -->

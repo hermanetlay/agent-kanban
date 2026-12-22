@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit",
     "typecheck:oracles": "tsc --noEmit -p tsconfig.oracles.json",
     "test": "bun test",
-    "test:oracles": "bun --bun node_modules/@tanstack/oracles/oracle-gaps/index.mjs --package . --seed 1 --no-mutants",
+    "test:oracles": "bun --bun node_modules/vitest/vitest.mjs run",
     "oracle-gaps": "bun --bun node_modules/@tanstack/oracles/oracle-gaps/index.mjs",
     "build": "bun run scripts/build.ts",
     "lint": "bun run lint:biome && bun run lint:sql",

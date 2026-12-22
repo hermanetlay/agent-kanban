@@ -4,7 +4,7 @@ The only workflow is `.github/workflows/ci.yml` (name: `ci`). It is a check, not
 
 **Triggers:** every push to `main` and every pull request.
 
-**Jobs:** `check` (Ubuntu) and `sqlite-macos` (macOS). They run in parallel. Both use Bun 1.4.5; `check` also uses Node 24. Checkout uses `fetch-depth: 0` because the contract version check compares against the last release tag.
+**Jobs:** `check` (Ubuntu), `oracles` (Ubuntu) and `sqlite-macos` (macOS). They run in parallel. All use Bun 1.4.5; `check` also uses Node 24. In `check` and `sqlite-macos`, checkout uses `fetch-depth: 0` because the contract version check compares against the last release tag.
 
 ## Job `check`
 
@@ -25,6 +25,10 @@ Steps run in this order. Each step's dependency comes before it: `sqlite:build` 
 | `bun test`                          | Runs the test suite.                                                                                                                                                                                                                            |
 | `scripts/check-release-build.ts`    | Builds the compiled executable and checks the test-only fault-injection hook is absent from it (TC-CONC-015). Also checks a write behaves normally when a fault variable is set.                                                                |
 | `scripts/check-sqlite-build.ts`     | `sqlite:build` verifies the hash and builds with the right options (TC-REL-001). Runs in a temp project. Skips without a C compiler or network access, and skips on non-macOS systems.                                                          |
+
+## Job `oracles`
+
+Runs three steps: `bun install --frozen-lockfile`, `bun run typecheck:oracles` and `bun run test:oracles`. The oracles in `test/oracles/` check the design rules on generated tickets and files. `bun test` does not run them. The gap check (`bun run oracle-gaps`) is not part of CI; run it by hand after changing an oracle or the code it owns.
 
 ## Job `sqlite-macos`
 
