@@ -67,8 +67,8 @@ describe("ci workflow", () => {
       at("sqlite:build"),
       at("db:dev"),
       at("bun run lint"),
-      at("db:generate"),
-      at("git diff --exit-code"),
+      // check-generated.ts regenerates twice and runs `git diff --exit-code` itself.
+      at("scripts/check-generated.ts"),
       at("bun test"),
     ];
     for (const i of order) expect(i).toBeGreaterThanOrEqual(0);
