@@ -20,3 +20,10 @@ export const columnToolSummary = (result: {
   result.board_id !== undefined
     ? `Column ${result.id} on ${result.board_id}.`
     : `Column ${result.id}.`;
+export const linkTicketsSummary = (result: {
+  from: string;
+  type: string;
+  to: string;
+}): string => `Linked ${result.from} ${result.type} ${result.to}.`;
+
+export const unlinkTicketsSummary = (): string => "Unlinked tickets.";
