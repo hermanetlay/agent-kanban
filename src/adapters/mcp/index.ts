@@ -1,8 +1,7 @@
 // MCP adapter on effect/ai (RFC-0006, plan §4.1).
 
-import type { Layer } from "effect";
-import { Effect, Exit, Scope } from "effect";
-import { McpProtocol, McpTest } from "effect/ai";
+import { Effect, Exit, Layer, Scope } from "effect";
+import { McpProtocol, McpServer, McpTest } from "effect/ai";
 import type { KanbanClient } from "../../client/index.ts";
 import { KanbanClientLive } from "../../client/index.ts";
 import { registrationFor } from "./server.ts";
@@ -84,3 +83,22 @@ export const startTest = async (options: McpOptions): Promise<McpHandle> => {
     },
   };
 };
+
+/**
+ * `kb mcp`: serve MCP over stdio until the client closes stdin.
+ * Stdout carries protocol messages only; diagnostics go to stderr.
+ */
+export const runStdio = (options: McpOptions) =>
+  Layer.launch(
+    McpServer.layerStdio({
+      name: "kb",
+      version: "0.0.0",
+      protocols: [McpProtocol.v2025_11_25],
+      onStdinEnd: "interrupt",
+      registrations: registrationFor({
+        env: options.env,
+        client: options.client ?? KanbanClientLive,
+        stderr: options.stderr ?? defaultStderr,
+      }),
+    }),
+  );
