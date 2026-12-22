@@ -7,3 +7,11 @@ export const createBoardSummary = (result: { board_id: string }): string =>
 export const releaseBoardClaimsSummary = (result: {
   released: unknown[];
 }): string => `Released ${result.released.length} claims.`;
+
+export const columnToolSummary = (result: {
+  readonly id: string;
+  readonly board_id?: string;
+}): string =>
+  result.board_id !== undefined
+    ? `Column ${result.id} on ${result.board_id}.`
+    : `Column ${result.id}.`;
