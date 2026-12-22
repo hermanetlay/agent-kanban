@@ -263,7 +263,7 @@ const attempt = <A>(run: () => A): Effect.Effect<A, InvalidInput> =>
 
 /** Text that plain YAML would read as something else (RFC-0002 §5). */
 const CHANGED_BY_YAML = [
-  /^\s|\s$|\t/,
+  /^\s|\s$/,
   // A mark that starts a structure, a quote or a comment.
   /^[-?:,[\]{}#&*!|>'"%@`]|: |:$| #/,
   /^(true|false|null|~|yes|no|on|off)$/i,
@@ -271,9 +271,9 @@ const CHANGED_BY_YAML = [
   /^[+-]?((\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?|0x[\da-f]+|0o[0-7]+|\.inf|\.nan)$/i,
 ];
 
-/** Double quotes can escape a line break, so a title always stays on its line. */
+/** Double quotes can escape control characters: a line break, a tab, or U+0000. */
 const formatText = (title: string): string => {
-  if (/[\n\r]/.test(title)) return JSON.stringify(title);
+  if (/\p{Cc}/u.test(title)) return JSON.stringify(title);
   return CHANGED_BY_YAML.some((pattern) => pattern.test(title))
     ? `'${title.replaceAll("'", "''")}'`
     : title;

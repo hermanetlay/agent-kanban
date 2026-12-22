@@ -581,6 +581,9 @@ const YAML_TITLES = [
   "a ",
   "a\tb",
   "a\nb",
+  "\u0000",
+  "a\u0000b",
+  "a\u001fb",
 ];
 
 /** An outside YAML reader's view of the frontmatter. */
@@ -604,7 +607,7 @@ oracleProperty({
     authority:
       "RFC-0002 section 5, the format, Export, and when a title is quoted.",
     limits:
-      "The reader is Bun's YAML 1.2 parser. An older YAML 1.1 reader takes more words, such as yes and off, as booleans. Quotes that YAML does not need are not rejected.",
+      "The reader is Bun's YAML 1.2 parser. It accepts the characters U+007F to U+009F unescaped, and a stricter reader may not. An older YAML 1.1 reader takes more words, such as yes and off, as booleans. Quotes that YAML does not need are not rejected.",
   },
   histories: {
     arbitrary: ticketArb,
