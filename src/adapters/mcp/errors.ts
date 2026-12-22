@@ -93,7 +93,12 @@ export const errorResult = (
     const { code, message } = error;
     return {
       isError: true,
-      content: [{ type: "text", text: messageForAgent(code, message, fields) }],
+      content: [
+        {
+          type: "text",
+          text: `${code}: ${messageForAgent(code, message, fields)}`,
+        },
+      ],
       structuredContent: { code, message, ...fields },
     };
   }
