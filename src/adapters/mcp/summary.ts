@@ -13,3 +13,10 @@ export const deleteTagSummary = (result: {
   tickets: unknown[];
 }): string =>
   `Deleted tag ${result.tag} from ${result.tickets.length} tickets.`;
+export const columnToolSummary = (result: {
+  readonly id: string;
+  readonly board_id?: string;
+}): string =>
+  result.board_id !== undefined
+    ? `Column ${result.id} on ${result.board_id}.`
+    : `Column ${result.id}.`;
