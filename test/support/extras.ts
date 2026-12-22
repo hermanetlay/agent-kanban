@@ -97,10 +97,22 @@ export const dyingClientLayer: Layer.Layer<KanbanClient> = Layer.succeed(
 
 /** An MCP server whose handler dies, with stderr captured through `onStderr`. */
 export const withMcpDefect = async (
-  _opts: { onStderr: (s: string) => void },
-  _body: (mcp: Any) => Promise<void>,
+  opts: { onStderr: (s: string) => void },
+  body: (mcp: Any) => Promise<void>,
 ): Promise<void> => {
-  throw notBuilt("withMcpDefect needs the MCP server");
+  const mcp = (await import("../../src/adapters/mcp/index.ts")) as Any;
+  if (typeof mcp.startTest !== "function")
+    throw notBuilt("withMcpDefect needs the MCP server");
+  const handle = await mcp.startTest({
+    env: { ...process.env },
+    client: dyingClientLayer,
+    stderr: opts.onStderr,
+  });
+  try {
+    await body(handle);
+  } finally {
+    await handle.close();
+  }
 };
 
 /**

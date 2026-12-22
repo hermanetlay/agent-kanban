@@ -64,15 +64,18 @@ describe("MCP environment defaults", () => {
 
   test("TC-MCP-008 release_board_claims always needs a board", async () => {
     const store = await seedF1();
-    await withMcp({ store, env: { KB_BOARD: "LPF1" } }, async (mcp) => {
-      const without = await mcp.callTool("release_board_claims", {});
-      expect(without.isError).toBe(true);
-      expect((without.structuredContent as Err).code).toBe("board_required");
-      const withBoard = await mcp.callTool("release_board_claims", {
-        board: "LPF1",
-      });
-      expect(withBoard.isError).toBeFalsy();
-    });
+    await withMcp(
+      { store, env: { KB_BOARD: "LPF1", KB_AGENT: "agent-a" } },
+      async (mcp) => {
+        const without = await mcp.callTool("release_board_claims", {});
+        expect(without.isError).toBe(true);
+        expect((without.structuredContent as Err).code).toBe("board_required");
+        const withBoard = await mcp.callTool("release_board_claims", {
+          board: "LPF1",
+        });
+        expect(withBoard.isError).toBeFalsy();
+      },
+    );
   });
 
   test("TC-MCP-030 an empty holder string", async () => {

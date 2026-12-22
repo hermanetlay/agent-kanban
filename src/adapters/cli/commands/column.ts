@@ -1,11 +1,11 @@
 // Column commands (plan §4.2, Phase 5).
 import { Effect } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
+import { withStoreEnv } from "../../../client/store-env.ts";
 import type { AnyCommand, Ctx, OpenRun } from "../context.ts";
 import { okLine } from "../format/text.ts";
 import { globals } from "../globals.ts";
 import { boardOf, opt, toBool, toNumber } from "../input.ts";
-import { withStoreEnv } from "./board.ts";
 
 // `globals.json` is a required presence flag in effect/cli; give it its default.
 const commandGlobals = {
@@ -23,7 +23,7 @@ const columnView = <T extends { readonly auto_release: number | boolean }>(
 export const columnCommands = (ctx: Ctx): AnyCommand[] => {
   const use = <A>(
     f: (client: Parameters<Parameters<Ctx["use"]>[0]>[0]) => OpenRun<A>,
-  ) => withStoreEnv(ctx, () => ctx.use(f));
+  ) => withStoreEnv(ctx.io.env, () => ctx.use(f));
 
   const list = Command.make("list", { ...commandGlobals }, (i) =>
     Effect.gen(function* () {
