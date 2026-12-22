@@ -1,0 +1,71 @@
+{
+  "contractVersion": 1,
+  "input": {
+    "dialect": "draft-2020-12",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "board": {
+          "type": "string"
+        },
+        "minutes": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "board",
+        "minutes"
+      ],
+      "additionalProperties": true
+    },
+    "definitions": {}
+  },
+  "output": {
+    "dialect": "draft-2020-12",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "board": {
+          "type": "string"
+        },
+        "stale_threshold_minutes": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "board",
+        "stale_threshold_minutes"
+      ],
+      "additionalProperties": true
+    },
+    "definitions": {}
+  },
+  "errors": [],
+  "surfaces": [
+    "C"
+  ]
+}

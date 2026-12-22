@@ -1,0 +1,75 @@
+{
+  "contractVersion": 1,
+  "input": {
+    "dialect": "draft-2020-12",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": true
+    },
+    "definitions": {}
+  },
+  "output": {
+    "dialect": "draft-2020-12",
+    "schema": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          },
+          "ticket_id": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "holder": {
+            "type": "string"
+          },
+          "performed_by": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ticket_id",
+          "action",
+          "holder",
+          "performed_by",
+          "at"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "definitions": {}
+  },
+  "errors": [],
+  "surfaces": [
+    "M",
+    "C"
+  ]
+}

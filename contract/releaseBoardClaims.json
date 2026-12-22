@@ -1,0 +1,65 @@
+{
+  "contractVersion": 1,
+  "input": {
+    "dialect": "draft-2020-12",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "board": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "holder": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": true
+    },
+    "definitions": {}
+  },
+  "output": {
+    "dialect": "draft-2020-12",
+    "schema": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ticket_id": {
+            "type": "string"
+          },
+          "holder": {
+            "type": "string"
+          },
+          "claimed_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticket_id",
+          "holder",
+          "claimed_at"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "definitions": {}
+  },
+  "errors": [],
+  "surfaces": [
+    "M",
+    "C"
+  ]
+}
