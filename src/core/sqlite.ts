@@ -11,6 +11,12 @@ const foreignKeysOn = Layer.effectDiscard(
   }),
 );
 
-/** SQLite client with foreign keys on. The pinned library must be loaded before this is built. */
+/**
+ * SQLite client with foreign keys on. The pinned library must be loaded before this is built.
+ * It does not switch the journal mode: the store (`store.ts`) does that, and a client that tried
+ * to would fail on a corrupt file before any request could report `db_corrupt` (TC-VER-009).
+ */
 export const SqliteLive = (filename: string) =>
-  foreignKeysOn.pipe(Layer.provideMerge(SqliteClient.layer({ filename })));
+  foreignKeysOn.pipe(
+    Layer.provideMerge(SqliteClient.layer({ filename, disableWAL: true })),
+  );
