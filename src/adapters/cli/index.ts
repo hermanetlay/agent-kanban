@@ -1,7 +1,7 @@
 // CLI adapter on effect/cli (RFC-0005). `run` never rejects: every failure is an exit code.
 import { BunServices } from "@effect/platform-bun";
 import { Cause, Effect, Exit, Layer, Logger } from "effect";
-import { CliError, CliOutput, Command } from "effect/cli";
+import { CliConfig, CliError, CliOutput, Command } from "effect/cli";
 import {
   KanbanClientLive,
   type OperationName,
@@ -88,9 +88,30 @@ Global flags:
 `;
 
 // Library output (help, parse errors) is never printed: `run` owns all output.
-const silent = Layer.succeed(CliOutput.Presenter, {
-  present: () => Effect.void,
-});
+// The library's own flags (--help, --version, --wizard, --completions, --log-level)
+// are off: it would take them out of the arguments even where a value belongs, so
+// `--body --version` would print the version and create nothing.
+const library = Layer.mergeAll(
+  Layer.succeed(CliOutput.Presenter, { present: () => Effect.void }),
+  CliConfig.layer({ builtIns: [] }),
+);
+
+/** The `--help` or `--version` that stands where a flag can stand, not where a value belongs. */
+const requested = (
+  error: CliError.CliError,
+): "help" | "version" | undefined => {
+  const errors = error._tag === "ShowHelp" ? error.errors : [error];
+  if (errors.some((e) => e._tag === "InvalidValue")) return undefined;
+  const has = (...names: string[]) =>
+    errors.some(
+      (e) => e._tag === "UnrecognizedOption" && names.includes(e.option),
+    );
+  return has("--help", "-h")
+    ? "help"
+    : has("--version")
+      ? "version"
+      : undefined;
+};
 
 // Warnings (for example a source build without the pinned SQLite) go to stderr (RFC-0005 §4).
 // Other log levels are dropped: fiber-failure logs would pollute the JSON on stderr.
@@ -111,30 +132,33 @@ const isTagged = (e: unknown): e is { code: string; message: string } =>
 
 export const run = async (argv: string[], io: CliIo): Promise<number> => {
   const json = argv.includes("--json");
-  if (argv.length === 0 || argv.includes("--help") || argv.includes("-h")) {
+  if (argv.length === 0) {
     io.stdout(HELP);
     return 0;
   }
-  if (argv.includes("--version")) return runVersion(io, json);
   const ctx = makeCtx(io, io.client ?? KanbanClientLive);
-  const program = Command.runWith(buildProgram(ctx), {
-    version,
-    renderErrors: false,
-  })(argv);
+  const program = Command.runWith(buildProgram(ctx), { version })(argv);
   const exit = await Effect.runPromiseExit(
     (program as Effect.Effect<void, unknown>).pipe(
-      Effect.provide(Layer.mergeAll(BunServices.layer, silent, warnings(io))),
+      Effect.provide(Layer.mergeAll(BunServices.layer, library, warnings(io))),
     ) as Effect.Effect<void, unknown>,
   );
   if (Exit.isSuccess(exit)) return 0;
   const error = Cause.squash(exit.cause);
   if (error instanceof InvalidInputError || isTagged(error))
     return formatError(error, io, json);
-  if (CliError.isCliError(error))
+  if (CliError.isCliError(error)) {
+    const request = requested(error);
+    if (request === "version") return runVersion(io, json);
+    if (request === "help") {
+      io.stdout(HELP);
+      return 0;
+    }
     return formatError(
       new InvalidInputError("Unknown command or bad arguments. Run kb --help."),
       io,
       json,
     );
+  }
   return formatDefect(error, io, json);
 };

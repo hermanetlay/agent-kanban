@@ -22,3 +22,11 @@ export const parseTicketId = (
         }),
       )
     : Effect.succeed(raw.toUpperCase());
+
+/** The ID that a new column gets from its name. Empty when the name has no letters or digits. */
+export const columnIdFromName = (name: string): string =>
+  name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");

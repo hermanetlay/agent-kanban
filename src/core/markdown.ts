@@ -1,5 +1,14 @@
 import { Effect, Option } from "effect";
 import { InvalidInput } from "./errors.ts";
+import {
+  fail,
+  fileLines,
+  type LineError,
+  maskQuoted,
+  parseEntry,
+  parseScalar,
+  withoutComment,
+} from "./yaml-lines.ts";
 
 // Pure markdown view <-> text conversion (RFC-0002 section 5, FR12a to FR12e).
 
@@ -54,57 +63,13 @@ export interface TemplateBoard {
   readonly relTypes: readonly string[];
 }
 
-const fail: (line: number, detail: string) => never = (line, detail) => {
-  throw new InvalidInput({
-    message: `Markdown parse error on line ${line}: ${detail}`,
-    line,
-  });
-};
-
 /** The stored form of a description: LF line endings, no trailing newlines (RFC-0002 §5). */
 export const normalizeBody = (body: string): string =>
   body.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
 
-/** A file's lines. Some editors start a file with a byte-order mark, which is not content. */
-const fileLines = (text: string): string[] =>
-  text.replace(/^\ufeff/, "").split(/\r\n|\r|\n/);
-
 /** An editor may leave spaces after the opening `---`. */
 const opensFrontmatter = (lines: readonly string[]): boolean =>
   /^--- *$/.test(lines[0] ?? "");
-
-/** The text with every quoted part replaced by `x`, so that only YAML's own marks are left. */
-const maskQuoted = (text: string): string =>
-  text.replace(/'(?:[^']|'')*'|"(?:[^"\\]|\\.)*"/g, (quoted) =>
-    "x".repeat(quoted.length),
-  );
-
-/**
- * The value without the comment (` # ...`) that may follow it. In quotes a `#`
- * is text; in a plain value a quote is only a character, so `it's # x` is `it's`.
- */
-const withoutComment = (raw: string): string => {
-  const s = raw.trim();
-  const comment = (/^['"[{]/.test(s) ? maskQuoted(s) : s).search(/(?:^| )#/);
-  return comment < 0 ? s : s.slice(0, comment).trimEnd();
-};
-
-const parseScalar = (raw: string, line: number): string => {
-  const s = raw.trim();
-  if (s.startsWith("'")) {
-    // A single-quoted YAML scalar escapes a quote by doubling it.
-    if (!/^'(?:[^']|'')*'$/.test(s)) fail(line, "unclosed quote");
-    return s.slice(1, -1).replaceAll("''", "'");
-  }
-  if (s.startsWith('"')) {
-    try {
-      return JSON.parse(s) as string;
-    } catch {
-      fail(line, "unclosed quote or invalid double-quoted text");
-    }
-  }
-  return s;
-};
 
 const splitFlowItems = (inner: string, line: number): string[] => {
   const masked = maskQuoted(inner);
@@ -126,20 +91,6 @@ const parseFlowList = (raw: string, line: number): string[] => {
     if (item.trim() === "") fail(line, "empty list item");
     return parseScalar(item, line);
   });
-};
-
-/** Splits `key: value`. A repeated key is refused, because one value would be lost. */
-const parseEntry = (
-  text: string,
-  line: number,
-  seen: Set<string>,
-): [string, string] => {
-  const colon = text.indexOf(":");
-  const key = text.slice(0, Math.max(colon, 0)).trim();
-  if (!/^[A-Za-z_][A-Za-z0-9_-]*$/.test(key)) fail(line, "expected key: value");
-  if (seen.has(key)) fail(line, `the key "${key}" is repeated`);
-  seen.add(key);
-  return [key, text.slice(colon + 1)];
 };
 
 const parseFlowMap = (raw: string, line: number): Record<string, string> => {
@@ -259,7 +210,16 @@ const parseText = (text: string): ParsedMarkdown => {
 
 /** Runs a parser. The only error it throws is the one from `fail`. */
 const attempt = <A>(run: () => A): Effect.Effect<A, InvalidInput> =>
-  Effect.try({ try: run, catch: (err) => err as InvalidInput });
+  Effect.try({
+    try: run,
+    catch: (err) => {
+      const { line, detail } = err as LineError;
+      return new InvalidInput({
+        message: `Markdown parse error on line ${line}: ${detail}`,
+        line,
+      });
+    },
+  });
 
 /** Text that plain YAML would read as something else (RFC-0002 §5). */
 const CHANGED_BY_YAML = [

@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { Context, Effect, Layer, Option } from "effect";
 import type { SqlClient, SqlError } from "effect/sql";
 
@@ -36,6 +33,7 @@ import {
   shiftColumnsSettle,
 } from "../queries/generated.ts";
 import { boardIdLetters } from "./board-id.ts";
+import { readBoardConfig } from "./config.ts";
 import { Db, isSqliteConstraint } from "./db.ts";
 import {
   BoardExists,
@@ -51,6 +49,7 @@ import {
   ReltypeNotFound,
 } from "./errors.ts";
 import { Faults } from "./faults.ts";
+import { columnIdFromName } from "./ids.ts";
 import { rankBetween } from "./ranks.ts";
 import { nowIso } from "./time.ts";
 
@@ -237,249 +236,16 @@ const catchConstraint = <A, E, R, E2 = never>(
   );
 
 // ---------------------------------------------------------------------------
-// Global config for new boards (FR5, RFC-0002 §2)
-// ---------------------------------------------------------------------------
-
-class ConfigError extends Error {
-  constructor(
-    readonly line: number,
-    readonly detail: string,
-  ) {
-    super(detail);
-  }
-}
-
-interface ConfigColumn {
-  name?: string;
-  auto_release?: boolean;
-  line: number;
-}
-
-interface BoardConfig {
-  columns?: { readonly name: string; readonly auto_release: boolean }[];
-  stale_threshold_minutes?: number;
-}
-
-const configFilePath = (): string => {
-  const xdg = process.env.XDG_CONFIG_HOME;
-  const home = process.env.HOME ?? homedir();
-  const base = xdg && xdg.length > 0 ? xdg : join(home, ".config");
-  return join(base, "kb", "config.yaml");
-};
-
-const stripConfigComment = (line: string): string => {
-  let quote: "'" | '"' | undefined;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i] as string;
-    if (quote !== undefined) {
-      if (c === quote) {
-        if (quote === "'" && line[i + 1] === "'") i++;
-        else quote = undefined;
-      } else if (quote === '"' && c === "\\") {
-        i++;
-      }
-    } else if (c === "'" || c === '"') {
-      quote = c;
-    } else if (c === "#") {
-      return line.slice(0, i);
-    }
-  }
-  return line;
-};
-
-const parseConfigScalar = (raw: string, line: number): string => {
-  const s = raw.trim();
-  if (s === "") return "";
-  if (s.startsWith("'")) {
-    if (s.length < 2 || !s.endsWith("'"))
-      throw new ConfigError(line, "unclosed quote");
-    return s.slice(1, -1).replaceAll("''", "'");
-  }
-  if (s.startsWith('"')) {
-    if (s.length < 2 || !s.endsWith('"'))
-      throw new ConfigError(line, "unclosed quote");
-    try {
-      return JSON.parse(s) as string;
-    } catch {
-      throw new ConfigError(line, "invalid double-quoted text");
-    }
-  }
-  if (/^[[\]{}|>&*!%@`]/.test(s))
-    throw new ConfigError(line, "unsupported YAML value");
-  return s;
-};
-
-const parseColumnProperty = (
-  col: ConfigColumn,
-  text: string,
-  line: number,
-  path: string,
-): void => {
-  const colon = text.indexOf(":");
-  if (colon < 0) throw new ConfigError(line, "expected key: value");
-  const key = text.slice(0, colon).trim();
-  const value = parseConfigScalar(text.slice(colon + 1), line);
-  if (key === "name") {
-    col.name = value;
-  } else if (key === "auto_release") {
-    if (value === "true") col.auto_release = true;
-    else if (value === "false") col.auto_release = false;
-    else throw new ConfigError(line, "auto_release must be true or false");
-  } else if (!/^[A-Za-z_][A-Za-z0-9_-]*$/.test(key)) {
-    throw new ConfigError(line, `invalid key "${key}"`);
-  } else {
-    process.stderr.write(
-      `kb: ${path}: unknown config key "${key}" on line ${line}; ignored.\n`,
-    );
-  }
-};
-
-const parseBoardConfig = (text: string, path: string): BoardConfig => {
-  const lines = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
-  const config: BoardConfig = {};
-  let columns: ConfigColumn[] | undefined;
-  let currentColumn: ConfigColumn | undefined;
-  let inColumns = false;
-
-  for (let i = 0; i < lines.length; i++) {
-    const lineNo = i + 1;
-    const rawLine = lines[i] as string;
-    if (/^\t/.test(rawLine))
-      throw new ConfigError(lineNo, "tab indentation is not supported");
-    const line = stripConfigComment(rawLine);
-    if (line.trim() === "") continue;
-    const indent = line.length - line.trimStart().length;
-    const trimmed = line.trim();
-
-    if (inColumns && (indent > 0 || trimmed.startsWith("-"))) {
-      if (trimmed.startsWith("-")) {
-        currentColumn = { line: lineNo };
-        columns ??= [];
-        columns.push(currentColumn);
-        const rest = trimmed.slice(1).trim();
-        if (rest !== "") parseColumnProperty(currentColumn, rest, lineNo, path);
-      } else {
-        if (!currentColumn)
-          throw new ConfigError(lineNo, "expected a list item");
-        parseColumnProperty(currentColumn, trimmed, lineNo, path);
-      }
-      continue;
-    }
-
-    if (indent > 0) throw new ConfigError(lineNo, "unexpected indentation");
-    inColumns = false;
-    currentColumn = undefined;
-    const colon = trimmed.indexOf(":");
-    if (colon < 0) throw new ConfigError(lineNo, "expected key: value");
-    const key = trimmed.slice(0, colon).trim();
-    const rest = trimmed.slice(colon + 1).trim();
-    if (!/^[A-Za-z_][A-Za-z0-9_-]*$/.test(key))
-      throw new ConfigError(lineNo, `invalid key "${key}"`);
-
-    if (key === "columns") {
-      if (rest === "") {
-        columns = [];
-        inColumns = true;
-      } else if (rest === "[]") {
-        columns = [];
-      } else {
-        throw new ConfigError(lineNo, "columns must be a list");
-      }
-    } else if (key === "stale_threshold_minutes") {
-      if (!/^\d+$/.test(rest))
-        throw new ConfigError(
-          lineNo,
-          "stale_threshold_minutes must be a positive integer",
-        );
-      const minutes = Number(rest);
-      if (!Number.isSafeInteger(minutes) || minutes <= 0)
-        throw new ConfigError(
-          lineNo,
-          "stale_threshold_minutes must be a positive integer",
-        );
-      config.stale_threshold_minutes = minutes;
-    } else {
-      process.stderr.write(
-        `kb: ${path}: unknown config key "${key}" on line ${lineNo}; ignored.\n`,
-      );
-    }
-  }
-
-  if (columns !== undefined && columns.length > 0) {
-    const out: { name: string; auto_release: boolean }[] = [];
-    const seenIds = new Set<string>();
-    const seenNames = new Set<string>();
-    for (const col of columns) {
-      const name = col.name?.trim() ?? "";
-      if (name === "")
-        throw new ConfigError(col.line, "each column needs a name");
-      const id = columnIdFromName(name);
-      if (id === "")
-        throw new ConfigError(col.line, "column name needs letters or digits");
-      const lowerName = name.toLowerCase();
-      if (seenIds.has(id) || seenNames.has(lowerName))
-        throw new ConfigError(col.line, `duplicate column "${name}"`);
-      seenIds.add(id);
-      seenNames.add(lowerName);
-      out.push({ name, auto_release: col.auto_release ?? false });
-    }
-    config.columns = out;
-  }
-  return config;
-};
-
-const readBoardConfig = (): Effect.Effect<BoardConfig, InvalidInput> =>
-  Effect.suspend(() => {
-    const path = configFilePath();
-    let text: string;
-    try {
-      text = readFileSync(path, "utf8");
-    } catch (err) {
-      const code = (err as { code?: string }).code;
-      if (code === "ENOENT") return Effect.succeed({});
-      return Effect.fail(
-        new InvalidInput({
-          message: `Cannot read config ${path}: ${err instanceof Error ? err.message : String(err)}`,
-          path,
-        }),
-      );
-    }
-    try {
-      return Effect.succeed(parseBoardConfig(text, path));
-    } catch (err) {
-      if (err instanceof ConfigError) {
-        return Effect.fail(
-          new InvalidInput({
-            message: `Invalid config ${path} on line ${err.line}: ${err.detail}`,
-            line: err.line,
-            path,
-          }),
-        );
-      }
-      return Effect.fail(
-        new InvalidInput({
-          message: `Invalid config ${path}: ${err instanceof Error ? err.message : String(err)}`,
-          path,
-        }),
-      );
-    }
-  });
-
-// ---------------------------------------------------------------------------
 // Shared helpers
 // ---------------------------------------------------------------------------
 
 const validateBoardName = (name: string): Effect.Effect<string, InvalidInput> =>
   Effect.gen(function* () {
-    if (typeof name !== "string" || name.length === 0 || name.trim() === "")
-      return yield* new InvalidInput({
-        message: "Board name cannot be empty.",
-      });
     if (name.length > 100)
       return yield* new InvalidInput({
         message: "Board name must be at most 100 characters.",
       });
-    if (!/^[A-Za-z0-9 _-]+$/.test(name))
+    if (!/^[A-Za-z0-9 _-]*$/.test(name))
       return yield* new InvalidInput({
         message:
           "Board name may contain only ASCII letters, digits, spaces, hyphens and underscores.",
@@ -491,13 +257,6 @@ const validateBoardName = (name: string): Effect.Effect<string, InvalidInput> =>
       });
     return name;
   });
-
-const columnIdFromName = (name: string): string =>
-  name
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
 
 /** The trimmed name of a column, and the ID that a new column gets from it. */
 const parseColumnName = (
@@ -518,7 +277,7 @@ const toBoardRefs = (rows: readonly BoardRef[]): BoardRef[] =>
   rows.map((b) => ({ id: b.id, name: b.name }));
 
 const resolveRequiredBoardId = (
-  board: string | null | undefined,
+  board: string,
 ): Effect.Effect<
   string,
   BoardNotFound | SqlError.SqlError,
@@ -526,9 +285,6 @@ const resolveRequiredBoardId = (
 > =>
   Effect.gen(function* () {
     const rows = yield* effect(listBoards, {});
-    if (board == null) {
-      return yield* new BoardNotFound({ boards: toBoardRefs(rows) });
-    }
     const wanted = board.toLowerCase();
     const found = rows.find((b) => b.id.toLowerCase() === wanted);
     if (found) return found.id;
@@ -582,7 +338,7 @@ const makeBoards = (): BoardsShape => {
     asBoardsErrors(
       Effect.gen(function* () {
         const name = yield* validateBoardName(input.name);
-        const config = yield* readBoardConfig();
+        const config = yield* readBoardConfig;
         const db = yield* Db;
         const faults = yield* Faults;
         return yield* db.write(
@@ -607,30 +363,19 @@ const makeBoards = (): BoardsShape => {
                   });
                 }),
             );
-            if (
-              config.stale_threshold_minutes !== undefined &&
-              config.stale_threshold_minutes !== 30
-            ) {
+            if (config.stale_threshold_minutes !== undefined)
               yield* updateStaleThreshold(id, config.stale_threshold_minutes);
-            }
             yield* faults.check("boards.create.after-board-row");
-            if (config.columns !== undefined && config.columns.length > 0) {
-              for (let i = 0; i < config.columns.length; i++) {
-                const col = config.columns[i] as {
-                  readonly name: string;
-                  readonly auto_release: boolean;
-                };
-                yield* effect(insertColumn, {
-                  board_id: id,
-                  id: columnIdFromName(col.name),
-                  name: col.name,
-                  position: i,
-                  auto_release: col.auto_release ? 1 : 0,
-                });
-              }
-            } else {
+            for (const [position, column] of config.columns.entries())
+              yield* effect(insertColumn, {
+                board_id: id,
+                id: column.id,
+                name: column.name,
+                position,
+                auto_release: column.auto_release ? 1 : 0,
+              });
+            if (config.columns.length === 0)
               yield* effect(insertDefaultColumns, { board_id: id });
-            }
             yield* effect(insertDefaultReltypes, { board_id: id });
             yield* faults.check("boards.create.after-columns");
             return { board_id: id, created };
@@ -652,15 +397,8 @@ const makeBoards = (): BoardsShape => {
             if (existingId !== undefined && existingId !== boardId) {
               return yield* new BoardExists({ board_id: existingId });
             }
-            const updated = yield* catchConstraint(
-              effect(renameBoard, { id: boardId, name }),
-              "SQLITE_CONSTRAINT_UNIQUE",
-              () =>
-                Effect.fail(
-                  new BoardExists({ board_id: existingId ?? boardId }),
-                ),
-            );
-            return { board_id: boardId, name: updated?.name ?? name };
+            yield* effect(renameBoard, { id: boardId, name });
+            return { board_id: boardId, name };
           }),
         );
       }),
@@ -730,7 +468,7 @@ const makeBoards = (): BoardsShape => {
         const minutes = input.minutes;
         if (
           typeof minutes !== "number" ||
-          !Number.isInteger(minutes) ||
+          !Number.isSafeInteger(minutes) ||
           minutes <= 0
         ) {
           return yield* new InvalidInput({

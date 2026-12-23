@@ -1,10 +1,11 @@
 // Markdown commands: `ticket export`, `ticket template`, and the `--from` forms of create and update.
 // Lane C (plan §5.1) owns this file. `createFromSource` and `updateFromSource` are called by
 // ticket-write.ts (lane B) when `--from` is given; lane C replaces the stubs below.
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import type { AnyCommand, Ctx, OpenEffect } from "../context.ts";
 import { readFrom, writeTo } from "../files.ts";
+import { InvalidInputError } from "../format/errors.ts";
 import { jsonLine } from "../format/json.ts";
 import { globals } from "../globals.ts";
 import { boardOf, opt } from "../input.ts";
@@ -12,6 +13,8 @@ import { boardOf, opt } from "../input.ts";
 export interface FromCreateArgs {
   readonly from: string; // a file path, or "-" for stdin
   readonly board: string | undefined;
+  readonly before: string | undefined;
+  readonly after: string | undefined;
   readonly json: boolean;
 }
 export interface FromUpdateArgs {
@@ -20,6 +23,18 @@ export interface FromUpdateArgs {
   readonly force: boolean;
   readonly json: boolean;
 }
+
+/** Refuses flags of `export` and `template` that would have no effect together. */
+const checkFileFlags = (i: {
+  readonly to: Option.Option<string>;
+  readonly force: boolean;
+  readonly json: boolean;
+}): void => {
+  if (i.force && Option.isNone(i.to))
+    throw new InvalidInputError("--force needs --to <file>.");
+  if (i.json && Option.isSome(i.to))
+    throw new InvalidInputError("--json cannot be combined with --to.");
+};
 
 /** Raw markdown commands: print the markdown itself, or `{"text": ...}` with `--json`. */
 const emitMarkdown = (
@@ -59,6 +74,8 @@ export const createFromSource = (
       client.createFromMarkdown({
         text,
         ...(args.board !== undefined ? { board: args.board } : {}),
+        ...(args.before !== undefined ? { before: args.before } : {}),
+        ...(args.after !== undefined ? { after: args.after } : {}),
       }),
     );
     emitWarnings(ctx, r.warnings, args.json);
@@ -90,13 +107,13 @@ export const ticketMdCommands = (ctx: Ctx): AnyCommand[] => {
     "export",
     {
       ...globals,
-      json: boolFlag("json"),
       id: Argument.String("id"),
       to: Flag.optional(Flag.String("to")),
       force: boolFlag("force"),
     },
     (i) =>
       Effect.gen(function* () {
+        checkFileFlags(i);
         const text = yield* ctx.use((client) =>
           client.exportTicket({ id: i.id }),
         );
@@ -108,12 +125,12 @@ export const ticketMdCommands = (ctx: Ctx): AnyCommand[] => {
     "template",
     {
       ...globals,
-      json: boolFlag("json"),
       to: Flag.optional(Flag.String("to")),
       force: boolFlag("force"),
     },
     (i) =>
       Effect.gen(function* () {
+        checkFileFlags(i);
         const board = boardOf(i, ctx.io.env);
         const text = yield* ctx.use((client) =>
           client.ticketTemplate({ ...(board !== undefined ? { board } : {}) }),

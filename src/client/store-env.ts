@@ -24,14 +24,8 @@ export const withStoreEnv = <A, E, R>(
       else process.env[key] = value;
     }
     // Bun caches os.homedir() at startup, so pass a run's HOME through XDG_DATA_HOME.
-    if (
-      process.env.KB_HOME === undefined &&
-      process.env.XDG_DATA_HOME === undefined &&
-      process.env.HOME !== undefined &&
-      process.env.HOME !== ""
-    ) {
+    if (!process.env.XDG_DATA_HOME && process.env.HOME)
       process.env.XDG_DATA_HOME = join(process.env.HOME, ".local", "share");
-    }
     return run().pipe(
       Effect.ensuring(
         Effect.sync(() => {

@@ -1,17 +1,12 @@
 // Ticket read commands (plan Phase 6): list, stale, get.
-import { Effect, type Option } from "effect";
+import { Effect, Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import type { KanbanClientShape } from "../../../client/index.ts";
 import type { AnyCommand, Ctx } from "../context.ts";
+import { InvalidInputError } from "../format/errors.ts";
 import { ticketListText, ticketOneText } from "../format/text.ts";
 import { globals } from "../globals.ts";
 import { boardOf, opt, toNumber } from "../input.ts";
-
-// Effect 4 Flag.Boolean is required unless it has a default; globals.json is not.
-const optionalGlobals = {
-  ...globals,
-  json: Flag.Boolean("json").pipe(Flag.withDefault(false)),
-};
 
 type ListInput = NonNullable<Parameters<KanbanClientShape["listTickets"]>[0]>;
 type ListResult = Effect.Success<ReturnType<KanbanClientShape["listTickets"]>>;
@@ -34,7 +29,7 @@ interface ListFlags {
 }
 
 const listFlags = {
-  ...optionalGlobals,
+  ...globals,
   column: Flag.optional(Flag.String("column")),
   tag: Flag.String("tag").pipe(Flag.atLeast(0)),
   claimed: Flag.Boolean("claimed").pipe(Flag.withDefault(false)),
@@ -85,6 +80,14 @@ const readCommands = (ctx: Ctx) => {
   ) =>
     Command.make(name, listFlags, (i) =>
       Effect.gen(function* () {
+        if (i.claimed && i.unclaimed)
+          throw new InvalidInputError(
+            "--claimed and --unclaimed cannot be used together.",
+          );
+        if (i.all && Option.isSome(i.limit))
+          throw new InvalidInputError(
+            "--all prints every ticket, so it cannot be combined with --limit.",
+          );
         const base = buildListInput(i, ctx.io.env, forceStale, !i.all);
         if (i.all) {
           const all = yield* ctx.use((client) =>
@@ -137,7 +140,7 @@ const readCommands = (ctx: Ctx) => {
 
   const get = Command.make(
     "get",
-    { ...optionalGlobals, id: Argument.String("id") },
+    { ...globals, id: Argument.String("id") },
     (i) =>
       Effect.gen(function* () {
         const result = yield* ctx.use((client) =>

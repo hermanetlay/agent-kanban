@@ -714,6 +714,8 @@ interface PlacementOp {
   readonly neighbour: number;
   /** How many times in a row; a repeated create keeps the same neighbour. */
   readonly times: number;
+  /** A create reads the ticket from a markdown file. */
+  readonly file: boolean;
 }
 
 interface PlacementHistory {
@@ -727,6 +729,7 @@ type Place = { readonly near: Near; readonly neighbour: number | null };
 type PlacementAction =
   | ({
       readonly kind: "create";
+      readonly file: boolean;
       readonly ticket: number;
       readonly column: string;
     } & Place)
@@ -797,7 +800,13 @@ const resolvePlacement = (h: PlacementHistory): PlacementPlan => {
     for (let i = 0; i < op.times; i++) {
       if (op.kind === "create") {
         home.set(nextTicket, column);
-        actions.push({ kind: "create", ticket: nextTicket, column, ...place });
+        actions.push({
+          kind: "create",
+          file: op.file,
+          ticket: nextTicket,
+          column,
+          ...place,
+        });
         nextTicket++;
       } else if (op.kind === "move") {
         if (ticket === undefined) break;
@@ -924,6 +933,7 @@ const placementOpArb: fc.Arbitrary<PlacementOp> = fc.record<PlacementOp>({
     { weight: 3, arbitrary: fc.constant(1) },
     { weight: 1, arbitrary: fc.integer({ min: 1, max: 20 }) },
   ),
+  file: fc.boolean(),
 });
 
 const placementArb: fc.Arbitrary<PlacementHistory> =
@@ -942,12 +952,14 @@ const op = (
   near: "none",
   neighbour: 0,
   times: 1,
+  file: false,
   ...choice,
 });
 
 const PLACEMENT_STATES = [
   "create before a ticket",
   "create after a ticket",
+  "create from a file",
   "move before a ticket",
   "move after a ticket",
   "move to the bottom of its own column",
@@ -973,6 +985,19 @@ const PLACEMENT_HISTORIES = [
         op("create", { times: 2 }),
         op("create", { near: "before", neighbour: 0, times: 20 }),
         op("create", { near: "after", neighbour: 1, times: 20 }),
+      ],
+    }),
+  },
+  {
+    name: "files at the top, and above and below a ticket",
+    enters: ["create from a file"],
+    build: (): PlacementHistory => ({
+      start: "old ranks",
+      ops: [
+        op("create", { file: true }),
+        op("create", { file: true, near: "before", neighbour: 2 }),
+        op("create", { file: true, near: "after", neighbour: 2, times: 3 }),
+        op("create", { file: true, column: 1 }),
       ],
     }),
   },
@@ -1098,6 +1123,8 @@ const placementReached = (plan: PlacementPlan): string[] => {
         action.column === action.from
       )
         out.add("move to the bottom of its own column");
+      if (action.kind === "create" && action.file)
+        out.add("create from a file");
       if (action.kind === "create" && action.neighbour !== null) {
         const gap = `${action.near} ${action.neighbour}`;
         into.set(gap, (into.get(gap) ?? 0) + 1);
@@ -1167,7 +1194,12 @@ const placementDriver = (
             action.neighbour === null
               ? {}
               : { [action.near]: ids[action.neighbour] as string };
-          if (action.kind === "create")
+          if (action.kind === "create" && action.file)
+            ids[action.ticket] = (yield* tickets.createFromMarkdown({
+              text: `---\ntitle: Ticket ${action.ticket}\ncolumn: ${action.column}\n---\n`,
+              ...neighbour,
+            })).ticket.id;
+          else if (action.kind === "create")
             ids[action.ticket] = (yield* tickets.create({
               title: `Ticket ${action.ticket}`,
               column: action.column,

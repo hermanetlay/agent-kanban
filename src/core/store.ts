@@ -24,10 +24,10 @@ export class Store extends Context.Service<
   { readonly file: string; readonly home: string }
 >()("kb/Store") {}
 
-/** KB_HOME ?? $XDG_DATA_HOME/kb ?? ~/.local/share/kb (RFC-0002). */
+/** KB_HOME, else $XDG_DATA_HOME/kb, else ~/.local/share/kb. An empty variable is not set. */
 export const storeHome = (): string =>
-  process.env.KB_HOME ??
-  join(process.env.XDG_DATA_HOME ?? join(homedir(), ".local", "share"), "kb");
+  process.env.KB_HOME ||
+  join(process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"), "kb");
 
 export interface StoreLiveOptions {
   readonly trace?: (step: string) => Effect.Effect<void>;

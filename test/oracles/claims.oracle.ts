@@ -884,6 +884,13 @@ const RULES: Readonly<Record<string, Rule>> = {
       active(t) && t.second === ticket.second && t.column !== ticket.column,
     call: ({ ticket, neighbour }) => move({ id: ticket, after: neighbour }),
   },
+  "move: after a ticket on another board": {
+    error: "invalid_input",
+    ticket: active,
+    neighbour: (t, ticket) =>
+      active(t) && t.second !== ticket.second && t.column === ticket.column,
+    call: ({ ticket, neighbour }) => move({ id: ticket, after: neighbour }),
+  },
   "claim: a ticket somebody holds": {
     error: "already_claimed",
     ticket: (t) => t.claim !== null,
@@ -1043,7 +1050,8 @@ const REFUSED_LAW = "refused calls";
 
 /** One ticket that is held, one that is free, and one that is archived, in `todo`. */
 const breaking = (...rules: readonly string[]): RefusedHistory => ({
-  columns: [1, 1, 1, 3],
+  // The ticket on the second board is in `backlog`.
+  columns: [1, 1, 1, rules.some((rule) => /another board/.test(rule)) ? 0 : 3],
   ops: [op("claim"), op("archive", { ticket: 2 })],
   oneBoard: rules.some((rule) => RULES[rule]?.boards === 1),
   breaks: rules.map((rule) => ({ rule, ticket: 0, neighbour: 0 })),

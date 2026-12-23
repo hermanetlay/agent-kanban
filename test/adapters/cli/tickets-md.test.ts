@@ -56,6 +56,62 @@ describe("ticket markdown", () => {
     expect(await storeSnapshot(home)).toEqual(before);
   });
 
+  test("create --from places the ticket next to another one", async () => {
+    const home = await cliHome(seedF2());
+    homes.push(home);
+    const f = writeTmp("f.md", VALID);
+    const first = json(
+      (await kb(home, ["ticket", "create", "--from", f, "--json"])).stdout,
+    );
+    const top = json(
+      (await kb(home, ["ticket", "create", "--from", f, "--json"])).stdout,
+    );
+    const r = await kb(home, [
+      "ticket",
+      "create",
+      "--from",
+      f,
+      "--after",
+      top.id,
+      "--json",
+    ]);
+    expect(r.exit).toBe(0);
+    const list = json(
+      (await kb(home, ["ticket", "list", "--column", "todo", "--json"])).stdout,
+    );
+    const ids = list.tickets.map((t: { id: string }) => t.id);
+    expect(ids.slice(0, 3)).toEqual([top.id, json(r.stdout).id, first.id]);
+  });
+
+  test("a word that looks like a flag is a missing value, not a request", async () => {
+    const home = await cliHome(seedF2());
+    homes.push(home);
+    const before = await storeSnapshot(home);
+    for (const word of ["--version", "--help", "-h", "--wizard"]) {
+      const r = await kb(home, [
+        "ticket",
+        "create",
+        "--title",
+        "T",
+        "--body",
+        word,
+      ]);
+      expect(r.exit).toBe(2);
+      expect(errOf(r).code).toBe("invalid_input");
+    }
+    expect(await storeSnapshot(home)).toEqual(before);
+  });
+
+  test("a file that cannot be read as a ticket names the line in the JSON", async () => {
+    const home = await cliHome(seedF2());
+    homes.push(home);
+    const f = writeTmp("f.md", "---\ntitle: T\nnope\n---\n");
+    const r = await kb(home, ["ticket", "create", "--from", f, "--json"]);
+    expect(errOf(r)).toMatchObject({ code: "invalid_input", line: 3 });
+    const other = await kb(home, ["ticket", "create", "--title", "", "--json"]);
+    expect(errOf(other)).not.toHaveProperty("line");
+  });
+
   test("TC-CLI-019 export prints markdown even when piped", async () => {
     const home = await cliHome(seedF2());
     homes.push(home);

@@ -9,12 +9,6 @@ import { globals } from "../globals.ts";
 import { boardOf, opt } from "../input.ts";
 import { createFromSource, updateFromSource } from "./ticket-md.ts";
 
-// Effect 4 Flag.Boolean is required unless it has a default; globals.json is not.
-const optionalGlobals = {
-  ...globals,
-  json: Flag.Boolean("json").pipe(Flag.withDefault(false)),
-};
-
 interface ParsedLink {
   readonly type: string;
   readonly to: string;
@@ -31,7 +25,7 @@ const writeCommands = (ctx: Ctx) => {
   const create = Command.make(
     "create",
     {
-      ...optionalGlobals,
+      ...globals,
       title: Flag.optional(Flag.String("title")),
       body: Flag.optional(Flag.String("body")),
       column: Flag.optional(Flag.String("column")),
@@ -61,6 +55,8 @@ const writeCommands = (ctx: Ctx) => {
           yield* createFromSource(ctx, {
             from,
             board,
+            before: opt(i.before),
+            after: opt(i.after),
             json: i.json,
           });
           return;
@@ -91,7 +87,7 @@ const writeCommands = (ctx: Ctx) => {
   const update = Command.make(
     "update",
     {
-      ...optionalGlobals,
+      ...globals,
       id: Argument.String("id"),
       title: Flag.optional(Flag.String("title")),
       body: Flag.optional(Flag.String("body")),
@@ -123,6 +119,10 @@ const writeCommands = (ctx: Ctx) => {
           });
           return;
         }
+        if (i.force)
+          return yield* Effect.fail(
+            new InvalidInputError("--force needs --from <file>."),
+          );
         const title = opt(i.title);
         const body = opt(i.body);
         const result = yield* ctx.use((client) =>
@@ -141,7 +141,7 @@ const writeCommands = (ctx: Ctx) => {
   const move = Command.make(
     "move",
     {
-      ...optionalGlobals,
+      ...globals,
       id: Argument.String("id"),
       column: Flag.optional(Flag.String("column")),
       before: Flag.optional(Flag.String("before")),
@@ -167,7 +167,7 @@ const writeCommands = (ctx: Ctx) => {
   const link = Command.make(
     "link",
     {
-      ...optionalGlobals,
+      ...globals,
       from: Argument.String("from"),
       type: Argument.String("type"),
       to: Argument.String("to"),
@@ -186,7 +186,7 @@ const writeCommands = (ctx: Ctx) => {
   const unlink = Command.make(
     "unlink",
     {
-      ...optionalGlobals,
+      ...globals,
       from: Argument.String("from"),
       type: Argument.String("type"),
       to: Argument.String("to"),
@@ -205,7 +205,7 @@ const writeCommands = (ctx: Ctx) => {
 
   const archive = Command.make(
     "archive",
-    { ...optionalGlobals, id: Argument.String("id") },
+    { ...globals, id: Argument.String("id") },
     (i) =>
       Effect.gen(function* () {
         const result = yield* ctx.use((client) =>
@@ -218,7 +218,7 @@ const writeCommands = (ctx: Ctx) => {
   const purge = Command.make(
     "purge",
     {
-      ...optionalGlobals,
+      ...globals,
       id: Argument.String("id"),
       yes: Flag.Boolean("yes").pipe(Flag.withDefault(false)),
     },

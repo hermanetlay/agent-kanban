@@ -117,6 +117,9 @@ export interface IdTicketInput {
 export interface CreateFromMarkdownInput {
   readonly text: string;
   readonly board?: string;
+  /** A ticket in the file's column. The file itself has no place for a position. */
+  readonly before?: string;
+  readonly after?: string;
 }
 
 export interface UpdateFromMarkdownInput {
@@ -372,6 +375,7 @@ const listColumns = (
 
 const resolveNeighbour = (
   rawId: unknown,
+  boardId: string,
   targetColumn: string,
   selfId: string | undefined,
 ): Effect.Effect<
@@ -396,10 +400,11 @@ const resolveNeighbour = (
             "An archived ticket cannot be used as a before/after neighbour.",
         }),
       );
-    if (row.column_id !== targetColumn)
+    // Two boards can have a column with the same ID.
+    if (row.board_id !== boardId || row.column_id !== targetColumn)
       return yield* Effect.fail(
         new InvalidInput({
-          message: `Ticket ${id} is not in column "${targetColumn}".`,
+          message: `Ticket ${id} is not in column "${targetColumn}" of board ${boardId}.`,
         }),
       );
     return row.rank;
@@ -469,6 +474,7 @@ const createInTx = (
       const before = input.before !== undefined;
       const neighbourRank = yield* resolveNeighbour(
         before ? input.before : input.after,
+        boardId,
         targetColumn.id,
         undefined,
       );
@@ -635,6 +641,7 @@ const moveInTx = (
       const before = input.before !== undefined;
       const neighbourRank = yield* resolveNeighbour(
         before ? input.before : input.after,
+        row.board_id,
         targetColumnId,
         row.id,
       );
@@ -830,6 +837,8 @@ const createFromMarkdown: TicketsShape["createFromMarkdown"] = (input) =>
           ...(parsed.tags === undefined ? {} : { tags: parsed.tags }),
           ...(parsed.links === undefined ? {} : { links: parsed.links }),
           ...(input.board === undefined ? {} : { board: input.board }),
+          ...(input.before === undefined ? {} : { before: input.before }),
+          ...(input.after === undefined ? {} : { after: input.after }),
         };
         const ticket = yield* createInTx(createInput);
         return { ticket, warnings: parsed.warnings };

@@ -28,6 +28,19 @@ export class InvalidInput extends Schema.TaggedError<InvalidInput>()(
   static readonly code = "invalid_input" as const;
   static readonly exit = 2;
   readonly code = InvalidInput.code;
+
+  constructor(
+    props: { message: string; line?: number; path?: string },
+    options?: Schema.MakeOptions,
+  ) {
+    super(props, options);
+    // Bun gives every error a hidden `line` of its own (where it was made), and
+    // an assignment leaves it hidden, so the JSON of the error would miss ours.
+    Object.defineProperty(this, "line", {
+      value: props.line,
+      enumerable: props.line !== undefined,
+    });
+  }
 }
 
 /** Several boards exist and none was given (exit 3). */
