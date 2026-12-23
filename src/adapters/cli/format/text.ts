@@ -74,6 +74,24 @@ export const ticketListText = (
   return lines.join("\n");
 };
 
+/** What `board delete` shows before it asks. `archived` tickets are deleted too. */
+export const boardDeleteText = (
+  board: { readonly id: string; readonly name: string },
+  active: readonly TicketListRow[],
+  archived: readonly TicketListRow[],
+): string => {
+  const total = active.length + archived.length;
+  const claims = [...active, ...archived]
+    .filter((t) => t.holder !== null)
+    .sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }))
+    .map((t) => `${t.id} by ${t.holder}`);
+  return [
+    `${board.id}  ${board.name}`,
+    `${total} ticket${total === 1 ? "" : "s"} will be deleted${archived.length > 0 ? ` (${archived.length} of them archived)` : ""}.`,
+    ...(claims.length > 0 ? [`Claimed: ${claims.join(", ")}`] : []),
+  ].join("\n");
+};
+
 /** Claim result (`ticket claim`). */
 export const claimOkText = (r: ClaimRecordText): string =>
   `Claimed ${r.ticket_id} as ${r.holder}.`;
