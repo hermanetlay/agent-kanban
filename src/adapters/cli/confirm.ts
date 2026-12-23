@@ -6,6 +6,8 @@ import type { Ctx } from "./context.ts";
 export interface ConfirmOptions {
   /** `--yes` was given: proceed without asking. */
   readonly yes: boolean;
+  /** `--json` was given: a question would end up inside the JSON. */
+  readonly json: boolean;
   /** The command line without `--yes`, for example `kb ticket purge LPF1-2`. */
   readonly command: string;
   /** What will be lost, shown on a terminal before the prompt. Called only when asking. */
@@ -14,8 +16,8 @@ export interface ConfirmOptions {
 }
 
 /**
- * Returns true when the caller may go ahead. Without a terminal and without
- * `--yes` it fails with `confirmation_required` before `detail` is called. On a
+ * Returns true when the caller may go ahead. With `--json` or without a terminal,
+ * it needs `--yes` or fails with `confirmation_required` before `detail` is called. On a
  * terminal it prints `detail`, asks `Delete? [y/N] ` and accepts only y/yes.
  */
 export const confirm = (
@@ -25,7 +27,7 @@ export const confirm = (
 ): Effect.Effect<boolean, any> =>
   Effect.gen(function* () {
     if (options.yes) return true;
-    if (!ctx.io.tty)
+    if (options.json || !ctx.io.tty)
       return yield* Effect.fail(
         new ConfirmationRequired({ command: `${options.command} --yes` }),
       );
@@ -33,8 +35,7 @@ export const confirm = (
     ctx.io.stdout(`${detail.replace(/\n+$/, "")}\n`);
     ctx.io.stdout("Delete? [y/N] ");
     const raw = ctx.io.stdin.read() ?? "";
-    const answer = (raw.split(/\r?\n/, 1)[0] ?? "").trim();
-    if (/^(y|yes)$/i.test(answer)) return true;
-    ctx.io.stdout("Cancelled.\n");
-    return false;
+    const agreed = /^\s*(y|yes)\s*$/i.test(raw.split("\n", 1).join());
+    if (!agreed) ctx.io.stdout("Cancelled.\n");
+    return agreed;
   });

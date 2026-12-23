@@ -132,12 +132,9 @@ const isTagged = (e: unknown): e is { code: string; message: string } =>
 
 export const run = async (argv: string[], io: CliIo): Promise<number> => {
   const json = argv.includes("--json");
-  if (argv.length === 0) {
-    io.stdout(HELP);
-    return 0;
-  }
+  const help = Effect.sync(() => io.stdout(HELP));
   const ctx = makeCtx(io, io.client ?? KanbanClientLive);
-  const program = Command.runWith(buildProgram(ctx), { version })(argv);
+  const program = Command.runWith(buildProgram(ctx, help), { version })(argv);
   const exit = await Effect.runPromiseExit(
     (program as Effect.Effect<void, unknown>).pipe(
       Effect.provide(Layer.mergeAll(BunServices.layer, library, warnings(io))),
@@ -151,7 +148,7 @@ export const run = async (argv: string[], io: CliIo): Promise<number> => {
     const request = requested(error);
     if (request === "version") return runVersion(io, json);
     if (request === "help") {
-      io.stdout(HELP);
+      Effect.runSync(help);
       return 0;
     }
     return formatError(

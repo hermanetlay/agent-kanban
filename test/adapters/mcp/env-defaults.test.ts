@@ -48,6 +48,23 @@ describe("MCP environment defaults", () => {
     });
   });
 
+  test("an empty KB_BOARD is not set", async () => {
+    await withMcp(
+      { store: await seedF1(), env: { KB_BOARD: "" } },
+      async (mcp) => {
+        const one = await mcp.callTool("list_tickets", {});
+        expect((one.structuredContent as { board: string }).board).toBe("LPF1");
+      },
+    );
+    await withMcp(
+      { store: await seedF3(), env: { KB_BOARD: "" } },
+      async (mcp) => {
+        const several = await mcp.callTool("list_tickets", {});
+        expect((several.structuredContent as Err).code).toBe("board_required");
+      },
+    );
+  });
+
   test("TC-MCP-007 KB_BOARD holds a name", async () => {
     const store = await seedF1();
     await withMcp(

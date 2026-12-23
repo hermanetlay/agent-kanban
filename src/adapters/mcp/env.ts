@@ -10,11 +10,11 @@ export class ToolInputError extends Error {
   }
 }
 
-/** `args.board`, else `KB_BOARD` from the run env, else undefined. Always an ID, never a name. */
+/** `args.board`, else `KB_BOARD` from the run env, else undefined. An empty `KB_BOARD` is not set. Always an ID, never a name. */
 export const boardOf = (
   args: { readonly board?: string | undefined },
   env: Record<string, string | undefined>,
-): string | undefined => args.board ?? env.KB_BOARD ?? undefined;
+): string | undefined => args.board ?? (env.KB_BOARD || undefined);
 
 /**
  * `args.holder` when it is a string (even ""; the core rejects it, no fallback, OQ-10),

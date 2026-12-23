@@ -226,6 +226,7 @@ const writeCommands = (ctx: Ctx) => {
       Effect.gen(function* () {
         const proceed = yield* confirm(ctx, {
           yes: i.yes,
+          json: i.json,
           command: `kb ticket purge ${i.id}`,
           detail: () =>
             ctx
