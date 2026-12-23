@@ -12,6 +12,23 @@ import { FileExists } from "../../client/errors.ts";
 import { InvalidInputError } from "./format/errors.ts";
 import type { CliIo } from "./io.ts";
 
+/** Decodes the whole input as strict UTF-8 text; NUL is not text. */
+const decodeText = (
+  bytes: Uint8Array,
+  source: string,
+): Effect.Effect<string, InvalidInputError> => {
+  const refused = () =>
+    Effect.fail(
+      new InvalidInputError(`${source} is not UTF-8 text. Save it as UTF-8.`),
+    );
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return text.includes("\u0000") ? refused() : Effect.succeed(text);
+  } catch {
+    return refused();
+  }
+};
+
 /** Reads text from a file, or from `io.stdin` when the path is `-`. */
 export const readFrom = (
   io: CliIo,
@@ -19,16 +36,14 @@ export const readFrom = (
 ): Effect.Effect<string, InvalidInputError> =>
   Effect.suspend(() => {
     if (path === "-") {
-      const chunks: string[] = [];
-      for (;;) {
-        const chunk = io.stdin.read();
-        if (chunk === null || chunk === undefined) break;
-        chunks.push(chunk);
-      }
-      return Effect.succeed(chunks.join(""));
+      const chunks: Buffer[] = [];
+      for (let c = io.stdin.read(); c !== null; c = io.stdin.read())
+        chunks.push(Buffer.from(c as Uint8Array));
+      // Joined first: a character can be split between two chunks.
+      return decodeText(Buffer.concat(chunks), "standard input");
     }
     try {
-      return Effect.succeed(readFileSync(path, "utf8"));
+      return decodeText(readFileSync(path), path);
     } catch {
       return Effect.fail(new InvalidInputError(`Cannot read file ${path}.`));
     }

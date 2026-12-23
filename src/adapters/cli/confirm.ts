@@ -34,8 +34,10 @@ export const confirm = (
     const detail = yield* options.detail();
     ctx.io.stdout(`${detail.replace(/\n+$/, "")}\n`);
     ctx.io.stdout("Delete? [y/N] ");
-    const raw = ctx.io.stdin.read() ?? "";
-    const agreed = /^\s*(y|yes)\s*$/i.test(raw.split("\n", 1).join());
+    const answer = Buffer.from(
+      (ctx.io.stdin.read() ?? "") as Uint8Array,
+    ).toString();
+    const agreed = /^\s*(y|yes)\s*$/i.test(answer.split("\n", 1).join());
     if (!agreed) ctx.io.stdout("Cancelled.\n");
     return agreed;
   });
