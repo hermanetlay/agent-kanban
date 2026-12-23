@@ -139,6 +139,8 @@ describe("schema version check", () => {
       mkdirSync(home.home, { recursive: true });
       const db = new Database(home.file, { create: true });
       db.run("PRAGMA user_version = 0");
+      // Without a table this would be a new store, which the start fills.
+      db.run("CREATE TABLE older (x)");
       db.close();
       const listing = readdirSync(home.home).sort();
       await withCore(
