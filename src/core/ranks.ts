@@ -5,6 +5,7 @@
 const DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz";
 const ZERO = DIGITS[0] as string;
 const RADIX = DIGITS.length;
+const WIDTH = 6;
 
 const midpoint = (a: string, b: string | undefined): string => {
   if (b !== undefined && a >= b) {
@@ -31,13 +32,23 @@ const midpoint = (a: string, b: string | undefined): string => {
   return DIGITS[digitA] + midpoint(a.slice(1), undefined);
 };
 
+/**
+ * One open-end step: keep the bound's leading zeros (or zs), count the next
+ * six digits, and move one step in the same direction. A rank never ends in 0,
+ * so a step that would land on one takes another step.
+ */
+const step = (end: string, by: 1 | -1): string => {
+  const used = (end.match(by < 0 ? /^0*/ : /^z*/) as RegExpMatchArray)[0];
+  const rest = end.slice(used.length, used.length + WIDTH).padEnd(WIDTH, ZERO);
+  let value = Number.parseInt(rest, RADIX) + by;
+  if (value % RADIX === 0) value += by;
+  return used + value.toString(RADIX).padStart(WIDTH, ZERO);
+};
+
 /** Fractional-index rank strictly between `a` and `b` (RFC-0002 §4). */
 export const rankBetween = (a: string | null, b: string | null): string => {
-  if (a !== null && b !== null && a >= b) {
-    throw new Error(`rankBetween: bounds out of order (${a} >= ${b})`);
-  }
   if (a === null && b === null) return midpoint("", undefined);
-  if (a === null) return midpoint("", b ?? undefined);
-  if (b === null) return midpoint(a, undefined);
+  if (a === null) return step(b as string, -1);
+  if (b === null) return step(a, 1);
   return midpoint(a, b);
 };

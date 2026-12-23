@@ -110,4 +110,40 @@ describe("ranks", () => {
       }
     }
   });
+
+  test("TC-RNK-007 open-end steps count six digits and keep leading digits", () => {
+    expect(rankBetween(null, null)).toBe("i");
+    expect(rankBetween(null, "i")).toBe("hzzzzz");
+    expect(rankBetween("i", null)).toBe("i00001");
+    expect(rankBetween(null, "hzzzzz")).toBe("hzzzzy");
+    expect(rankBetween(null, "00001")).toBe("00000zzzzz");
+    expect(rankBetween("z", null)).toBe("z000001");
+  });
+
+  test("TC-RNK-008 100,000 steps at an end stay short and strictly beyond the last", () => {
+    const run = (start: string | null, top: boolean) => {
+      const bound = start === null ? 6 : start.length + 6;
+      let last = start;
+      let maxLength = 0;
+      const failures: string[] = [];
+      for (let i = 0; i < 100_000; i++) {
+        const r = top ? rankBetween(null, last) : rankBetween(last, null);
+        if (!/^[0-9a-z]+$/.test(r))
+          failures.push(`step ${i}: ${r} is not base-36`);
+        if (r.endsWith("0")) failures.push(`step ${i}: ${r} ends in 0`);
+        if (r.length > bound)
+          failures.push(`step ${i}: ${r.length} characters exceeds ${bound}`);
+        if (last !== null && !(top ? r < last : r > last))
+          failures.push(`step ${i}: ${r} is not beyond ${last}`);
+        maxLength = Math.max(maxLength, r.length);
+        last = r;
+      }
+      expect(failures.slice(0, 5)).toEqual([]);
+      expect(maxLength).toBeLessThanOrEqual(bound);
+    };
+    run(null, true);
+    run(null, false);
+    run(`${"0".repeat(40)}1`, true);
+    run(`${"z".repeat(40)}i`, false);
+  });
 });
