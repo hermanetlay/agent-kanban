@@ -35,6 +35,7 @@ const TABLE: Record<string, number> = {
   db_busy: 32,
   db_corrupt: 33,
   sqlite_unsupported: 34,
+  not_a_store: 35,
 };
 
 /** A valid sample value for a field Schema, to build an error instance and read its code. */

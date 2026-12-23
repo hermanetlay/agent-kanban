@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { SchemaTooNew } from "../../src/core/errors.ts";
-import { checkSchemaVersion } from "../../src/core/schema-version.ts";
+import { CURRENT } from "../../src/core/migrations.ts";
+import { checkSchemaVersionWith } from "../../src/core/schema-version.ts";
 import {
   expectError,
   Handle,
@@ -25,7 +26,7 @@ describe("schema version", () => {
         expect(migrations.map((m) => m.migration_id)).toEqual([1]);
         const read = h.core
           ? (yield* core.Db).read((yield* core.Boards).list())
-          : checkSchemaVersion;
+          : checkSchemaVersionWith(CURRENT);
         return yield* expectError(read, "schema_too_new", {
           fields: { stored: 2, expected: 1 },
         });

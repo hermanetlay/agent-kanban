@@ -20,12 +20,9 @@ describe("a new store", () => {
     }
   });
 
-  test.each([
-    [0, "schema_outdated"],
-    [7, "schema_too_new"],
-  ])(
+  test.each([0, 1, 7])(
     "a file with someone else's table (user_version %i) is refused and not written to",
-    async (version, code) => {
+    async (version) => {
       const home = tmpKbHome();
       try {
         mkdirSync(home.home, { recursive: true });
@@ -42,7 +39,7 @@ describe("a new store", () => {
           "--json",
         ]);
 
-        expect(errOf(got).code).toBe(code);
+        expect(errOf(got).code).toBe("not_a_store");
         expect(readFileSync(home.file)).toEqual(before);
       } finally {
         home.restore();
@@ -107,6 +104,19 @@ test("a current store is opened without waiting for the write lock", async () =>
     } finally {
       holder.close();
     }
+  } finally {
+    home.restore();
+  }
+});
+
+test("a new store is in WAL mode", async () => {
+  const home = tmpKbHome();
+  try {
+    expect((await kb(home, ["board", "create", "Alpha Board"])).exit).toBe(0);
+    const db = new Database(home.file);
+    const mode = db.query("PRAGMA journal_mode").get();
+    db.close();
+    expect(mode).toEqual({ journal_mode: "wal" });
   } finally {
     home.restore();
   }

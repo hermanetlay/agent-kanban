@@ -30,6 +30,7 @@ export const exitCodes: Record<string, number> = {
   db_busy: 32,
   db_corrupt: 33,
   sqlite_unsupported: 34,
+  not_a_store: 35,
 };
 
 /** Exit codes that are not error codes (errors.md §1 "Other exit codes"). */

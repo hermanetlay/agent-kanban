@@ -406,6 +406,18 @@ export class SqliteUnsupported extends Schema.TaggedError<SqliteUnsupported>()(
   }
 }
 
+/** The file belongs to another program (exit 35). */
+export class NotAStore extends Schema.TaggedError<NotAStore>()("NotAStore", {
+  file: Schema.String,
+}) {
+  static readonly code = "not_a_store" as const;
+  static readonly exit = 35;
+  readonly code = NotAStore.code;
+  get message() {
+    return `${this.file} is not a kb store: another program made it. It was not changed. Set KB_HOME to another folder.`;
+  }
+}
+
 const errorClasses = [
   InvalidInput,
   BoardRequired,
@@ -433,6 +445,7 @@ const errorClasses = [
   DbBusy,
   DbCorrupt,
   SqliteUnsupported,
+  NotAStore,
 ] as const;
 
 export interface ErrorTableEntry {
