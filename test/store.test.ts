@@ -7,7 +7,8 @@ import { SqlClient } from "effect/sql";
 import { effect } from "reylo/effect";
 import { applyMigrations, dumpSchema } from "../scripts/migrations.ts";
 import { SchemaOutdated, SchemaTooNew } from "../src/core/errors.ts";
-import { checkSchemaVersion } from "../src/core/schema-version.ts";
+import { CURRENT } from "../src/core/migrations.ts";
+import { checkSchemaVersionWith } from "../src/core/schema-version.ts";
 import {
   addLink,
   addTag,
@@ -258,7 +259,7 @@ describe("the schema version check", () => {
         const before = yield* sql.unsafe<{ sql: string }>(
           "select sql from sqlite_master order by rowid",
         );
-        const result = yield* Effect.flip(checkSchemaVersion);
+        const result = yield* Effect.flip(checkSchemaVersionWith(CURRENT));
         const after = yield* sql.unsafe<{ sql: string }>(
           "select sql from sqlite_master order by rowid",
         );
@@ -274,7 +275,7 @@ describe("the schema version check", () => {
     );
 
   test("TC-DATA-027 passes when the stored version is CURRENT", async () => {
-    await withStore(() => checkSchemaVersion);
+    await withStore(() => checkSchemaVersionWith(CURRENT));
   });
 
   test("TC-DATA-027 fails with schema_outdated and changes nothing", async () => {

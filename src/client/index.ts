@@ -9,7 +9,7 @@ import pinnedSqliteVersionText from "../../sqlite.version" with {
 import { Boards, type BoardsShape } from "../core/boards.ts";
 import { Claims, type ClaimsShape } from "../core/claims.ts";
 import { mapSqlErrors } from "../core/db.ts";
-import type { DbBusy, DbCorrupt } from "../core/errors.ts";
+import type { DbBusy, DbCorrupt, NotAStore } from "../core/errors.ts";
 import { CoreLive } from "../core/layers.ts";
 import { Links, type LinksShape } from "../core/links.ts";
 import { CURRENT } from "../core/migrations.ts";
@@ -102,7 +102,7 @@ export interface KanbanClientShape {
   readonly updateFromMarkdown: TicketsShape["updateFromMarkdown"];
   readonly schemaStatus: (
     input?: SchemaStatusInput,
-  ) => Effect.Effect<SchemaStatus, DbBusy | DbCorrupt, never>;
+  ) => Effect.Effect<SchemaStatus, DbBusy | DbCorrupt | NotAStore, never>;
 }
 
 export class KanbanClient extends Context.Service<
@@ -125,7 +125,7 @@ export class KanbanClient extends Context.Service<
       const query = yield* Query;
       // Runs outside Db.read: it must work when the versions differ (RFC-0004 §4).
       const schemaStatus: KanbanClientShape["schemaStatus"] = (input) =>
-        (storedVersion as Effect.Effect<number>).pipe(
+        (storedVersion as Effect.Effect<number, NotAStore>).pipe(
           Effect.map((stored) => ({
             stored,
             expected: CURRENT,

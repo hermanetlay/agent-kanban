@@ -16,7 +16,7 @@ import {
 } from "./embedded-sqlite.ts";
 import { DbBusy, SqliteUnsupported } from "./errors.ts";
 import { CURRENT, migrate } from "./migrations.ts";
-import { checkSchemaVersionWith } from "./schema-version.ts";
+import { checkSchemaVersionWith, ForeignFile } from "./schema-version.ts";
 
 /** The store handle: directory and sqlite file. */
 export class Store extends Context.Service<
@@ -161,18 +161,27 @@ const checkSqliteVersion = (version: string) =>
   });
 
 /**
- * What the store file holds, read in one statement so that it is one look.
- * `new` has no tables and no version. `current` has the expected version.
- * `other` is anything else, a corrupt file included: startup never writes to it.
+ * Whose file is open, read in one statement so that it is one look. The version number
+ * alone does not say: many programs count from 1. Our stores have `board_id_counters`,
+ * since the first migration.
+ *
+ * `new` has nothing in it, not even a version: startup fills it. `current` is a store of
+ * the expected version. Startup never writes to the others: `other`, an older or newer
+ * store or a corrupt file, and `foreign`, a file of another program.
  */
 const lookAtStore = (expectedVersion: number) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const [row] = yield* sql.unsafe<{ version: number; tables: number }>(
-      "select user_version as version, (select count(*) from sqlite_master where type = 'table') as tables from pragma_user_version",
+    const [row] = yield* sql.unsafe<{
+      version: number;
+      things: number;
+      ours: number;
+    }>(
+      "select user_version as version, count(name) as things, count(case when type = 'table' and name = 'board_id_counters' then 1 end) as ours from pragma_user_version left join sqlite_master",
     );
-    if (row?.version === 0 && row.tables === 0) return "new";
-    return row?.version === expectedVersion ? "current" : "other";
+    const { version, things, ours } = row as NonNullable<typeof row>;
+    if (ours > 0) return version === expectedVersion ? "current" : "other";
+    return version === 0 && things === 0 ? "new" : "foreign";
   }).pipe(
     Effect.catch((err) =>
       isSqliteCorruptError(err)
@@ -184,7 +193,8 @@ const lookAtStore = (expectedVersion: number) =>
 /**
  * Makes an open store ready. Several processes may do this at the same moment,
  * and any of them may be killed: a new store gets its tables in one transaction,
- * after a second look under the write lock. A current store takes no lock.
+ * after a second look under the write lock. A current store takes no lock. Returns what
+ * was found.
  */
 const prepareStore = (
   expectedVersion: number,
@@ -195,7 +205,7 @@ const prepareStore = (
     const sql = yield* SqlClient.SqlClient;
     yield* sql.unsafe("PRAGMA foreign_keys = ON");
     const found = yield* lookAtStore(expectedVersion);
-    if (found !== "other") {
+    if (found === "new" || found === "current") {
       // Switching to WAL does not invoke SQLite's busy handler, so wait here.
       yield* sql.unsafe("PRAGMA journal_mode = WAL").pipe(
         Effect.retry({
@@ -207,11 +217,13 @@ const prepareStore = (
       );
     }
     yield* trace("create-store");
-    if (found !== "new") return;
-    yield* sql
+    if (found !== "new") return found;
+    return yield* sql
       .withTransaction(
         Effect.gen(function* () {
-          if ((yield* lookAtStore(expectedVersion)) === "new") yield* migrate;
+          const now = yield* lookAtStore(expectedVersion);
+          if (now === "new") yield* migrate;
+          return now;
         }),
       )
       .pipe(
@@ -257,8 +269,11 @@ export const StoreLiveWith = (opts: StoreLiveOptions = {}) => {
         }),
       );
 
-      const readyLayer = Layer.effectDiscard(
-        prepareStore(expectedVersion, trace),
+      const readyLayer = Layer.effect(
+        ForeignFile,
+        Effect.map(prepareStore(expectedVersion, trace), (found) =>
+          found === "foreign" ? file : null,
+        ),
       ).pipe(Layer.provideMerge(openLayer));
 
       const versionLayer = Layer.effectDiscard(

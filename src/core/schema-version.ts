@@ -1,15 +1,25 @@
-import { Effect } from "effect";
+import { Context, Effect, Option } from "effect";
 import { SqlClient } from "effect/sql";
-import { SchemaOutdated, SchemaTooNew } from "./errors.ts";
-import { CURRENT } from "./migrations.ts";
+import { NotAStore, SchemaOutdated, SchemaTooNew } from "./errors.ts";
 
-/** The stored schema version: PRAGMA user_version. */
+/**
+ * The path of the open file when another program made it, else null. The startup finds
+ * this out once, so that a request still needs only one pragma.
+ */
+export class ForeignFile extends Context.Service<ForeignFile, string | null>()(
+  "kb/ForeignFile",
+) {}
+
+/** The stored schema version: PRAGMA user_version. Another program's number means nothing here. */
 export const storedVersion = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const rows = yield* sql.unsafe<{ user_version: number }>(
+  const [row] = yield* sql.unsafe<{ user_version: number }>(
     "PRAGMA user_version",
   );
-  return rows[0]?.user_version ?? 0;
+  const file = Option.getOrNull(yield* Effect.serviceOption(ForeignFile));
+  if (file !== null) return yield* new NotAStore({ file });
+  // This pragma always gives one row.
+  return (row as NonNullable<typeof row>).user_version;
 });
 
 /**
@@ -23,8 +33,3 @@ export const checkSchemaVersionWith = (expected: number) =>
       return yield* new SchemaOutdated({ stored, expected });
     if (stored > expected) return yield* new SchemaTooNew({ stored, expected });
   });
-
-/**
- * The version check against the bundled CURRENT version.
- */
-export const checkSchemaVersion = checkSchemaVersionWith(CURRENT);

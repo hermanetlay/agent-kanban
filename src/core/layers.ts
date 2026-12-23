@@ -6,12 +6,12 @@ import { type Faults, FaultsNoop } from "./faults.ts";
 import { LinksLive } from "./links.ts";
 import { CURRENT } from "./migrations.ts";
 import { QueryLive } from "./query.ts";
-import { StoreLiveWith } from "./store.ts";
+import { type StoreLiveOptions, StoreLiveWith } from "./store.ts";
 import { TagsLive } from "./tags.ts";
 import { TicketsLive } from "./tickets.ts";
 
-export interface CoreLiveWithOptions {
-  expectedVersion?: number;
+export interface CoreLiveWithOptions
+  extends Pick<StoreLiveOptions, "expectedVersion" | "trace"> {
   faults?: Layer.Layer<Faults>;
 }
 
@@ -29,7 +29,10 @@ type Any = any;
  */
 export const CoreLiveWith = (opts: CoreLiveWithOptions = {}): Any => {
   const expectedVersion = opts.expectedVersion ?? CURRENT;
-  const sqlite = StoreLiveWith({ expectedVersion });
+  const sqlite = StoreLiveWith({
+    expectedVersion,
+    ...(opts.trace ? { trace: opts.trace } : {}),
+  });
   const services = Layer.mergeAll(
     BoardsLive,
     TicketsLive,
