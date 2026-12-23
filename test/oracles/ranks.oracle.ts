@@ -2,8 +2,8 @@
  * This oracle owns three promises about ranks: a ticket is listed where the call
  * put it, its rank stays short when it goes to the top or the bottom of a
  * column, and moving it leaves every other rank alone. It owns
- * `src/core/ranks.ts`, and `rankBeforeOrAfter`, `move` and `moveInTx` in
- * `src/core/tickets.ts`.
+ * `src/core/ranks.ts`, and `rankBeforeOrAfter`, `createInTx`, `move` and
+ * `moveInTx` in `src/core/tickets.ts`.
  *
  * ```ts
  * create({ title, column }) // → at the top of the column, with a rank of at most 6 characters when the column was empty
@@ -1208,7 +1208,11 @@ const placementDriver = (
 
 oracleProperty({
   id: "ranks-placement",
-  owns: ["src/core/ranks.ts", "src/core/tickets.ts#rankBeforeOrAfter"],
+  owns: [
+    "src/core/ranks.ts",
+    "src/core/tickets.ts#rankBeforeOrAfter",
+    "src/core/tickets.ts#createInTx",
+  ],
   law: {
     statement:
       "For every sequence of creates, moves, archives and column changes, each column lists its tickets in the order those calls imply.",

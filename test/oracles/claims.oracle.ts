@@ -2,8 +2,9 @@
  * This oracle owns two promises about working on a shared board: everybody can
  * see who holds a ticket and how that came about, and a call that is refused
  * says why and leaves the board as it was. It owns `src/core/claims.ts`, `move`,
- * `moveInTx` and `resolveNeighbour` in `src/core/tickets.ts`, and `list`,
- * `requireColumn` and `resolveLinkTypes` in `src/core/query.ts`.
+ * `moveInTx` and `resolveNeighbour` in `src/core/tickets.ts`, `list`,
+ * `requireColumn` and `resolveLinkTypes` in `src/core/query.ts`, and
+ * `removeColumn` in `src/core/boards.ts`.
  *
  * ```ts
  * claim({ id, holder: "ann" }) // → ann holds it, from now; again by ann: the clock restarts
@@ -586,6 +587,7 @@ oracleProperty({
     "src/core/claims.ts",
     "src/core/tickets.ts#move",
     "src/core/tickets.ts#moveInTx",
+    "src/core/boards.ts#removeColumn",
   ],
   law: {
     statement:

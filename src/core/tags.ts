@@ -6,8 +6,7 @@ import {
   claimedTicketsWithTag,
   deleteTag as deleteTagQuery,
   listBoardTags,
-  listTickets,
-  tagExists,
+  listTagTickets,
 } from "../queries/generated.ts";
 import { Boards } from "./boards.ts";
 import { Db } from "./db.ts";
@@ -44,8 +43,6 @@ export interface TagsShape {
 /** Tags (RFC-0003 §2). Phase 7 implements. */
 export class Tags extends Context.Service<Tags, TagsShape>()("kb/Tags") {}
 
-const SMALL_PAGE_ALL = 2_147_483_647;
-
 export const TagsLive: Layer.Layer<Tags> = Layer.succeed(Tags, {
   list: (input = {}) =>
     Effect.gen(function* () {
@@ -73,17 +70,16 @@ export const TagsLive: Layer.Layer<Tags> = Layer.succeed(Tags, {
             input.replace_with === undefined
               ? undefined
               : yield* normaliseTag(input.replace_with);
-          const exists = yield* effect(tagExists, {
+          const tagged = yield* effect(listTagTickets, {
             board_id: boardId,
             tag,
           });
-          if (!exists?.present) return yield* new TagNotFound({ tag });
+          if (tagged.length === 0) return yield* new TagNotFound({ tag });
           if (replaceWith === tag)
             return yield* new InvalidInput({
               message: `The replacement tag cannot be the tag being deleted ("${tag}").`,
             });
 
-          const tagsJson = JSON.stringify([tag]);
           const claimed = yield* effect(claimedTicketsWithTag, {
             board_id: boardId,
             tag,
@@ -97,44 +93,19 @@ export const TagsLive: Layer.Layer<Tags> = Layer.succeed(Tags, {
             });
 
           const now = yield* nowIso;
-          const listTagged = (archived: number) =>
-            effect(listTickets, {
-              now,
-              board_id: boardId,
-              archived,
-              column_id: null,
-              tags: tagsJson,
-              claimed: null,
-              stale: null,
-              read_to: null,
-              limit: SMALL_PAGE_ALL,
-            });
-          // Archived and non-archived lists never mix (OQ-55); fetch both for
-          // the changed-tickets result, in the same board order as before.
-          const changed = [
-            ...(yield* listTagged(0)),
-            ...(yield* listTagged(1)),
-          ].sort(
-            (a, b) =>
-              a.column_position - b.column_position ||
-              (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0) ||
-              (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-          );
-
-          for (let i = 0; i < changed.length; i++) {
-            const row = changed[i] as (typeof changed)[number];
-            if (replaceWith !== undefined && !row.tags.includes(replaceWith)) {
+          for (const [i, { id }] of tagged.entries()) {
+            // A ticket that already has the replacement keeps it once.
+            if (replaceWith !== undefined)
               yield* effect(addTag, {
                 board_id: boardId,
-                ticket_id: row.id,
+                ticket_id: id,
                 tag: replaceWith,
               });
-            }
-            yield* effect(bumpTicketRev, { now, id: row.id });
+            yield* effect(bumpTicketRev, { now, id });
             if (i === 0) yield* faults.check("tags.delete.after-first-ticket");
           }
           yield* effect(deleteTagQuery, { board_id: boardId, tag });
-          return changed.map((r) => ({ id: r.id }));
+          return tagged.map(({ id }) => ({ id }));
         }),
       );
     }),

@@ -41,7 +41,7 @@ import {
 } from "./errors.ts";
 import { Faults } from "./faults.ts";
 import { parseTicketId } from "./ids.ts";
-import { Links } from "./links.ts";
+import { LINKS_MAX, Links } from "./links.ts";
 import { Markdown, normalizeBody, type TemplateBoard } from "./markdown.ts";
 import { rankBetween } from "./ranks.ts";
 import { normaliseTag } from "./tag-name.ts";
@@ -51,7 +51,6 @@ import { nowIso } from "./time.ts";
 const TITLE_MAX = 200;
 const BODY_MAX_BYTES = 64 * 1024;
 const TAGS_MAX = 20;
-const LINKS_MAX = 100;
 
 export interface TicketLinkView {
   readonly type: string;
@@ -452,20 +451,14 @@ const createInTx = (
     const boardRef = input.board === undefined ? {} : { board: input.board };
     const boardId = (yield* boards.resolve(boardRef)) as string;
     const columns = yield* listColumns(boardId);
-    let targetColumn: ColumnInfo | undefined;
-    if (input.column === undefined) {
-      targetColumn = columns[0];
-    } else {
-      if (typeof input.column !== "string")
-        return yield* Effect.fail(
-          new InvalidInput({ message: "A column ID must be a string." }),
-        );
-      targetColumn = columns.find((c) => c.id === input.column);
-    }
-    if (targetColumn === undefined)
+    const columnId = input.column === undefined ? columns[0]?.id : input.column;
+    if (typeof columnId !== "string")
       return yield* Effect.fail(
-        new ColumnNotFound({ column: input.column ?? "" }),
+        new InvalidInput({ message: "A column ID must be a string." }),
       );
+    const targetColumn = columns.find((c) => c.id === columnId);
+    if (targetColumn === undefined)
+      return yield* Effect.fail(new ColumnNotFound({ column: columnId }));
 
     const ranks = (yield* effect(listColumnRanks, {
       board_id: boardId,
@@ -535,15 +528,9 @@ const applyUpdate = (
     const finalTags = patch.finalTags ?? currentTags;
     const titleChanged = patch.title !== undefined && patch.title !== row.title;
     const bodyChanged = patch.body !== undefined && patch.body !== view.body;
-    let tagsChanged = finalTags.size !== currentTags.size;
-    if (!tagsChanged) {
-      for (const tag of finalTags) {
-        if (!currentTags.has(tag)) {
-          tagsChanged = true;
-          break;
-        }
-      }
-    }
+    const toAdd = [...finalTags].filter((tag) => !currentTags.has(tag));
+    const toRemove = [...currentTags].filter((tag) => !finalTags.has(tag));
+    const tagsChanged = toAdd.length + toRemove.length > 0;
     if (!titleChanged && !bodyChanged && !tagsChanged) return false;
 
     if (bodyChanged)
@@ -560,8 +547,6 @@ const applyUpdate = (
         id: row.id,
       });
     else yield* effect(bumpTicketRev, { now, id: row.id });
-    const toAdd = [...finalTags].filter((tag) => !currentTags.has(tag));
-    const toRemove = [...currentTags].filter((tag) => !finalTags.has(tag));
     for (const tag of toAdd)
       yield* effect(addTag, {
         board_id: row.board_id,
@@ -801,7 +786,6 @@ const archive: TicketsShape["archive"] = (input) =>
     return yield* db.write(
       Effect.gen(function* () {
         const loaded = yield* loadTicket(input.id);
-        if (loaded.view.archived) return loaded.view;
         // Keep updated unchanged (RFC-0002 §4, OQ-15) by passing its old value.
         yield* effect(setTicketArchived, {
           id: loaded.row.id,
