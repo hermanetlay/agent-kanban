@@ -47,6 +47,11 @@ watch --log <path> --pid <n>`, which blocks until a line to act on
   first. Never poll the log on a tight timer or a scheduled-wakeup loop,
   and do not wake on `progress` or `busy` lines. Stop a run only with
   `oracle-gaps stop --pid <n>`, the pid `start` printed, never by name.
+- **Recheck before you trust a report.** The gap check also counts a change as
+  caught when a copy only looks idle ("no progress"), and leaves some changes
+  unjudged. After each gap check, run `bun run recheck-gaps <report folder>`,
+  the folder of the `summary.md` that the `done` line names. Each `NOT CAUGHT`
+  is a gap. `out of time` is not a verdict: look at the change yourself.
 - **Green is not done.** A gap is a change to code a property lists that no
   law notices. Code no property lists is uncovered design: report it and ask
   whether to design it now. Never narrow an `owns` list to remove a gap.

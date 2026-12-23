@@ -17,6 +17,7 @@
     "test": "bun test",
     "test:oracles": "bun --bun node_modules/vitest/vitest.mjs run",
     "oracle-gaps": "bun --bun node_modules/@tanstack/oracles/oracle-gaps/index.mjs",
+    "recheck-gaps": "bun run scripts/recheck-gaps.ts",
     "build": "bun run scripts/build.ts",
     "lint": "bun run lint:biome && bun run lint:sql",
     "format": "biome format --write .",
