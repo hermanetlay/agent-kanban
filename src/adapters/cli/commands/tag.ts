@@ -4,7 +4,7 @@ import { Argument, Command, Flag } from "effect/cli";
 import { withStoreEnv } from "../../../client/store-env.ts";
 import type { AnyCommand, Ctx, OpenRun } from "../context.ts";
 import { okLine } from "../format/text.ts";
-import { globals } from "../globals.ts";
+import { onBoard } from "../globals.ts";
 import { boardOf, opt } from "../input.ts";
 
 export const tagCommands = (ctx: Ctx): AnyCommand[] => {
@@ -12,7 +12,7 @@ export const tagCommands = (ctx: Ctx): AnyCommand[] => {
     f: (client: Parameters<Parameters<Ctx["use"]>[0]>[0]) => OpenRun<A>,
   ) => withStoreEnv(ctx.io.env, () => ctx.use(f));
 
-  const list = Command.make("list", globals, (i) =>
+  const list = Command.make("list", onBoard, (i) =>
     Effect.gen(function* () {
       const board = boardOf(i, ctx.io.env);
       const r = yield* use((client) =>
@@ -27,7 +27,7 @@ export const tagCommands = (ctx: Ctx): AnyCommand[] => {
   const remove = Command.make(
     "delete",
     {
-      ...globals,
+      ...onBoard,
       tag: Argument.String("tag"),
       replaceWith: Flag.optional(Flag.String("replace-with")),
     },

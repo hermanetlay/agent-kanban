@@ -125,7 +125,7 @@ kb tag delete <tag> [--replace-with <tag>]   also renames or merges
 kb migrate                          specified, built when a second schema version exists
 ```
 
-Global flags: `--board`, `--as`, `--json` (JSON is also the output when piped). Environment: `KB_BOARD`, `KB_AGENT`, `KB_HOME`, `NO_COLOR`.
+Shared flags: `--json` on every command (JSON is also the output when piped), `--board` on commands for a whole board, and `--as` on claim commands. A command refuses a flag it has no use for. Environment: `KB_BOARD`, `KB_AGENT`, `KB_HOME`, `NO_COLOR`.
 
 ## Milestones
 

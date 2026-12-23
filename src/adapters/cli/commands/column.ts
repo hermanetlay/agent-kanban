@@ -4,7 +4,7 @@ import { Argument, Command, Flag } from "effect/cli";
 import { withStoreEnv } from "../../../client/store-env.ts";
 import type { AnyCommand, Ctx, OpenRun } from "../context.ts";
 import { okLine } from "../format/text.ts";
-import { globals } from "../globals.ts";
+import { onBoard } from "../globals.ts";
 import { boardOf, opt, toBool, toNumber } from "../input.ts";
 
 const columnView = <T extends { readonly auto_release: number | boolean }>(
@@ -19,7 +19,7 @@ export const columnCommands = (ctx: Ctx): AnyCommand[] => {
     f: (client: Parameters<Parameters<Ctx["use"]>[0]>[0]) => OpenRun<A>,
   ) => withStoreEnv(ctx.io.env, () => ctx.use(f));
 
-  const list = Command.make("list", globals, (i) =>
+  const list = Command.make("list", onBoard, (i) =>
     Effect.gen(function* () {
       const board = boardOf(i, ctx.io.env);
       const r = yield* use((client) =>
@@ -40,7 +40,7 @@ export const columnCommands = (ctx: Ctx): AnyCommand[] => {
   const add = Command.make(
     "add",
     {
-      ...globals,
+      ...onBoard,
       name: Argument.String("name"),
       position: Flag.optional(Flag.String("position")),
       autoRelease: Flag.optional(Flag.String("auto-release")),
@@ -68,7 +68,7 @@ export const columnCommands = (ctx: Ctx): AnyCommand[] => {
   const rename = Command.make(
     "rename",
     {
-      ...globals,
+      ...onBoard,
       column: Argument.String("column"),
       name: Argument.String("name"),
     },
@@ -89,7 +89,7 @@ export const columnCommands = (ctx: Ctx): AnyCommand[] => {
   const remove = Command.make(
     "remove",
     {
-      ...globals,
+      ...onBoard,
       column: Argument.String("column"),
       moveTo: Flag.optional(Flag.String("move-to")),
     },
@@ -111,7 +111,7 @@ export const columnCommands = (ctx: Ctx): AnyCommand[] => {
   const reorder = Command.make(
     "reorder",
     {
-      ...globals,
+      ...onBoard,
       column: Argument.String("column"),
       before: Flag.optional(Flag.String("before")),
       after: Flag.optional(Flag.String("after")),
@@ -143,7 +143,7 @@ export const columnCommands = (ctx: Ctx): AnyCommand[] => {
   const setFlags = Command.make(
     "set-flags",
     {
-      ...globals,
+      ...onBoard,
       column: Argument.String("column"),
       autoRelease: Flag.optional(Flag.String("auto-release")),
     },

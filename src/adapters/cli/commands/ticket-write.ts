@@ -5,7 +5,7 @@ import { confirm } from "../confirm.ts";
 import type { AnyCommand, Ctx } from "../context.ts";
 import { InvalidInputError } from "../format/errors.ts";
 import { okLine, ticketOneText } from "../format/text.ts";
-import { globals } from "../globals.ts";
+import { globals, onBoard } from "../globals.ts";
 import { boardOf, opt } from "../input.ts";
 import { createFromSource, updateFromSource } from "./ticket-md.ts";
 
@@ -25,7 +25,7 @@ const writeCommands = (ctx: Ctx) => {
   const create = Command.make(
     "create",
     {
-      ...globals,
+      ...onBoard,
       title: Flag.optional(Flag.String("title")),
       body: Flag.optional(Flag.String("body")),
       column: Flag.optional(Flag.String("column")),
