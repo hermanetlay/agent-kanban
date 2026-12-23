@@ -7,7 +7,7 @@ import type { AnyCommand, Ctx, OpenEffect } from "../context.ts";
 import { readFrom, writeTo } from "../files.ts";
 import { InvalidInputError } from "../format/errors.ts";
 import { jsonLine } from "../format/json.ts";
-import { globals } from "../globals.ts";
+import { globals, onBoard } from "../globals.ts";
 import { boardOf, opt } from "../input.ts";
 
 export interface FromCreateArgs {
@@ -124,7 +124,7 @@ export const ticketMdCommands = (ctx: Ctx): AnyCommand[] => {
   const templateCmd = Command.make(
     "template",
     {
-      ...globals,
+      ...onBoard,
       to: Flag.optional(Flag.String("to")),
       force: boolFlag("force"),
     },

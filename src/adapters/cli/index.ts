@@ -6,7 +6,6 @@ import {
   KanbanClientLive,
   type OperationName,
   operations,
-  version,
 } from "../../client/index.ts";
 import { makeCtx, type OpenEffect } from "./context.ts";
 import {
@@ -79,9 +78,9 @@ Commands:
   migrate    reserved; not available in this version
   mcp        start the MCP server on stdio
 
-Global flags:
-  --board <id>    the board (or KB_BOARD)
-  --as <name>     the claim holder (or KB_AGENT)
+Shared flags:
+  --board <id>    the board, for commands on a whole board (or KB_BOARD)
+  --as <name>     the holder, for claim, release and release-claims (or KB_AGENT)
   --json          print JSON
   --version       print versions
   --help          print this help
@@ -95,6 +94,12 @@ const library = Layer.mergeAll(
   Layer.succeed(CliOutput.Presenter, { present: () => Effect.void }),
   CliConfig.layer({ builtIns: [] }),
 );
+
+/** The first flag that the command does not have. */
+const unknownFlag = (error: CliError.CliError): string | undefined =>
+  (error._tag === "ShowHelp" ? error.errors : [error]).find(
+    (e) => e._tag === "UnrecognizedOption",
+  )?.option;
 
 /** The `--help` or `--version` that stands where a flag can stand, not where a value belongs. */
 const requested = (
@@ -134,19 +139,23 @@ export const run = async (argv: string[], io: CliIo): Promise<number> => {
   const json = argv.includes("--json");
   const help = Effect.sync(() => io.stdout(HELP));
   const ctx = makeCtx(io, io.client ?? KanbanClientLive);
-  const program = Command.runWith(buildProgram(ctx, help), { version })(
-    argv,
-  ).pipe(
+  const program = Command.runWith(buildProgram(ctx, help), {
+    // The library shows this only in its own --version, which is off: see `library`.
+    version: "",
+  })(argv).pipe(
     Effect.catch((error: unknown): OpenEffect<void> => {
       if (!CliError.isCliError(error)) return Effect.fail(error);
       const request = requested(error);
       if (request === "help") return help;
       if (request === "version") return printVersion(ctx, json);
+      const flag = unknownFlag(error);
       return Effect.fail(
         new InvalidInputError(
           argv[0] === "mcp"
             ? "kb mcp takes no flags. Set KB_BOARD and KB_AGENT instead."
-            : "Unknown command or bad arguments. Run kb --help.",
+            : flag !== undefined
+              ? `This command has no flag ${flag}. Run kb --help.`
+              : "Unknown command or bad arguments. Run kb --help.",
         ),
       );
     }),

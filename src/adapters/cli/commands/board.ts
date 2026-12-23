@@ -5,7 +5,7 @@ import { withStoreEnv } from "../../../client/store-env.ts";
 import { confirm } from "../confirm.ts";
 import type { AnyCommand, Ctx, OpenRun } from "../context.ts";
 import { boardDeleteText, okLine } from "../format/text.ts";
-import { globals } from "../globals.ts";
+import { asHolder, globals, onBoard } from "../globals.ts";
 import { holderOf, opt, toNumber } from "../input.ts";
 import { everyTicket } from "../paging.ts";
 
@@ -109,17 +109,22 @@ export const boardCommands = (ctx: Ctx): AnyCommand[] => {
       }),
   );
 
-  const releaseClaims = Command.make("release-claims", globals, (i) =>
-    Effect.gen(function* () {
-      const holder = holderOf(i, ctx.io.env);
-      // Never from KB_BOARD: it stops everybody on the board.
-      const board = opt(i.board);
-      const input = { holder, ...(board !== undefined ? { board } : {}) };
-      const released = yield* use((client) => client.releaseBoardClaims(input));
-      ctx.emit(i.json, released, (v) =>
-        v.map((c) => `Released ${c.ticket_id} (was ${c.holder}).`).join("\n"),
-      );
-    }),
+  const releaseClaims = Command.make(
+    "release-claims",
+    { ...onBoard, ...asHolder },
+    (i) =>
+      Effect.gen(function* () {
+        const holder = holderOf(i, ctx.io.env);
+        // Never from KB_BOARD: it stops everybody on the board.
+        const board = opt(i.board);
+        const input = { holder, ...(board !== undefined ? { board } : {}) };
+        const released = yield* use((client) =>
+          client.releaseBoardClaims(input),
+        );
+        ctx.emit(i.json, released, (v) =>
+          v.map((c) => `Released ${c.ticket_id} (was ${c.holder}).`).join("\n"),
+        );
+      }),
   );
 
   return [create, list, rename, remove, setStaleThreshold, releaseClaims];

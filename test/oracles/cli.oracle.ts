@@ -1,7 +1,8 @@
 /**
- * This oracle owns one promise about the `kb ticket` commands and `kb mcp`: what
- * you type is what happens. It owns `index.ts`, `input.ts`, `program.ts`, `confirm.ts` and `version-command.ts` in
- * `src/adapters/cli`, and the four files with ticket commands in `src/adapters/cli/commands`.
+ * This oracle owns one promise about the command line: what you type is what
+ * happens. It owns `index.ts`, `input.ts`, `program.ts`, `globals.ts`, `confirm.ts`
+ * and `version-command.ts` in `src/adapters/cli`, and the files with commands in
+ * `src/adapters/cli/commands`.
  *
  * ```sh
  * kb ticket create --title x --after OB1-1    # → createTicket({ title: "x", after: "OB1-1" })
@@ -9,29 +10,31 @@
  * kb ticket list --claimed --unclaimed        # → refused: they contradict each other
  * kb ticket create --help                     # → the help, and no ticket
  * kb mcp --board OB1                          # → refused: the server takes KB_BOARD
+ * kb board delete OB1 --board AB1 --yes       # → refused: two boards, and one would be ignored
  * ```
  *
  * Agents write these commands and trust the exit code. A flag that is dropped
  * without an error looks like success, and the agent goes on with a ticket that
  * is not there or is in the wrong place.
  *
- * Command flags: for every ticket command and for `kb mcp`, each flag and value
- * you give takes effect, or the command is refused. Authority: Decision by Hermanet Lay (GitHub
+ * Command flags: for every `kb` command, each flag and value you give takes
+ * effect, or the command is refused. Authority: Decision by Hermanet Lay (GitHub
  * hermanetlay), 2026-12-23; PRD FR25; RFC-0005 §2 to §5.
  *
  * A history is a command with its values, some flags, and sometimes one word
  * too many. The oracle writes the arguments from it, and works out from a table
  * which call to the client those flags ask for. The driver runs the real CLI
- * with a client that writes down each call and answers with a fixed ticket, or
+ * with a client that writes down each call and gives a fixed answer, or
  * refuses. It compares the calls, the exit code, what is printed, the warnings
  * and errors, and the files. What each call then does to the board belongs to
  * the other oracles.
  *
  * Limits: `kb mcp` alone starts the server, which `test/adapters/cli/mcp-words.test.ts`
- * covers. `--board` and `--as` are accepted by every command (RFC-0005 §3), so
- * they are only given to commands that use them. A value that starts with a dash
- * and stands apart from its flag may be refused or used. Text for
- * people must have the ID and values it is about; its other words are free.
+ * covers. `KB_BOARD` and `KB_AGENT` are defaults, not flags: a command without a
+ * use for them ignores them. A refused flag must be named, unless something else
+ * is wrong too. A value that starts with a dash and stands apart
+ * from its flag may be refused or used. Text for people must have the ID and
+ * values it is about; its other words are free.
  */
 import {
   mkdtempSync,
@@ -60,10 +63,15 @@ type Takes = "one" | "many" | "nothing";
 
 type Given = Readonly<Record<string, readonly string[]>>;
 type Input = Readonly<Record<string, unknown>>;
-type Calls = readonly (readonly [operation: string, input: Input])[];
+type Calls = readonly (readonly [
+  operation: string,
+  input: Input | undefined,
+])[];
 
 interface Command {
   readonly args: readonly string[];
+  /** The words given for `args`, where the usual ones do not fit. */
+  readonly words?: readonly string[];
   readonly flags: Readonly<Record<string, Takes>>;
   /** The calls that the flags ask for, or null when they cannot all be followed. */
   readonly calls: (
@@ -94,6 +102,8 @@ const TICKET = {
 const NOT_FOUND = { code: "ticket_not_found", exit: 11 };
 /** An error that nobody planned has no code (RFC-0004 §5). */
 const BROKEN = { exit: 1 };
+/** With this, people can tell a bug in `kb` from a refusal. */
+const BUG = "unexpected error";
 const MARKDOWN = "---\ntitle: x\n---\n";
 
 /** `{ to: value }` for a flag that is given, else nothing. */
@@ -316,11 +326,159 @@ const COMMANDS: Readonly<Record<string, Command>> = {
   },
 };
 
+/** A number is passed on as one; other text goes on as it is, and the core refuses it. */
+const number = (given: Given, flag: string): Input => {
+  const text = given[flag]?.[0];
+  if (text === undefined) return {};
+  return { [flag]: /^\d+$/.test(text) ? Number(text) : text };
+};
+
+/** `true` or `false`. Null when the flag says anything else. */
+const autoRelease = (given: Given): Input | null => {
+  const text = given["auto-release"]?.[0];
+  if (text === undefined) return {};
+  return text === "true" || text === "false"
+    ? { auto_release: text === "true" }
+    : null;
+};
+
+/** A command on a whole board: its input, and the board that is named. */
+const onBoard = (
+  operation: string,
+  args: readonly string[],
+  flags: Command["flags"],
+  input: (args: readonly string[], given: Given) => Input | null,
+): Command => ({
+  args,
+  flags: { board: "one", ...flags },
+  calls: (words, given, env) => {
+    const asked = input(words, given);
+    return asked && [[operation, { ...asked, ...boardOf(given, env) }]];
+  },
+});
+
+/** The commands outside `kb ticket`. Those above are `kb ticket` commands. */
+const OTHERS: Readonly<Record<string, Command>> = {
+  "board create": {
+    args: ["name"],
+    flags: {},
+    calls: ([name]) => [["createBoard", { name }]],
+  },
+  "board list": {
+    args: [],
+    flags: {},
+    calls: () => [["listBoards", undefined]],
+  },
+  "board rename": {
+    args: ["board", "name"],
+    flags: {},
+    calls: ([board, name]) => [["renameBoard", { board, name }]],
+  },
+  "board delete": {
+    args: ["board"],
+    words: ["ob1"],
+    flags: { yes: "nothing" },
+    calls: ([board]) => [["deleteBoard", { board }]],
+  },
+  "board set-stale-threshold": {
+    args: ["board", "minutes"],
+    words: ["OB1", "25"],
+    flags: {},
+    calls: ([board]) => [["setStaleThreshold", { board, minutes: 25 }]],
+  },
+  "board release-claims": {
+    args: [],
+    flags: { board: "one", as: "one" },
+    calls: (_args, given, env) => {
+      const holder = given.as?.[0] ?? env.agent;
+      // `KB_BOARD` is not enough for this one (release-claims.oracle.ts).
+      return holder
+        ? [["releaseBoardClaims", { holder, ...one(given, "board") }]]
+        : null;
+    },
+  },
+  "column list": onBoard("listColumns", [], {}, () => ({})),
+  "column add": onBoard(
+    "addColumn",
+    ["name"],
+    { position: "one", "auto-release": "one" },
+    ([name], given) => {
+      const released = autoRelease(given);
+      return released && { name, ...number(given, "position"), ...released };
+    },
+  ),
+  "column rename": onBoard(
+    "renameColumn",
+    ["column", "name"],
+    {},
+    ([column, name]) => ({ column, name }),
+  ),
+  "column remove": onBoard(
+    "removeColumn",
+    ["column"],
+    { "move-to": "one" },
+    ([column], given) => ({ column, ...one(given, "move-to", "move_to") }),
+  ),
+  "column reorder": onBoard(
+    "reorderColumn",
+    ["column"],
+    { before: "one", after: "one", position: "one" },
+    ([column], given) => ({
+      column,
+      ...one(given, "before"),
+      ...one(given, "after"),
+      ...number(given, "position"),
+    }),
+  ),
+  "column set-flags": onBoard(
+    "setColumnFlags",
+    ["column"],
+    { "auto-release": "one" },
+    ([column], given) => {
+      const released = autoRelease(given);
+      return released && { column, ...released };
+    },
+  ),
+  "reltype list": onBoard("listRelTypes", [], {}, () => ({})),
+  "reltype add": onBoard(
+    "addRelType",
+    ["id", "inverse"],
+    { name: "one" },
+    ([id, inverse], given) => ({
+      id,
+      inverse,
+      name: id,
+      ...one(given, "name"),
+    }),
+  ),
+  "reltype remove": onBoard("removeRelType", ["id"], {}, ([id]) => ({ id })),
+  "tag list": onBoard("listTags", [], {}, () => ({})),
+  "tag delete": onBoard(
+    "deleteTag",
+    ["tag"],
+    { "replace-with": "one" },
+    ([tag], given) => ({ tag, ...one(given, "replace-with", "replace_with") }),
+  ),
+};
+
+/** `kb migrate` is reserved: it says so, and never calls the client. */
+const RESERVED: Readonly<Record<string, Command>> = {
+  migrate: { args: [], flags: {}, calls: () => [] },
+};
+
+/** These ask first, on a terminal and without `--yes` (FR10). */
+const ASKS = ["purge", "board delete"];
+
 /** `--force` is about the file of `--to`, and `--json` is about what is printed. */
 const clashesWithFile = (given: Given) =>
   given.to ? given.json !== undefined : given.force !== undefined;
 
-const NAMES = Object.keys(COMMANDS);
+const ALL: Readonly<Record<string, Command>> = {
+  ...COMMANDS,
+  ...OTHERS,
+  ...RESERVED,
+};
+const NAMES = Object.keys(ALL);
 /** These print markdown, unless `--json` is given. */
 const MARKDOWN_COMMANDS = ["export", "template"];
 
@@ -343,6 +501,8 @@ const VALUES = [
   "--json",
   "--wizard",
   "- item",
+  "true",
+  "false",
 ] as const;
 
 const EXTRAS = [
@@ -370,8 +530,8 @@ interface History {
   readonly extra: (typeof EXTRAS)[number] | null;
   readonly env: Env;
   readonly tty: boolean;
-  /** The client refuses its first call, or breaks. */
-  readonly fails: "refuses" | "breaks" | null;
+  /** The client refuses its first call, or breaks; or the board vanishes between two calls. */
+  readonly fails: "refuses" | "breaks" | "vanishes" | null;
   /** What the person types when `purge` asks. */
   readonly reply: (typeof REPLIES)[number];
   /** Only these words, with no command: `kb`, or `kb ticket`. */
@@ -413,6 +573,8 @@ interface Plan {
 }
 
 const ARGS = ["OB1-1", "blocks", "OB1-2"];
+/** Every command knows `--json`; the others are refused where they have no use. */
+const NOT_ALWAYS_USED = { board: "one", as: "one" } as const;
 const PATHS = ["a file", "-", "no such file"];
 const NEW_PATHS = ["a new file", "a file"];
 
@@ -422,14 +584,18 @@ const resolve = (history: History): Plan => {
       ? history
       : { ...history, flags: [], extra: null, bare: null };
   const name = pick(NAMES, h.command);
-  const { args: names, flags } = COMMANDS[name] as Command;
-  const args = ARGS.slice(0, names.length);
-  const known = { json: "nothing", ...flags } as Record<string, Takes>;
+  const { args: names, words = ARGS, flags } = ALL[name] as Command;
+  const args = words.slice(0, names.length);
+  const known = {
+    json: "nothing",
+    ...flags,
+    ...NOT_ALWAYS_USED,
+  } as Record<string, Takes>;
   const argv =
     h.server !== null
       ? ["mcp", ...h.server.flatMap((word) => word.split(" "))]
       : h.bare === null
-        ? ["ticket", name, ...args]
+        ? [...(name in COMMANDS ? ["ticket", name] : name.split(" ")), ...args]
         : h.bare === "kb"
           ? []
           : [h.bare];
@@ -500,7 +666,10 @@ const refusal = (
   exit,
   result: "nothing",
   printed: null,
-  stderr: [...calls.map(() => LOGGED), json ? fields : "a sentence"],
+  stderr: [
+    ...calls.map(() => LOGGED),
+    json ? fields : exit === BROKEN.exit ? BUG : "a sentence",
+  ],
   calls,
   files: FILES,
 });
@@ -511,7 +680,7 @@ const agrees = (reply: History["reply"]) => /^y(es)?\s*$/i.test(reply ?? "");
 
 /** What the call gave, as the JSON of the command, and the words that text must have. */
 const printedBy = (
-  { name, args, given, reply }: Plan,
+  { name, args, given, reply, fails }: Plan,
   json: boolean,
 ): readonly [value: unknown, words: readonly string[]] => {
   switch (name) {
@@ -548,6 +717,58 @@ const printedBy = (
               ...(agrees(reply) ? [] : ["Cancelled"]),
             ],
       ];
+    case "board create":
+      return [BOARD_MADE, ["OB1"]];
+    case "board list":
+      return [BOARDS, BOARDS.flatMap((b) => [b.id, b.name])];
+    case "board rename":
+      return [BOARD_RENAMED, ["OB1", "Oracle Board"]];
+    case "board delete":
+      return [
+        BOARD_GONE,
+        given.yes || json
+          ? ["OB1"]
+          : [
+              "OB1",
+              ...(fails === "vanishes" ? [] : ["Oracle Board"]),
+              "Delete? [y/N]",
+              ...(agrees(reply) ? [] : ["Cancelled"]),
+            ],
+      ];
+    case "board set-stale-threshold":
+      return [THRESHOLD, ["OB1", "25"]];
+    case "board release-claims":
+      return [[RECORD], [RECORD.ticket_id, RECORD.holder]];
+    case "column list":
+    case "column reorder":
+      return [
+        [{ ...COLUMN, auto_release: true }],
+        name === "column list"
+          ? [COLUMN.id, COLUMN.name, "auto-release"]
+          : [args[0] as string],
+      ];
+    case "column add":
+    case "column set-flags":
+      return [{ ...COLUMN, auto_release: true }, [COLUMN.id]];
+    case "column rename":
+      return [COLUMN_RENAMED, [COLUMN.id, COLUMN.name]];
+    case "column remove":
+      return [COLUMN_GONE, [COLUMN.id]];
+    case "reltype list":
+      return [[RELTYPE], [RELTYPE.id, RELTYPE.inverse]];
+    case "reltype add":
+      return [RELTYPE, [RELTYPE.id]];
+    case "reltype remove":
+      return [{ id: RELTYPE.id }, [RELTYPE.id]];
+    case "tag list":
+      return [[TAG], [TAG.name, String(TAG.tickets)]];
+    case "tag delete":
+      // Which tickets were changed, or else that the tag is gone.
+      return given["replace-with"]
+        ? [[TICKET], [TICKET.id]]
+        : [[], [args[0] as string]];
+    case "migrate":
+      return [null, ["kb migrate is not available"]];
     case "export":
     case "template":
       return [{ text: MARKDOWN }, []];
@@ -557,6 +778,12 @@ const printedBy = (
       return [TICKET, [TICKET.id]];
   }
 };
+
+/** The flags that this command has no use for. */
+const uselessOf = ({ name, given }: Plan): readonly string[] =>
+  Object.keys(given).filter(
+    (f) => f !== "json" && !(f in (ALL[name] as Command).flags),
+  );
 
 /** The results that fit, best first. */
 const model = (plan: Plan): readonly Result[] => {
@@ -592,12 +819,29 @@ const model = (plan: Plan): readonly Result[] => {
   if (extra === "--version") return [shown("version"), ...maybe];
   if (extra !== null) return [refused, ...maybe];
   if (plan.bare !== null) return [shown("help")];
-  const asked = plan.twice
-    ? null
-    : (COMMANDS[name] as Command).calls(args, given, env);
+  const { calls } = ALL[name] as Command;
+  const useless = uselessOf(plan).length > 0;
+  const asked = plan.twice || useless ? null : calls(args, given, env);
   if (asked === null) return [refused, ...maybe];
+  if (name in RESERVED) {
+    const fields = { code: "not_available", exit: 9, command: name };
+    const [, printed] = printedBy(plan, json);
+    return [{ ...refusal(fields, json), result: "text", printed }];
+  }
   return [works(plan, asked, json), ...maybe];
 };
+
+/** What `board delete` reads to show it; its words are owned by board-delete.oracle.ts. */
+const whatTheBoardHas = (board: string): Calls => [
+  ...[{}, { archived: true }].flatMap((which) => {
+    const input = { board, limit: 200, ...which };
+    return [
+      ["listTickets", input],
+      ["listTickets", { ...input, cursor: NEXT }],
+    ] as const;
+  }),
+  ["listBoards", undefined],
+];
 
 /** A command that calls the client. */
 const works = (plan: Plan, asked: Calls, json: boolean): Result => {
@@ -610,21 +854,26 @@ const works = (plan: Plan, asked: Calls, json: boolean): Result => {
       ["listTickets", { ...calls[0][1], cursor: NEXT, limit: 200 }],
     ];
   let agreed = true;
-  if (name === "purge" && !given.yes) {
+  if (ASKS.includes(name) && !given.yes) {
     // The question would end up inside the JSON.
     if (json)
       return refusal(
         {
           code: "confirmation_required",
           exit: 5,
-          command: `kb ticket purge ${args[0]} --yes`,
+          command: `kb ${name === "purge" ? "ticket purge" : name} ${args[0]} --yes`,
         },
         json,
       );
     agreed = agrees(plan.reply);
-    calls = [["getTicket", { id: args[0] }], ...(agreed ? calls : [])];
+    calls = [
+      ...(name === "purge"
+        ? ([["getTicket", { id: args[0] }]] as const)
+        : whatTheBoardHas(args[0] as string)),
+      ...(agreed ? calls : []),
+    ];
   }
-  if (plan.fails !== null)
+  if (plan.fails === "refuses" || plan.fails === "breaks")
     return refusal(
       plan.fails === "refuses" ? NOT_FOUND : BROKEN,
       json,
@@ -662,11 +911,24 @@ const IGNORED = "a key of the file is ignored";
 const HISTORY = [
   { at: "2026-01-01", action: "claim", holder: "ann", performed_by: "ann" },
 ];
+const BOARD_MADE = { board_id: "OB1", created: "2026-01-01" };
+const OTHER_BOARD = { id: "AB1", name: "Another Board" };
+const BOARDS = [OTHER_BOARD, { id: "OB1", name: "Oracle Board" }];
+const BOARD_RENAMED = { board_id: "OB1", name: "Oracle Board" };
+const BOARD_GONE = { board_id: "OB1" };
+const THRESHOLD = { board: "OB1", stale_threshold_minutes: 25 };
+/** The store keeps a number for a flag; the answer says true or false. */
+const COLUMN = { id: "ready", name: "Ready", position: 4, auto_release: 1 };
+const COLUMN_RENAMED = { id: "ready", name: "Ready" };
+const COLUMN_GONE = { column: "ready" };
+const RELTYPE = { id: "mirrors", name: "Mirror", inverse: "mirrored-by" };
+const TAG = { name: "red", tickets: 31 };
 const RECORD = { ticket_id: "OB1-7", holder: "ann" };
 const LINK = { from: "OB1-7", type: "relates-to", to: "OB1-8" };
 
 /** One line of stderr. A sentence for people is not compared. */
 const lineOf = (line: string): unknown => {
+  if (line.startsWith(`${BUG}: `)) return BUG;
   for (const warning of [LOGGED, IGNORED])
     if (line === warning || line === `warning: ${warning}`) return warning;
   try {
@@ -720,6 +982,23 @@ const ANSWERS: Readonly<Record<string, (input: Input) => unknown>> = {
   ticketTemplate: () => MARKDOWN,
   createFromMarkdown: () => ({ ticket: TICKET, warnings: [IGNORED] }),
   updateFromMarkdown: () => ({ ticket: TICKET, warnings: [IGNORED] }),
+  createBoard: () => BOARD_MADE,
+  listBoards: () => BOARDS,
+  renameBoard: () => BOARD_RENAMED,
+  deleteBoard: () => BOARD_GONE,
+  setStaleThreshold: () => THRESHOLD,
+  releaseBoardClaims: () => [RECORD],
+  listColumns: () => [COLUMN],
+  addColumn: () => COLUMN,
+  renameColumn: () => COLUMN_RENAMED,
+  removeColumn: () => COLUMN_GONE,
+  reorderColumn: () => [COLUMN],
+  setColumnFlags: () => COLUMN,
+  listRelTypes: () => [RELTYPE],
+  addRelType: () => RELTYPE,
+  removeRelType: () => ({ id: RELTYPE.id }),
+  listTags: () => [TAG],
+  deleteTag: ({ replace_with }) => (replace_with === undefined ? [] : [TICKET]),
   schemaStatus: ({ sqlite }) => ({
     stored: STATUS.schema.stored,
     expected: STATUS.schema.expected,
@@ -752,14 +1031,19 @@ const driver = async (
           if (plan.fails === "breaks") throw new Error("a bug in the core");
           if (plan.fails === "refuses")
             return yield* Effect.fail(new TicketNotFound({ id: "OB1-1" }));
-          return answer;
+          return plan.fails === "vanishes" &&
+            plan.name === "board delete" &&
+            operation === "listBoards"
+            ? [OTHER_BOARD]
+            : answer;
         }),
     });
     let stdout = "";
     let stderr = "";
     // Text can come in pieces.
-    const stdin =
-      plan.name === "purge" ? [plan.reply] : ["text of", " stdin", null];
+    const stdin = ASKS.includes(plan.name)
+      ? [plan.reply]
+      : ["text of", " stdin", null];
     const { board, agent } = plan.env;
     const exit = await run([...plan.argv], {
       stdout: (text) => {
@@ -803,6 +1087,10 @@ const driver = async (
           .map(lineOf),
       });
     }
+    observe("the refused flag", {
+      named: uselessOf(plan).some((f) => stderr.includes(`--${f}`)),
+      nonsense: /undefined|null/.test(stderr),
+    });
     const kind = kindOf(stdout);
     const [, words] = printedBy(plan, false);
     observe("result", {
@@ -814,9 +1102,9 @@ const driver = async (
           : kind === "version"
             ? STATUS_WORDS.filter((word) => stdout.includes(word))
             : kind === "text"
-              ? // Saying that nothing was deleted counts, also when it is wrong.
-                [...new Set([...words, "Cancelled"])].filter((word) =>
-                  stdout.includes(word),
+              ? // These two count also when they are wrong.
+                [...new Set([...words, "Cancelled", OTHER_BOARD.name])].filter(
+                  (word) => stdout.includes(word),
                 )
               : null,
       stderr: stderr.split("\n").filter(Boolean).map(lineOf),
@@ -849,7 +1137,13 @@ const typed = (
   ])[],
   choice: Partial<History> = {},
 ): History => {
-  const known = ["json", ...Object.keys((COMMANDS[name] as Command).flags)];
+  const known = [
+    ...new Set([
+      "json",
+      ...Object.keys((ALL[name] as Command).flags),
+      ...Object.keys(NOT_ALWAYS_USED),
+    ]),
+  ];
   return {
     command: NAMES.indexOf(name),
     flags: flags.map(([flag, value, joined = false]) => ({
@@ -881,15 +1175,19 @@ const reached = (plan: Plan): string[] => {
   if (plan.bare !== null) return [`only ${plan.bare}`];
   if (plan.server !== null) return plan.server.map((word) => `kb mcp ${word}`);
   return [
-    first?.exit ? `${plan.name}, refused` : plan.name,
+    first?.exit && first.result === "nothing"
+      ? `${plan.name}, refused`
+      : plan.name,
     ...(first?.exit === NOT_FOUND.exit ? ["the client refuses"] : []),
     ...(first?.exit === BROKEN.exit ? ["the client breaks"] : []),
-    ...(first?.calls[1]?.[0] === "purgeTicket" ? ["purge, agreed"] : []),
-    ...(first?.calls[0]?.[0] === "getTicket" &&
-    plan.name === "purge" &&
-    first.calls.length === 1 &&
-    plan.fails === null
-      ? ["purge, not agreed"]
+    ...(ASKS.includes(plan.name) && first?.exit === 0 && !given.yes
+      ? [`${plan.name}, ${agrees(plan.reply) ? "agreed" : "not agreed"}`]
+      : []),
+    ...(first?.exit === INVALID.exit &&
+    Object.keys(given).some(
+      (f) => f in NOT_ALWAYS_USED && !(f in (ALL[plan.name] as Command).flags),
+    )
+      ? ["a flag without a use"]
       : []),
     ...(given.to?.[0] === "a file" ? ["a file that is there"] : []),
     ...(plan.dashed ? ["a value with a dash"] : []),
@@ -912,8 +1210,11 @@ const trying = (name: string, history: History) => ({
 
 /** Every flag by itself, with every kind of value, and next to `--from`. */
 const EVERY_FLAG = NAMES.flatMap((name) =>
-  Object.entries((COMMANDS[name] as Command).flags).flatMap(([flag, takes]) => {
-    const yes = name === "purge" && flag !== "yes" ? [["yes"] as const] : [];
+  Object.entries<Takes>({
+    ...(ALL[name] as Command).flags,
+    ...NOT_ALWAYS_USED,
+  }).flatMap(([flag, takes]) => {
+    const yes = ASKS.includes(name) && flag !== "yes" ? [["yes"] as const] : [];
     const values =
       takes === "nothing"
         ? [undefined]
@@ -921,8 +1222,12 @@ const EVERY_FLAG = NAMES.flatMap((name) =>
           ? PATHS
           : flag === "to"
             ? NEW_PATHS
-            : ["x", "", "blocks:OB1-1", "a:b:c", "25"];
-    const from = "from" in (COMMANDS[name] as Command).flags && flag !== "from";
+            : flag in NOT_ALWAYS_USED && !(flag in (ALL[name] as Command).flags)
+              ? ["x", ""]
+              : flag === "auto-release"
+                ? ["true", "false", "x", ""]
+                : ["x", "", "blocks:OB1-1", "a:b:c", "25"];
+    const from = "from" in (ALL[name] as Command).flags && flag !== "from";
     return [
       ...values.map((value, i) =>
         trying(
@@ -953,6 +1258,12 @@ oracleProperty({
     "src/adapters/cli/program.ts",
     "src/adapters/cli/confirm.ts",
     "src/adapters/cli/version-command.ts",
+    "src/adapters/cli/globals.ts",
+    "src/adapters/cli/commands/board.ts",
+    "src/adapters/cli/commands/column.ts",
+    "src/adapters/cli/commands/migrate.ts",
+    "src/adapters/cli/commands/reltype.ts",
+    "src/adapters/cli/commands/tag.ts",
     "src/adapters/cli/commands/ticket-claim.ts",
     "src/adapters/cli/commands/ticket-md.ts",
     "src/adapters/cli/commands/ticket-read.ts",
@@ -960,18 +1271,18 @@ oracleProperty({
   ],
   law: {
     statement:
-      "For every ticket command and for `kb mcp`, each flag and value you give takes effect, or the command is refused.",
+      "For every `kb` command, each flag and value you give takes effect, or the command is refused.",
     authority:
       "Decision by Hermanet Lay (GitHub hermanetlay), 2026-12-23. PRD FR25; RFC-0005 §2 to §5.",
     limits:
-      "kb mcp alone starts the server and is not run here. --board and --as are only given to commands that use them. A value that starts with a dash and stands apart from its flag may be refused or used. Text for people is only checked for the values it is about.",
+      "kb mcp alone starts the server and is not run here. KB_BOARD and KB_AGENT are defaults, not flags, and may be ignored. A value that starts with a dash and stands apart from its flag may be refused or used. Text for people is only checked for the values it is about.",
   },
   histories: {
     arbitrary: fc.record<History>({
       command: fc.nat({ max: NAMES.length - 1 }),
       flags: fc.array(
         fc.record<FlagChoice>({
-          flag: fc.nat({ max: 12 }),
+          flag: fc.nat({ max: 13 }),
           value: fc.nat({ max: VALUES.length - 1 }),
           joined: fc.boolean(),
         }),
@@ -983,7 +1294,9 @@ oracleProperty({
         agent: fc.constantFrom(null, "", "me"),
       }),
       tty: fc.boolean(),
-      fails: fc.option(fc.constantFrom("refuses", "breaks"), { freq: 9 }),
+      fails: fc.option(fc.constantFrom("refuses", "breaks", "vanishes"), {
+        freq: 9,
+      }),
       reply: fc.constantFrom(...REPLIES),
       bare: fc.option(fc.constantFrom(...BARE), { freq: 19 }),
       server: fc.option(
@@ -1006,8 +1319,8 @@ oracleProperty({
       "all with a limit",
       "the client refuses",
       "the client breaks",
-      "purge, agreed",
-      "purge, not agreed",
+      ...ASKS.flatMap((name) => [`${name}, agreed`, `${name}, not agreed`]),
+      "a flag without a use",
       "a file that is there",
       ...BARE.map((word) => `only ${word}`),
       ...SERVER_WORDS.map((word) => `kb mcp ${word}`),
@@ -1017,7 +1330,7 @@ oracleProperty({
       ...EVERY_FLAG,
       ...NAMES.flatMap((name) =>
         [false, true].flatMap((tty) => {
-          const flags = name === "purge" ? [["yes"] as const] : [];
+          const flags = ASKS.includes(name) ? [["yes"] as const] : [];
           return [
             trying(
               `${name}, ${tty ? "on a terminal" : "piped"}`,
@@ -1034,10 +1347,12 @@ oracleProperty({
           ];
         }),
       ),
-      ...REPLIES.map((reply) =>
-        trying(
-          `purge, answered with ${JSON.stringify(reply)}`,
-          typed("purge", [], { tty: true, reply }),
+      ...ASKS.flatMap((name) =>
+        REPLIES.map((reply) =>
+          trying(
+            `${name}, answered with ${JSON.stringify(reply)}`,
+            typed(name, [], { tty: true, reply }),
+          ),
         ),
       ),
       ...["export", "template"].map((name) =>
@@ -1084,15 +1399,25 @@ oracleProperty({
           typed(name, [], { env: { board: "", agent: null } }),
         ),
       ),
+      ...ASKS.map((name) =>
+        trying(
+          `${name} on a terminal, with --json`,
+          typed(name, [["json"]], { tty: true, reply: "y\n" }),
+        ),
+      ),
       trying(
-        "purge on a terminal, with --json",
-        typed("purge", [["json"]], { tty: true, reply: "y\n" }),
+        "board delete, and the board vanishes before the question",
+        typed("board delete", [], {
+          tty: true,
+          reply: "y\n",
+          fails: "vanishes",
+        }),
       ),
       ...NAMES.map((name) => ({
         name: `${name}, as JSON`,
         enters: [name],
         build: (): History =>
-          typed(name, name === "purge" ? [["yes"], ["json"]] : [["json"]]),
+          typed(name, ASKS.includes(name) ? [["yes"], ["json"]] : [["json"]]),
       })),
       ...(["--help", "-h", "--version"] as const).map((value) => ({
         name: `${value} as the value of --body`,
@@ -1195,6 +1520,10 @@ oracleProperty({
           ["body", "two words"],
         ]),
       },
+      {
+        name: "a flag without a use",
+        history: typed("board delete", [["yes"], ["board", "x", true]]),
+      },
     ],
   },
   resolve,
@@ -1212,6 +1541,18 @@ oracleProperty({
       });
       if (wrong) return wrong;
     }
+    // A person who reads "bad arguments" still has to find out which one.
+    const words = differs(
+      "the refused flag",
+      LAW,
+      seen(trace, "the refused flag"),
+      {
+        named: uselessOf(plan).length > 0,
+        nonsense: false,
+      },
+    );
+    if (words && !(plan.dashed || plan.twice || plan.extra !== null))
+      return words;
     const got = seen(trace, "result");
     const same = fits.find(
       (fit) => differs("result", LAW, got, fit) === undefined,
@@ -1231,6 +1572,17 @@ oracleProperty({
             calls: [["createTicket", { title: "x" }]],
           },
         })),
+    },
+    {
+      name: "the refused flag is not named",
+      law: LAW,
+      history: { fixed: "a flag without a use" },
+      corrupt: (trace: Trace) =>
+        trace.map((o) =>
+          o.checkpoint === "the refused flag"
+            ? { ...o, value: { named: false, nonsense: false } }
+            : o,
+        ),
     },
     {
       name: "the help is shown instead",

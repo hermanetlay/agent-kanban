@@ -7,13 +7,13 @@ import {
   claimOkText,
   releaseOkText,
 } from "../format/text.ts";
-import { globals } from "../globals.ts";
+import { asHolder, globals } from "../globals.ts";
 import { holderOf } from "../input.ts";
 
 const claimCommands = (ctx: Ctx) => {
   const claim = Command.make(
     "claim",
-    { ...globals, id: Argument.String("id") },
+    { ...asHolder, id: Argument.String("id") },
     (i) =>
       Effect.gen(function* () {
         const holder = holderOf(i, ctx.io.env);
@@ -27,7 +27,7 @@ const claimCommands = (ctx: Ctx) => {
   const release = Command.make(
     "release",
     {
-      ...globals,
+      ...asHolder,
       id: Argument.String("id"),
       force: Flag.Boolean("force").pipe(Flag.withDefault(false)),
     },

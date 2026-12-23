@@ -4,7 +4,7 @@ import { Argument, Command, Flag } from "effect/cli";
 import type { AnyCommand, Ctx } from "../context.ts";
 import { InvalidInputError } from "../format/errors.ts";
 import { ticketListText, ticketOneText } from "../format/text.ts";
-import { globals } from "../globals.ts";
+import { globals, onBoard } from "../globals.ts";
 import { boardOf, opt, toNumber } from "../input.ts";
 import { everyTicket, type ListInput } from "../paging.ts";
 
@@ -25,7 +25,7 @@ interface ListFlags {
 }
 
 const listFlags = {
-  ...globals,
+  ...onBoard,
   column: Flag.optional(Flag.String("column")),
   tag: Flag.String("tag").pipe(Flag.atLeast(0)),
   claimed: Flag.Boolean("claimed").pipe(Flag.withDefault(false)),
