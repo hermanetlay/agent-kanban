@@ -1,7 +1,9 @@
 /**
- * This oracle owns two promises about ranks: a ticket is listed where the call
- * put it, and its rank stays short when it goes to the top or the bottom of a
- * column. It owns `src/core/ranks.ts` and `src/core/tickets.ts#rankBeforeOrAfter`.
+ * This oracle owns three promises about ranks: a ticket is listed where the call
+ * put it, its rank stays short when it goes to the top or the bottom of a
+ * column, and moving it leaves every other rank alone. It owns
+ * `src/core/ranks.ts`, and `rankBeforeOrAfter`, `move` and `moveInTx` in
+ * `src/core/tickets.ts`.
  *
  * ```ts
  * create({ title, column }) // → at the top of the column, with a rank of at most 6 characters when the column was empty
@@ -45,7 +47,14 @@
  * still one short word; a run over old-code ranks may leave them long, because
  * ranks are not rewritten.
  *
- * Neither model computes a rank. For placement, the model keeps one plain list
+ * Only the moved ticket changes: for every move, every other ticket keeps its
+ * rank. Authority: PRD FR9 and RFC-0002 §4, approved as a law by Hermanet Lay
+ * (GitHub hermanetlay), 2026-12-23. An agent that remembers a rank, or a list
+ * that is being read, stays right when somebody else moves a ticket. The model
+ * names the tickets that exist and did not move; the check compares their ranks
+ * just before and just after the move, archived tickets included.
+ *
+ * No model computes a rank. For placement, the model keeps one plain list
  * of tickets per column, and the check compares it after every action with what
  * `list` returns. Histories narrow one gap 20 times, and start from ranks of
  * before the fix, because that is where two ranks come closest.
@@ -63,7 +72,7 @@
  * within the bound even when every step halves the space.
  *
  * Limits: repeated inserts between the same two tickets still lengthen ranks
- * (pinned by TC-RNK-005). Whether a move leaves other tickets' ranks alone, the
+ * (pinned by TC-RNK-005). The
  * order of the columns, page boundaries and the order of archived tickets are
  * not checked. The short-ranks histories reach runs of a few hundred actions; the 100,000-step claim is
  * checked directly on `rankBetween` in `test/unit/ranks.test.ts`. Ranks are never
@@ -950,6 +959,253 @@ const PLACEMENT_STATES = [
   "a new top and bottom over old ranks",
 ] as const;
 
+const PLACEMENT_HISTORIES = [
+  {
+    name: "20 creates just above one ticket, then 20 just below another",
+    enters: [
+      "20 creates into one gap",
+      "create before a ticket",
+      "create after a ticket",
+    ],
+    build: (): PlacementHistory => ({
+      start: "empty",
+      ops: [
+        op("create", { times: 2 }),
+        op("create", { near: "before", neighbour: 0, times: 20 }),
+        op("create", { near: "after", neighbour: 1, times: 20 }),
+      ],
+    }),
+  },
+  {
+    name: "creates into every gap between old ranks",
+    enters: ["create before a ticket", "create after a ticket"],
+    build: (): PlacementHistory => ({
+      start: "old ranks",
+      ops: [0, 1, 2, 3, 4, 5].flatMap((neighbour) => [
+        op("create", { near: "before", neighbour, times: 8 }),
+        op("create", { near: "after", neighbour, times: 8 }),
+      ]),
+    }),
+  },
+  {
+    name: "a new top and a new bottom over old ranks",
+    enters: [
+      "a new top and bottom over old ranks",
+      "move to the bottom of its own column",
+    ],
+    build: (): PlacementHistory => ({
+      start: "old ranks",
+      ops: [
+        op("create", { times: 3 }),
+        op("move", { ticket: 2, times: 3 }),
+        op("move", { ticket: 3 }),
+      ],
+    }),
+  },
+  // A rank that ended in 0 would leave no room just above it. These two
+  // step to where one would appear, then insert twice into that spot.
+  {
+    name: "inserts above a ticket that stepped down past a round rank",
+    enters: ["archive", "create after a ticket"],
+    build: (): PlacementHistory => ({
+      start: "empty",
+      ops: [
+        op("create", { times: 2 }),
+        op("move", { ticket: 1 }),
+        op("archive", { ticket: 0 }),
+        op("create", { times: 2 }),
+        op("create", { near: "after", neighbour: 2 }),
+        op("create", { near: "after", neighbour: 3 }),
+      ],
+    }),
+  },
+  {
+    name: "inserts below the top after 20 creates",
+    enters: ["create after a ticket"],
+    build: (): PlacementHistory => ({
+      start: "empty",
+      ops: [
+        op("create", { times: 20 }),
+        op("create", { near: "after", neighbour: 19 }),
+        op("create", { near: "after", neighbour: 20 }),
+      ],
+    }),
+  },
+  {
+    name: "moves next to a neighbour, within a column and across columns",
+    enters: [
+      "move before a ticket",
+      "move after a ticket",
+      "move to another column",
+    ],
+    build: (): PlacementHistory => ({
+      start: "empty",
+      ops: [
+        op("create", { times: 4 }),
+        op("create", { column: 1, times: 2 }),
+        op("move", { ticket: 0, near: "before", neighbour: 2 }),
+        op("move", { ticket: 3, near: "after", neighbour: 0 }),
+        op("move", { ticket: 1, column: 1, near: "before", neighbour: 0 }),
+        op("move", { ticket: 2, column: 1 }),
+      ],
+    }),
+  },
+  {
+    name: "an archived neighbour, column changes and a removed column",
+    enters: [
+      "archive",
+      "add, rename or reorder a column",
+      "remove a column that holds tickets",
+    ],
+    build: (): PlacementHistory => ({
+      start: "empty",
+      ops: [
+        op("create", { times: 4 }),
+        op("create", { column: 1, times: 3 }),
+        op("archive", { ticket: 2 }),
+        op("create", { near: "after", neighbour: 2 }),
+        op("add column"),
+        op("rename column", { column: 1 }),
+        op("reorder column", { neighbour: 2 }),
+        op("remove column", { column: 0, neighbour: 1 }),
+        op("create", { column: 1 }),
+      ],
+    }),
+  },
+];
+
+const placementReached = (plan: PlacementPlan): string[] => {
+  const out = new Set<(typeof PLACEMENT_STATES)[number]>();
+  const into = new Map<string, number>();
+  let top = false;
+  let bottom = false;
+  for (const action of plan.actions) {
+    if (action.kind === "archive") out.add("archive");
+    else if (action.kind === "remove column") {
+      if (action.holds > 0) out.add("remove a column that holds tickets");
+    } else if (action.kind === "create" || action.kind === "move") {
+      if (action.near !== "none")
+        out.add(`${action.kind} ${action.near} a ticket`);
+      if (action.kind === "move" && action.column !== action.from)
+        out.add("move to another column");
+      if (action.near === "none" && action.column === START_COLUMNS[0]) {
+        if (action.kind === "create") top = true;
+        else bottom = true;
+      }
+      if (
+        action.kind === "move" &&
+        action.near === "none" &&
+        action.column === action.from
+      )
+        out.add("move to the bottom of its own column");
+      if (action.kind === "create" && action.neighbour !== null) {
+        const gap = `${action.near} ${action.neighbour}`;
+        into.set(gap, (into.get(gap) ?? 0) + 1);
+        if (into.get(gap) === 20) out.add("20 creates into one gap");
+      }
+    } else out.add("add, rename or reorder a column");
+  }
+  if (plan.seeds.length && top && bottom)
+    out.add("a new top and bottom over old ranks");
+  return [...out];
+};
+
+/** Makes the calls and looks at the whole board after each one. */
+const placementDriver = (
+  plan: PlacementPlan,
+  observe: (checkpoint: string, value: unknown) => void,
+): Promise<void> =>
+  drive(
+    observe,
+    Effect.gen(function* () {
+      const tickets = yield* Tickets;
+      const boards = yield* Boards;
+      const query = yield* Query;
+      const sql = yield* SqlClient.SqlClient;
+      const ids: string[] = [];
+      /** What a caller sees: each column's tickets in the order listed, and every rank. */
+      const look = (step: number) =>
+        Effect.gen(function* () {
+          const board: Record<string, number[]> = {};
+          const ranks: Record<number, string> = {};
+          for (const archived of [false, true]) {
+            let cursor: string | undefined;
+            do {
+              const page: QueryListResult = yield* query.list({
+                limit: 200,
+                archived,
+                ...(cursor === undefined ? {} : { cursor }),
+              });
+              for (const t of page.tickets) {
+                const ticket = ids.indexOf(t.id);
+                ranks[ticket] = t.rank;
+                if (archived) continue;
+                board[t.column] ??= [];
+                board[t.column]?.push(ticket);
+              }
+              cursor = page.next_cursor;
+            } while (cursor !== undefined);
+          }
+          observe(`board-${step}`, board);
+          observe(`ranks-${step}`, ranks);
+        });
+      for (const [ticket, rank] of plan.seeds.entries()) {
+        const made = yield* tickets.create({
+          title: `Seed ${ticket}`,
+          column: START_COLUMNS[0],
+        });
+        ids[ticket] = made.id;
+        yield* sql.unsafe("update tickets set rank = ? where id = ?", [
+          rank,
+          made.id,
+        ]);
+      }
+      yield* look(0);
+      for (const [i, action] of plan.actions.entries()) {
+        if (action.kind === "create" || action.kind === "move") {
+          const neighbour =
+            action.neighbour === null
+              ? {}
+              : { [action.near]: ids[action.neighbour] as string };
+          if (action.kind === "create")
+            ids[action.ticket] = (yield* tickets.create({
+              title: `Ticket ${action.ticket}`,
+              column: action.column,
+              ...neighbour,
+            })).id;
+          else
+            yield* tickets.move({
+              id: ids[action.ticket] as string,
+              // Leaving the column out means the ticket's own column.
+              ...(action.column === action.from
+                ? {}
+                : { column: action.column }),
+              ...neighbour,
+            });
+        } else if (action.kind === "archive")
+          yield* tickets.archive({ id: ids[action.ticket] as string });
+        else if (action.kind === "add column")
+          yield* boards.addColumn({ name: action.column });
+        else if (action.kind === "rename column")
+          yield* boards.renameColumn({
+            column: action.column,
+            name: action.name,
+          });
+        else if (action.kind === "reorder column")
+          yield* boards.reorderColumn({
+            column: action.column,
+            position: action.position,
+          });
+        else
+          yield* boards.removeColumn({
+            column: action.column,
+            move_to: action.to,
+          });
+        yield* look(i + 1);
+      }
+    }),
+  );
+
 oracleProperty({
   id: "ranks-placement",
   owns: ["src/core/ranks.ts", "src/core/tickets.ts#rankBeforeOrAfter"],
@@ -966,120 +1222,7 @@ oracleProperty({
     runs: 40,
     fixedSeeds: [29],
     states: [...PLACEMENT_STATES],
-    constructed: [
-      {
-        name: "20 creates just above one ticket, then 20 just below another",
-        enters: [
-          "20 creates into one gap",
-          "create before a ticket",
-          "create after a ticket",
-        ],
-        build: (): PlacementHistory => ({
-          start: "empty",
-          ops: [
-            op("create", { times: 2 }),
-            op("create", { near: "before", neighbour: 0, times: 20 }),
-            op("create", { near: "after", neighbour: 1, times: 20 }),
-          ],
-        }),
-      },
-      {
-        name: "creates into every gap between old ranks",
-        enters: ["create before a ticket", "create after a ticket"],
-        build: (): PlacementHistory => ({
-          start: "old ranks",
-          ops: [0, 1, 2, 3, 4, 5].flatMap((neighbour) => [
-            op("create", { near: "before", neighbour, times: 8 }),
-            op("create", { near: "after", neighbour, times: 8 }),
-          ]),
-        }),
-      },
-      {
-        name: "a new top and a new bottom over old ranks",
-        enters: [
-          "a new top and bottom over old ranks",
-          "move to the bottom of its own column",
-        ],
-        build: (): PlacementHistory => ({
-          start: "old ranks",
-          ops: [
-            op("create", { times: 3 }),
-            op("move", { ticket: 2, times: 3 }),
-            op("move", { ticket: 3 }),
-          ],
-        }),
-      },
-      // A rank that ended in 0 would leave no room just above it. These two
-      // step to where one would appear, then insert twice into that spot.
-      {
-        name: "inserts above a ticket that stepped down past a round rank",
-        enters: ["archive", "create after a ticket"],
-        build: (): PlacementHistory => ({
-          start: "empty",
-          ops: [
-            op("create", { times: 2 }),
-            op("move", { ticket: 1 }),
-            op("archive", { ticket: 0 }),
-            op("create", { times: 2 }),
-            op("create", { near: "after", neighbour: 2 }),
-            op("create", { near: "after", neighbour: 3 }),
-          ],
-        }),
-      },
-      {
-        name: "inserts below the top after 20 creates",
-        enters: ["create after a ticket"],
-        build: (): PlacementHistory => ({
-          start: "empty",
-          ops: [
-            op("create", { times: 20 }),
-            op("create", { near: "after", neighbour: 19 }),
-            op("create", { near: "after", neighbour: 20 }),
-          ],
-        }),
-      },
-      {
-        name: "moves next to a neighbour, within a column and across columns",
-        enters: [
-          "move before a ticket",
-          "move after a ticket",
-          "move to another column",
-        ],
-        build: (): PlacementHistory => ({
-          start: "empty",
-          ops: [
-            op("create", { times: 4 }),
-            op("create", { column: 1, times: 2 }),
-            op("move", { ticket: 0, near: "before", neighbour: 2 }),
-            op("move", { ticket: 3, near: "after", neighbour: 0 }),
-            op("move", { ticket: 1, column: 1, near: "before", neighbour: 0 }),
-            op("move", { ticket: 2, column: 1 }),
-          ],
-        }),
-      },
-      {
-        name: "an archived neighbour, column changes and a removed column",
-        enters: [
-          "archive",
-          "add, rename or reorder a column",
-          "remove a column that holds tickets",
-        ],
-        build: (): PlacementHistory => ({
-          start: "empty",
-          ops: [
-            op("create", { times: 4 }),
-            op("create", { column: 1, times: 3 }),
-            op("archive", { ticket: 2 }),
-            op("create", { near: "after", neighbour: 2 }),
-            op("add column"),
-            op("rename column", { column: 1 }),
-            op("reorder column", { neighbour: 2 }),
-            op("remove column", { column: 0, neighbour: 1 }),
-            op("create", { column: 1 }),
-          ],
-        }),
-      },
-    ],
+    constructed: PLACEMENT_HISTORIES,
     bases: 1,
     fixed: [
       {
@@ -1090,124 +1233,8 @@ oracleProperty({
   },
   resolve: resolvePlacement,
   model: placementModel,
-  reached: (plan) => {
-    const out = new Set<(typeof PLACEMENT_STATES)[number]>();
-    const into = new Map<string, number>();
-    let top = false;
-    let bottom = false;
-    for (const action of plan.actions) {
-      if (action.kind === "archive") out.add("archive");
-      else if (action.kind === "remove column") {
-        if (action.holds > 0) out.add("remove a column that holds tickets");
-      } else if (action.kind === "create" || action.kind === "move") {
-        if (action.near !== "none")
-          out.add(`${action.kind} ${action.near} a ticket`);
-        if (action.kind === "move" && action.column !== action.from)
-          out.add("move to another column");
-        if (action.near === "none" && action.column === START_COLUMNS[0]) {
-          if (action.kind === "create") top = true;
-          else bottom = true;
-        }
-        if (
-          action.kind === "move" &&
-          action.near === "none" &&
-          action.column === action.from
-        )
-          out.add("move to the bottom of its own column");
-        if (action.kind === "create" && action.neighbour !== null) {
-          const gap = `${action.near} ${action.neighbour}`;
-          into.set(gap, (into.get(gap) ?? 0) + 1);
-          if (into.get(gap) === 20) out.add("20 creates into one gap");
-        }
-      } else out.add("add, rename or reorder a column");
-    }
-    if (plan.seeds.length && top && bottom)
-      out.add("a new top and bottom over old ranks");
-    return [...out];
-  },
-  driver: (plan, observe) =>
-    drive(
-      observe,
-      Effect.gen(function* () {
-        const tickets = yield* Tickets;
-        const boards = yield* Boards;
-        const query = yield* Query;
-        const sql = yield* SqlClient.SqlClient;
-        const ids: string[] = [];
-        /** What a caller sees: each column's tickets in the order listed. */
-        const look = (checkpoint: string) =>
-          Effect.gen(function* () {
-            const board: Record<string, number[]> = {};
-            let cursor: string | undefined;
-            do {
-              const page: QueryListResult = yield* query.list({
-                limit: 200,
-                ...(cursor === undefined ? {} : { cursor }),
-              });
-              for (const t of page.tickets) {
-                board[t.column] ??= [];
-                board[t.column]?.push(ids.indexOf(t.id));
-              }
-              cursor = page.next_cursor;
-            } while (cursor !== undefined);
-            observe(checkpoint, board);
-          });
-        for (const [ticket, rank] of plan.seeds.entries()) {
-          const made = yield* tickets.create({
-            title: `Seed ${ticket}`,
-            column: START_COLUMNS[0],
-          });
-          ids[ticket] = made.id;
-          yield* sql.unsafe("update tickets set rank = ? where id = ?", [
-            rank,
-            made.id,
-          ]);
-        }
-        yield* look("board-0");
-        for (const [i, action] of plan.actions.entries()) {
-          if (action.kind === "create" || action.kind === "move") {
-            const neighbour =
-              action.neighbour === null
-                ? {}
-                : { [action.near]: ids[action.neighbour] as string };
-            if (action.kind === "create")
-              ids[action.ticket] = (yield* tickets.create({
-                title: `Ticket ${action.ticket}`,
-                column: action.column,
-                ...neighbour,
-              })).id;
-            else
-              yield* tickets.move({
-                id: ids[action.ticket] as string,
-                // Leaving the column out means the ticket's own column.
-                ...(action.column === action.from
-                  ? {}
-                  : { column: action.column }),
-                ...neighbour,
-              });
-          } else if (action.kind === "archive")
-            yield* tickets.archive({ id: ids[action.ticket] as string });
-          else if (action.kind === "add column")
-            yield* boards.addColumn({ name: action.column });
-          else if (action.kind === "rename column")
-            yield* boards.renameColumn({
-              column: action.column,
-              name: action.name,
-            });
-          else if (action.kind === "reorder column")
-            yield* boards.reorderColumn({
-              column: action.column,
-              position: action.position,
-            });
-          else
-            yield* boards.removeColumn({
-              column: action.column,
-              move_to: action.to,
-            });
-          yield* look(`board-${i + 1}`);
-        }
-      }),
-    ),
+  reached: placementReached,
+  driver: placementDriver,
   check: (_plan, trace, expected) => {
     const crash = differs(
       "crash",
@@ -1245,6 +1272,106 @@ oracleProperty({
         trace.map((o) =>
           o.checkpoint === "board-2" ? { ...o, value: { backlog: [1] } } : o,
         ),
+    },
+  ],
+});
+
+// ---------------------------------------------------------------------------
+// Only the moved ticket changes
+// ---------------------------------------------------------------------------
+
+type Ranks = Readonly<Record<string, string>>;
+
+const MOVED_LAW = "only the moved ticket changes";
+
+oracleProperty({
+  id: "ranks-only-the-moved-ticket",
+  owns: ["src/core/tickets.ts#move", "src/core/tickets.ts#moveInTx"],
+  law: {
+    statement: "For every move, every other ticket keeps its rank.",
+    authority:
+      "PRD FR9; RFC-0002 §4. Approved by Hermanet Lay (GitHub hermanetlay), 2026-12-23.",
+    limits:
+      "Moves that are refused are not generated. The other calls in a history only set the board up. One board.",
+  },
+  histories: {
+    arbitrary: placementArb,
+    runs: 40,
+    fixedSeeds: [53],
+    states: [...PLACEMENT_STATES],
+    constructed: PLACEMENT_HISTORIES,
+    bases: 1,
+    fixed: [
+      {
+        name: "a move to the bottom",
+        history: {
+          start: "empty",
+          ops: [op("create", { times: 3 }), op("move", { ticket: 2 })],
+        },
+      },
+    ],
+  },
+  resolve: resolvePlacement,
+  /** For each move, the tickets that exist by then and are not the one moved. */
+  model: (plan) => {
+    const all = plan.seeds.map((_, ticket) => ticket);
+    return plan.actions.flatMap((action, step) => {
+      if (action.kind === "create") all.push(action.ticket);
+      return action.kind === "move"
+        ? [{ step, others: all.filter((t) => t !== action.ticket) }]
+        : [];
+    });
+  },
+  reached: placementReached,
+  driver: placementDriver,
+  check: (_plan, trace, moves) => {
+    const crash = differs("crash", MOVED_LAW, seen(trace, "crash"), undefined);
+    if (crash) return crash;
+    for (const { step, others } of moves) {
+      const of = (at: number) => {
+        const ranks = seen(trace, `ranks-${at}`) as Ranks;
+        return others.map((ticket) => [ticket, ranks[ticket] ?? "missing"]);
+      };
+      const before = of(step);
+      const lost = differs(
+        `ranks-${step}`,
+        MOVED_LAW,
+        before.filter(([, rank]) => rank === "missing"),
+        [],
+      );
+      if (lost) return lost;
+      const changed = differs(
+        `ranks-${step + 1}`,
+        MOVED_LAW,
+        of(step + 1),
+        before,
+      );
+      if (changed) return changed;
+    }
+    return pass;
+  },
+  calibrations: [
+    {
+      name: "a neighbour gets a new rank",
+      law: MOVED_LAW,
+      history: { fixed: "a move to the bottom" },
+      corrupt: (trace) =>
+        trace.map((o) =>
+          o.checkpoint === "ranks-4"
+            ? { ...o, value: { ...(o.value as Ranks), 0: "changed" } }
+            : o,
+        ),
+    },
+    {
+      name: "another ticket disappears",
+      law: MOVED_LAW,
+      history: { fixed: "a move to the bottom" },
+      corrupt: (trace) =>
+        trace.map((o) => {
+          if (o.checkpoint !== "ranks-4") return o;
+          const { 0: _gone, ...rest } = o.value as Ranks;
+          return { ...o, value: rest };
+        }),
     },
   ],
 });
