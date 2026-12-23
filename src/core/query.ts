@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Context, Effect, Layer } from "effect";
 import { effect } from "reylo/effect";
 import {
@@ -93,10 +94,9 @@ const resolveBoard = (board: string | undefined) =>
 
 const requireColumn = (boardId: string, column: string | undefined) =>
   Effect.gen(function* () {
-    if (column === undefined) return null;
+    if (column === undefined) return;
     const found = yield* effect(getColumn, { board_id: boardId, id: column });
     if (found === null) return yield* new ColumnNotFound({ column });
-    return found;
   });
 
 const canonicalTags = (
@@ -132,6 +132,7 @@ const resolveLinkTypes = (
     );
   });
 
+/** The list a cursor belongs to: the board and the filters. */
 interface CursorScope {
   readonly board: string;
   readonly column: string | null;
@@ -143,111 +144,38 @@ interface CursorScope {
   readonly no_link: LinkSpec[] | null;
 }
 
-/** A column that was read up to this rank and ticket ID. */
-type ReadTo = readonly [column: string, rank: string, id: string];
-
 /** Above every rank: the column has nothing left to show. */
 const READ_TO_END = "~";
 
-/** Where the next page starts. */
-interface Position {
-  /**
-   * Active lists: how far each column was read, by column ID. A single column
-   * position would point into another column once columns are added, moved or
-   * removed.
-   */
-  readonly read_to: readonly ReadTo[];
-  /** Archived lists: the last ticket number shown. */
-  readonly after: number;
-}
-
-const START: Position = { read_to: [], after: 0 };
-
-interface CursorPayload extends CursorScope, Position {
-  readonly v: 2;
-}
-
-const encodeCursor = (payload: CursorPayload): string =>
-  Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+/**
+ * A cursor is a check code and the place where the next page starts, such as
+ * `1f0c9a3e.backlog_i_PB1-9` or `1f0c9a3e.4`. The code covers the list and the
+ * place, so a cursor of another list or with a letter wrong is refused.
+ */
+const encodeCursor = (scope: CursorScope, place: string): string => {
+  const code = createHash("sha256")
+    .update(`${JSON.stringify(scope)} ${place}`)
+    .digest("hex")
+    .slice(0, 8);
+  return `${code}.${place}`;
+};
 
 const decodeCursor = (
-  text: string,
+  cursor: string,
   scope: CursorScope,
-): Effect.Effect<CursorPayload, InvalidInput> =>
-  Effect.suspend(() => {
-    const fail = (message: string) =>
-      Effect.fail(new InvalidInput({ message }));
-    // Reject non-base64url text up front: Buffer.from(..., "base64url")
-    // silently drops invalid characters instead of failing.
-    if (!/^[A-Za-z0-9_-]+$/.test(text)) {
-      return fail("The cursor is malformed.");
-    }
-    let parsed: unknown;
-    try {
-      const raw = Buffer.from(text, "base64url").toString("utf8");
-      parsed = JSON.parse(raw);
-    } catch {
-      return fail("The cursor is malformed.");
-    }
-    if (parsed === null || typeof parsed !== "object") {
-      return fail("The cursor is malformed.");
-    }
-    const p = parsed as Record<string, unknown>;
-    const isSpecs = (v: unknown) =>
-      v === null ||
-      (Array.isArray(v) &&
-        v.every(
-          (x) =>
-            x !== null &&
-            typeof x === "object" &&
-            typeof (x as LinkSpec).type === "string" &&
-            ["from", "to", "both"].includes((x as LinkSpec).side),
-        ));
-    const isReadTo = (v: unknown) =>
-      Array.isArray(v) &&
-      v.every(
-        (x) =>
-          Array.isArray(x) &&
-          x.length === 3 &&
-          x.every((part) => typeof part === "string"),
+): Effect.Effect<string, InvalidInput> => {
+  // A caller without types may pass something else than text.
+  const text = String(cursor);
+  const place = text.slice(text.indexOf(".") + 1);
+  return text === encodeCursor(scope, place)
+    ? Effect.succeed(place)
+    : Effect.fail(
+        new InvalidInput({
+          message:
+            "The cursor doesn't belong to this list: it was changed, or the board or the filters are different. List again without a cursor.",
+        }),
       );
-    const isNullableBool = (v: unknown) => v === null || typeof v === "boolean";
-    const isTags = (v: unknown) =>
-      v === null ||
-      (Array.isArray(v) && v.every((item) => typeof item === "string"));
-    if (
-      p.v !== 2 ||
-      typeof p.board !== "string" ||
-      !(p.column === null || typeof p.column === "string") ||
-      !isTags(p.tags) ||
-      !isNullableBool(p.claimed) ||
-      !isNullableBool(p.stale) ||
-      typeof p.archived !== "boolean" ||
-      !isSpecs(p.has_link) ||
-      !isSpecs(p.no_link) ||
-      !isReadTo(p.read_to) ||
-      !Number.isInteger(p.after)
-    ) {
-      return fail("The cursor is malformed.");
-    }
-    const payload = p as unknown as CursorPayload;
-    const spec = (v: LinkSpec[] | null) => JSON.stringify(v);
-    const sameScope =
-      payload.board === scope.board &&
-      payload.column === scope.column &&
-      payload.claimed === scope.claimed &&
-      payload.stale === scope.stale &&
-      payload.archived === scope.archived &&
-      spec(payload.has_link) === spec(scope.has_link) &&
-      spec(payload.no_link) === spec(scope.no_link) &&
-      JSON.stringify(payload.tags) === JSON.stringify(scope.tags);
-    if (!sameScope) {
-      return fail(
-        "The cursor was issued for a different board or set of filters.",
-      );
-    }
-    return Effect.succeed(payload);
-  });
+};
 
 type SummaryRow = Pick<
   listTickets.Row,
@@ -302,11 +230,10 @@ const list: QueryShape["list"] = (input = {}) =>
           has_link: hasLink,
           no_link: noLink,
         };
-        const cursor =
+        const from =
           input.cursor === undefined
             ? null
             : yield* decodeCursor(input.cursor, scope);
-        const from: Position = cursor ?? START;
         const params = {
           now: yield* nowIso,
           board_id: board.id,
@@ -324,40 +251,42 @@ const list: QueryShape["list"] = (input = {}) =>
           rows.length > limit ? rows[limit - 1] : undefined;
         const page = (
           rows: readonly SummaryRow[],
-          next?: Position,
+          next?: string,
         ): QueryListResult => ({
           board: board.id,
           tickets: rows.slice(0, limit).map(toSummary),
-          ...(next && {
-            next_cursor: encodeCursor({ v: 2, ...scope, ...next }),
-          }),
+          ...(next && { next_cursor: encodeCursor(scope, next) }),
         });
 
         if (archived) {
           const rows = yield* effect(listArchivedTickets, {
             ...params,
-            after: from.after,
+            after: Number(from),
           });
           const last = lastBeforeNext(rows);
-          return page(rows, last && { ...START, after: last.number });
+          return page(rows, last && String(last.number));
         }
+        // How far each column was read, by column ID. A single column position
+        // would point into another column once columns are added, moved or removed.
+        // None of the three parts can hold a "_" or a ".".
+        const readTo = from?.split(".").map((part) => part.split("_")) ?? [];
         const rows = yield* effect(listTickets, {
           ...params,
           archived: 0,
-          read_to: JSON.stringify(from.read_to),
+          read_to: JSON.stringify(readTo),
         });
         const last = lastBeforeNext(rows);
         if (last === undefined) return page(rows);
         // The page ends inside one column. Those before it are finished; those
         // after it are where the last page left them, if they were read at all.
         const columns = yield* effect(listColumns, { board_id: board.id });
-        const readTo = columns.flatMap((c): readonly ReadTo[] => {
+        const next = columns.flatMap((c) => {
           if (c.position < last.column_position)
             return [[c.id, READ_TO_END, ""]];
           if (c.id === last.column_id) return [[c.id, last.rank, last.id]];
-          return from.read_to.filter(([column]) => column === c.id);
+          return readTo.filter(([column]) => column === c.id);
         });
-        return page(rows, { ...START, read_to: readTo });
+        return page(rows, next.map((part) => part.join("_")).join("."));
       }),
     );
     // R = never cast: Db (and through it SqlClient) is resolved from the caller's context at call time.

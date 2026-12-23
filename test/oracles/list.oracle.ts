@@ -1,21 +1,24 @@
 /**
- * This oracle owns three promises about one list of tickets on a board that
+ * This oracle owns four promises about one list of tickets on a board that
  * does not change: it shows only what was asked for, it says about each ticket
- * what opening that ticket says, and its pages together are the whole answer.
- * It owns `list`, `toSummary`, `canonicalTags`, `resolveLinkTypes` and
- * `encodeCursor` in `src/core/query.ts`.
+ * what opening that ticket says, its pages together are the whole answer,
+ * and a cursor only works where it belongs. It owns `list`, `toSummary`,
+ * `canonicalTags`, `resolveLinkTypes`, `encodeCursor` and `decodeCursor` in
+ * `src/core/query.ts`.
  *
  * ```ts
  * list({ tags: ["a", "b"], claimed: false }) // → tickets tagged a or b that nobody holds
  * list({ has_link: ["blocks"], no_link: ["relates"] }) // → tickets that block another and have no "relates" link
  * list({ limit: 3 }) // → 3 tickets and a `next_cursor`, until the last page, which has no cursor
+ * list({ limit: 3, cursor: "one letter wrong" }) // → refused with `invalid_input`
  * list({}).tickets[0] // → the same title, column, rank, tags, rev, holder and stale mark as get({ id })
  * ```
  *
  * An agent picks its work from a list: free tickets, in a column, that nothing
  * blocks. A filter that is ignored hands it a ticket somebody holds, a wrong
  * mark in a summary does the same, and a page that ends too early hides work.
- * None of the three gives an error.
+ * None of the three gives an error. An agent also copies each cursor letter by
+ * letter, and one wrong letter could start the next page in the wrong place.
  *
  * Filters: for every filtered list, every ticket shown matches all the filters.
  * Authority: Decision by Hermanet Lay (GitHub hermanetlay), 2026-12-23; PRD
@@ -34,6 +37,11 @@
  * FR22a. Archived tickets have no board order; they come by ticket number, by
  * the decision of the same day in `paging.oracle.ts`.
  *
+ * Cursors: for every cursor that was damaged, or that came from another board or
+ * other filters, the list refuses it with `invalid_input`; the same filters
+ * written another way still work. Authority: Decision by Hermanet Lay (GitHub
+ * hermanetlay), 2026-12-23, and OQ-13 for the error.
+ *
  * The model keeps a plain board: one list of tickets per column, top to bottom,
  * and for each ticket its tags, claim, links and number of edits. A filter is a
  * question asked of one ticket, and board order is the columns read one after
@@ -43,8 +51,10 @@
  * the rank has no model here; `ranks.oracle.ts` owns it.
  *
  * Limits: one board, and no change while the list is read (`paging.oracle.ts`
- * owns that). Refused input is not checked: a page size outside 1 to 200, an
- * unknown column or link type, and a cursor used with other filters.
+ * owns that). A page size outside 1 to 200 and an unknown column or link type are
+ * owned by `claims.oracle.ts`. The model does not look inside a cursor: the driver
+ * says whether the text it sent back is the text it got, and it makes each
+ * mistake at every place in the cursor.
  */
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { Effect, Layer } from "effect";
@@ -292,59 +302,64 @@ interface Page {
 /** More pages than any generated board can fill. */
 const MAX_PAGES = 60;
 
+/** Builds the planned board and returns the ID of each ticket. */
+const setUp = (plan: Plan): Run<readonly string[]> =>
+  Effect.gen(function* () {
+    const boards = yield* Boards;
+    const tickets = yield* Tickets;
+    const claims = yield* Claims;
+    const links = yield* Links;
+    const ids: string[] = [];
+    for (const [ticket, { column, tags }] of plan.tickets.entries())
+      ids[ticket] = (yield* tickets.create({
+        title: titleOf(ticket, 0),
+        column,
+        tags,
+      })).id;
+    const id = (ticket: number) => ids[ticket] as string;
+    for (const move of plan.moves)
+      yield* tickets.move({ id: id(move.ticket), column: move.column });
+    for (const { from, to, type } of plan.links)
+      yield* links.link({ from: id(from), type, to: id(to) });
+    for (const [ticket, { edits, archived }] of plan.tickets.entries()) {
+      for (let edit = 1; edit <= edits; edit++)
+        yield* tickets.update({ id: id(ticket), title: titleOf(ticket, edit) });
+      if (archived) yield* tickets.archive({ id: id(ticket) });
+    }
+    if (plan.front !== null)
+      yield* boards.reorderColumn({ column: plan.front, position: 0 });
+    // When the list is read, a fresh claim is exactly as old as the
+    // threshold and a stale one is a second older.
+    for (const age of ["stale", "fresh"] as const) {
+      for (const [ticket, { claim }] of plan.tickets.entries())
+        if (claim === age)
+          yield* claims.claim({ id: id(ticket), holder: holderOf(ticket) });
+      yield* TestClock.adjust(age === "stale" ? 1000 : THRESHOLD);
+    }
+    return ids;
+  });
+
+const inputOf = (f: Filter, limit: number | null): QueryListInput => ({
+  ...(f.archived ? { archived: true } : {}),
+  ...(f.column === null ? {} : { column: f.column }),
+  ...(f.tags === null ? {} : { tags: f.tags }),
+  ...(f.claimed === null ? {} : { claimed: f.claimed }),
+  ...(f.stale === null ? {} : { stale: f.stale }),
+  ...(f.has_link === null ? {} : { has_link: f.has_link }),
+  ...(f.no_link === null ? {} : { no_link: f.no_link }),
+  ...(limit === null ? {} : { limit }),
+});
+
 const driver = (
   plan: Plan,
   observe: (checkpoint: string, value: unknown) => void,
 ): Promise<void> =>
   world(
     Effect.gen(function* () {
-      const boards = yield* Boards;
       const tickets = yield* Tickets;
-      const claims = yield* Claims;
-      const links = yield* Links;
       const query = yield* Query;
-      const ids: string[] = [];
-      for (const [ticket, { column, tags }] of plan.tickets.entries())
-        ids[ticket] = (yield* tickets.create({
-          title: titleOf(ticket, 0),
-          column,
-          tags,
-        })).id;
-      const id = (ticket: number) => ids[ticket] as string;
-      for (const move of plan.moves)
-        yield* tickets.move({ id: id(move.ticket), column: move.column });
-      for (const { from, to, type } of plan.links)
-        yield* links.link({ from: id(from), type, to: id(to) });
-      for (const [ticket, { edits, archived }] of plan.tickets.entries()) {
-        for (let edit = 1; edit <= edits; edit++)
-          yield* tickets.update({
-            id: id(ticket),
-            title: titleOf(ticket, edit),
-          });
-        if (archived) yield* tickets.archive({ id: id(ticket) });
-      }
-      if (plan.front !== null)
-        yield* boards.reorderColumn({ column: plan.front, position: 0 });
-      // When the list is read, a fresh claim is exactly as old as the
-      // threshold and a stale one is a second older.
-      for (const age of ["stale", "fresh"] as const) {
-        for (const [ticket, { claim }] of plan.tickets.entries())
-          if (claim === age)
-            yield* claims.claim({ id: id(ticket), holder: holderOf(ticket) });
-        yield* TestClock.adjust(age === "stale" ? 1000 : THRESHOLD);
-      }
-
-      const f = plan.filter;
-      const input: QueryListInput = {
-        ...(f.archived ? { archived: true } : {}),
-        ...(f.column === null ? {} : { column: f.column }),
-        ...(f.tags === null ? {} : { tags: f.tags }),
-        ...(f.claimed === null ? {} : { claimed: f.claimed }),
-        ...(f.stale === null ? {} : { stale: f.stale }),
-        ...(f.has_link === null ? {} : { has_link: f.has_link }),
-        ...(f.no_link === null ? {} : { no_link: f.no_link }),
-        ...(plan.limit === null ? {} : { limit: plan.limit }),
-      };
+      const ids = yield* setUp(plan);
+      const input = inputOf(plan.filter, plan.limit);
       const pages: Page[] = [];
       let cursor: string | undefined;
       do {
@@ -366,7 +381,7 @@ const driver = (
       const opened: Shown[] = [];
       for (const { ticket } of pages.flatMap((p) => p.tickets)) {
         const { title, column, rank, tags, rev, claim } = yield* tickets.get({
-          id: id(ticket),
+          id: ids[ticket] as string,
         });
         opened.push({
           ticket,
@@ -398,17 +413,26 @@ const maybe = <T>(arb: fc.Arbitrary<T>): fc.Arbitrary<T | null> =>
     { weight: 1, arbitrary: arb },
   );
 
-const historyArb: fc.Arbitrary<History> = fc.record<History>({
-  tickets: fc.array(
-    fc.record<TicketSpec>({
-      column: fc.constantFrom<Column[]>(...COLUMNS),
-      tags: fc.subarray([...TAGS]),
-      claim: fc.constantFrom<Claim[]>("none", "fresh", "stale"),
-      archived: fc.boolean(),
-      edits: fc.nat({ max: 2 }),
-    }),
-    { maxLength: 51 },
-  ),
+const filterArb: fc.Arbitrary<Filter> = fc.record<Filter>({
+  archived: fc.boolean(),
+  column: maybe(fc.constantFrom<Column[]>(...COLUMNS)),
+  tags: maybe(fc.subarray([...TAGS])),
+  claimed: maybe(fc.boolean()),
+  stale: maybe(fc.boolean()),
+  has_link: maybe(fc.subarray([...LINK_NAMES])),
+  no_link: maybe(fc.subarray([...LINK_NAMES])),
+});
+
+const ticketArb: fc.Arbitrary<TicketSpec> = fc.record<TicketSpec>({
+  column: fc.constantFrom<Column[]>(...COLUMNS),
+  tags: fc.subarray([...TAGS]),
+  claim: fc.constantFrom<Claim[]>("none", "fresh", "stale"),
+  archived: fc.boolean(),
+  edits: fc.nat({ max: 2 }),
+});
+
+const historyShape = {
+  tickets: fc.array(ticketArb, { maxLength: 51 }),
   moves: fc.array(
     fc.record({
       ticket: fc.nat({ max: 50 }),
@@ -425,20 +449,15 @@ const historyArb: fc.Arbitrary<History> = fc.record<History>({
     { maxLength: 12 },
   ),
   front: maybe(fc.constantFrom<Column[]>(...COLUMNS)),
-  filter: fc.record<Filter>({
-    archived: fc.boolean(),
-    column: maybe(fc.constantFrom<Column[]>(...COLUMNS)),
-    tags: maybe(fc.subarray([...TAGS])),
-    claimed: maybe(fc.boolean()),
-    stale: maybe(fc.boolean()),
-    has_link: maybe(fc.subarray([...LINK_NAMES])),
-    no_link: maybe(fc.subarray([...LINK_NAMES])),
-  }),
+  filter: filterArb,
   limit: fc.oneof(
     { weight: 5, arbitrary: fc.integer({ min: 1, max: 6 }) },
-    { weight: 1, arbitrary: fc.constant(null) },
+    // The default page size, and the largest one.
+    { weight: 1, arbitrary: fc.constantFrom(null, 200) },
   ),
-});
+};
+
+const historyArb: fc.Arbitrary<History> = fc.record<History>(historyShape);
 
 const NO_FILTER: Filter = {
   archived: false,
@@ -601,6 +620,7 @@ const histories = (seed: number) => ({
   fixed: [
     { name: "the whole mixed board", history: mixed({}) },
     { name: "free tickets", history: mixed({ claimed: false }) },
+    { name: "the largest page", history: mixed({}, 200) },
   ],
 });
 
@@ -786,6 +806,477 @@ oracleProperty({
           ...pages.map((p) => ({ ...p, last: false })),
           { tickets: [], last: true },
         ]),
+    },
+  ],
+});
+
+// ---------------------------------------------------------------------------
+// Cursors: histories, model and driver
+// ---------------------------------------------------------------------------
+
+const EDITS = ["replace", "remove", "insert", "swap", "cut"] as const;
+const CURSOR_LETTERS =
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~ ";
+
+/** One copying mistake. The numbers pick a place and a letter (`pick % length`). */
+interface Edit {
+  readonly op: (typeof EDITS)[number];
+  readonly at: number;
+  readonly letter: number;
+}
+
+type Use =
+  /** The same mistakes, tried from every place in the cursor, each with another letter. */
+  | { readonly kind: "damage"; readonly edits: readonly Edit[] }
+  /** Some text, or another value, that is not a cursor of this list. */
+  | { readonly kind: "text"; readonly text: unknown }
+  | { readonly kind: "other filters"; readonly filter: Filter }
+  /** The same filters, written another way. */
+  | { readonly kind: "rewritten" }
+  | { readonly kind: "other board" };
+
+interface CursorHistory {
+  readonly list: History;
+  readonly use: Use;
+}
+
+interface CursorPlan {
+  readonly list: Plan;
+  readonly use: Use;
+}
+
+const damage = (
+  cursor: string,
+  edits: readonly Edit[],
+  shift: number,
+): string =>
+  edits.reduce((text, { op, at, letter }) => {
+    const i = (at + shift) % (text.length + 1);
+    const head = text.slice(0, i);
+    const tail = text.slice(i);
+    const typed = CURSOR_LETTERS[
+      (letter + shift) % CURSOR_LETTERS.length
+    ] as string;
+    if (op === "cut") return head;
+    if (op === "insert") return head + typed + tail;
+    if (op === "remove") return head + tail.slice(1);
+    if (op === "replace") return head + typed + tail.slice(1);
+    return head + tail.slice(1, 2) + tail.slice(0, 1) + tail.slice(2);
+  }, cursor);
+
+/** What a filter asks for, however it is written (RFC-0004 §4, OQ-13). */
+const meaning = (f: Filter): string =>
+  JSON.stringify({
+    ...f,
+    tags: f.tags?.length ? TAGS.filter((t) => f.tags?.includes(t)) : null,
+    has_link: f.has_link?.length
+      ? LINK_NAMES.filter((n) => f.has_link?.includes(n))
+      : null,
+    no_link: f.no_link?.length
+      ? LINK_NAMES.filter((n) => f.no_link?.includes(n))
+      : null,
+  });
+
+const twice = <T>(values: readonly T[] | null): T[] =>
+  values === null ? [] : [...values.toReversed(), ...values];
+
+/** The same question in other words: reversed, repeated, in capitals, or spelled out. */
+const rewritten = (f: Filter, limit: number | null): QueryListInput => ({
+  ...inputOf(f, limit),
+  archived: f.archived,
+  tags: twice(f.tags).map((tag) => tag.toUpperCase()),
+  has_link: twice(f.has_link),
+  no_link: twice(f.no_link),
+});
+
+interface CursorExpected {
+  readonly hasCursor: boolean;
+  /** Whether the call asks for the list the cursor came from. */
+  readonly sameList: boolean;
+  readonly nextPage: readonly number[];
+}
+
+const cursorModel = ({ list, use }: CursorPlan): CursorExpected => {
+  const { answer } = model(list);
+  const size = list.limit ?? 50;
+  return {
+    hasCursor: answer.length > size,
+    sameList:
+      use.kind !== "other board" &&
+      (use.kind !== "other filters" ||
+        meaning(use.filter) === meaning(list.filter)),
+    nextPage: answer.slice(size, 2 * size),
+  };
+};
+
+const cursorDriver = (
+  { list, use }: CursorPlan,
+  observe: (checkpoint: string, value: unknown) => void,
+): Promise<void> =>
+  world(
+    Effect.gen(function* () {
+      const ids = yield* setUp(list);
+      const query = yield* Query;
+      const input = inputOf(list.filter, list.limit);
+      const { board, next_cursor: cursor }: QueryListResult =
+        yield* query.list(input);
+      observe("has cursor", cursor !== undefined);
+      if (cursor === undefined) return;
+      let next: QueryListInput = { ...input, board };
+      let texts: readonly unknown[] = [cursor];
+      if (use.kind === "damage")
+        texts = Array.from({ length: cursor.length + 1 }, (_, shift) =>
+          damage(cursor, use.edits, shift),
+        );
+      if (use.kind === "text") texts = [use.text];
+      if (use.kind === "other filters")
+        next = { ...inputOf(use.filter, list.limit), board };
+      if (use.kind === "rewritten")
+        next = {
+          ...rewritten(list.filter, list.limit),
+          board: board.toLowerCase(),
+        };
+      if (use.kind === "other board") {
+        const boards = yield* Boards;
+        const { board_id } = yield* boards.create({ name: "Another Board" });
+        // The same link types, so that the cursor is all that is wrong.
+        yield* boards.addRelType({
+          board: board_id,
+          id: "relates",
+          inverse: "relates",
+        });
+        next = { ...input, board: board_id };
+      }
+      /** Every different answer, for the cursor as given and for any other text. */
+      const answers = { given: new Set<string>(), other: new Set<string>() };
+      for (const text of new Set(texts)) {
+        const answer = yield* Effect.match(
+          query.list({ ...next, cursor: text as string }),
+          {
+            onSuccess: (page) => ({
+              shown: page.tickets.map((t) => ids.indexOf(t.id)),
+            }),
+            onFailure: (error: { code?: string; _tag: string }) => ({
+              refused: error.code ?? error._tag,
+            }),
+          },
+        );
+        answers[text === cursor ? "given" : "other"].add(
+          JSON.stringify(answer),
+        );
+      }
+      observe("given", [...answers.given]);
+      observe("other", [...answers.other]);
+    }),
+  ).catch((error: unknown) => {
+    observe("crash", String(error));
+  });
+
+// ---------------------------------------------------------------------------
+// Cursors: the oracle
+// ---------------------------------------------------------------------------
+
+const CURSOR_LAW = "cursors";
+
+const cursorOf = (use: Use, filter: Partial<Filter> = {}): CursorHistory => ({
+  list: mixed(filter, 2),
+  use,
+});
+
+const edit = (op: Edit["op"], at: number, letter = 0): Edit => ({
+  op,
+  at,
+  letter,
+});
+
+const NOT_TEXT: readonly unknown[] = [5, null, true];
+
+/** A cursor in the format used before 2026-12-23, for the whole board. */
+const oldCursor = (archived: boolean, after: number): string =>
+  Buffer.from(
+    JSON.stringify({
+      v: 2,
+      board: "OB1",
+      column: null,
+      tags: null,
+      claimed: null,
+      stale: null,
+      archived,
+      has_link: null,
+      no_link: null,
+      read_to: [],
+      after,
+    }),
+  ).toString("base64url");
+
+const CURSOR_STATES = [
+  "a damaged cursor",
+  "other text",
+  "other filters",
+  "the same filters, rewritten",
+  "another board",
+  "an archived list",
+] as const;
+
+/** Boards that nearly always have a second page, because the law starts there. */
+const pagedArb: fc.Arbitrary<History> = fc.record<History>({
+  ...historyShape,
+  tickets: fc.array(ticketArb, { minLength: 8, maxLength: 24 }),
+  filter: fc.oneof(
+    {
+      weight: 3,
+      arbitrary: fc.record({ archived: fc.boolean() }).map(
+        ({ archived }): Filter => ({ ...NO_FILTER, archived }),
+        (f) => ({ archived: (f as Filter).archived }),
+      ),
+    },
+    { weight: 1, arbitrary: filterArb },
+  ),
+  limit: fc.integer({ min: 1, max: 2 }),
+});
+
+oracleProperty({
+  id: "list-cursors",
+  owns: ["src/core/query.ts#encodeCursor", "src/core/query.ts#decodeCursor"],
+  law: {
+    statement:
+      "For every cursor that was damaged, or that came from another board or other filters, the list refuses it with invalid_input. The same filters written another way still work.",
+    authority:
+      "Decision by Hermanet Lay (GitHub hermanetlay), 2026-12-23: a mistyped cursor that shows a wrong page is a bug, and the cursor carries a short check code. PRD FR22a; OQ-13 for the error.",
+    limits:
+      "The check code has 32 bits, so about one damaged cursor in four billion could pass. It finds mistakes and does not stop somebody who works out a matching code. Another page size with the same cursor is not checked.",
+  },
+  histories: {
+    arbitrary: fc.record<CursorHistory>({
+      list: pagedArb,
+      use: fc.oneof(
+        {
+          weight: 4,
+          arbitrary: fc.record({
+            kind: fc.constant("damage" as const),
+            edits: fc.array(
+              fc.record<Edit>({
+                op: fc.constantFrom<Edit["op"][]>(...EDITS),
+                at: fc.nat({ max: 300 }),
+                letter: fc.nat({ max: CURSOR_LETTERS.length - 1 }),
+              }),
+              { minLength: 1, maxLength: 2 },
+            ),
+          }),
+        },
+        {
+          weight: 1,
+          arbitrary: fc.record({
+            kind: fc.constant("text" as const),
+            text: fc.oneof(
+              { weight: 4, arbitrary: fc.string() },
+              { weight: 1, arbitrary: fc.constantFrom(...NOT_TEXT) },
+            ),
+          }),
+        },
+        {
+          weight: 2,
+          arbitrary: fc.record({
+            kind: fc.constant("other filters" as const),
+            filter: filterArb,
+          }),
+        },
+        {
+          weight: 1,
+          arbitrary: fc.record({ kind: fc.constant("rewritten" as const) }),
+        },
+        {
+          weight: 1,
+          arbitrary: fc.record({ kind: fc.constant("other board" as const) }),
+        },
+      ),
+    }),
+    runs: 60,
+    fixedSeeds: [59],
+    states: [...CURSOR_STATES],
+    constructed: [
+      ...[false, true].flatMap((archived) =>
+        EDITS.map((op, k) => ({
+          name: `${op} at every place, ${archived ? "archived" : "active"}`,
+          enters: [
+            "a damaged cursor",
+            ...(archived ? ["an archived list"] : []),
+          ],
+          build: (): CursorHistory =>
+            cursorOf(
+              { kind: "damage", edits: [edit(op, 0, 34 + k)] },
+              { archived },
+            ),
+        })),
+      ),
+      ...[false, true].flatMap((archived) =>
+        [1, 1e300].map((after) => ({
+          name: `an old ${archived ? "archived" : "active"} cursor, after ${after}`,
+          enters: ["other text", ...(archived ? ["an archived list"] : [])],
+          build: (): CursorHistory =>
+            cursorOf(
+              { kind: "text", text: oldCursor(archived, after) },
+              { archived },
+            ),
+        })),
+      ),
+      ...["", " ", "!!", "null", "bnVsbA", "W10", ...NOT_TEXT].map((text) => ({
+        name: `the value ${JSON.stringify(text)}`,
+        enters: ["other text"],
+        build: (): CursorHistory => cursorOf({ kind: "text", text }),
+      })),
+      ...FILTERED.filter(
+        (filter) => filtersOf({ ...NO_FILTER, ...filter }).length > 0,
+      ).map((filter) => ({
+        name: `from the whole board to ${JSON.stringify(filter)}`,
+        enters: ["other filters"],
+        build: (): CursorHistory =>
+          cursorOf({
+            kind: "other filters",
+            filter: { ...NO_FILTER, ...filter },
+          }),
+      })),
+      // Each filter from one value to another one.
+      ...(
+        [
+          [{ column: "backlog" }, { column: "todo" }],
+          [{ column: "todo" }, { column: "backlog" }],
+          [{ tags: ["a"] }, { tags: ["b"] }],
+          [{ claimed: true }, { claimed: false }],
+          [{ claimed: false }, { claimed: true }],
+          [{ stale: true }, { stale: false }],
+          [{ stale: false }, { stale: true }],
+          [{ has_link: ["blocks"] }, { has_link: ["is-blocked-by"] }],
+          [{ no_link: ["blocks"] }, { no_link: ["relates"] }],
+          [{ archived: true }, { archived: false }],
+        ] as const satisfies ReadonlyArray<
+          readonly [Partial<Filter>, Partial<Filter>]
+        >
+      ).map(([from, to]) => ({
+        name: `from ${JSON.stringify(from)} to ${JSON.stringify(to)}`,
+        enters: ["other filters"],
+        build: (): CursorHistory => ({
+          list: mixed(from, 1),
+          use: { kind: "other filters", filter: { ...NO_FILTER, ...to } },
+        }),
+      })),
+      {
+        name: "from one tag to two",
+        enters: ["other filters"],
+        build: (): CursorHistory =>
+          cursorOf(
+            {
+              kind: "other filters",
+              filter: { ...NO_FILTER, tags: ["a", "b"] },
+            },
+            { tags: ["a"] },
+          ),
+      },
+      {
+        name: "from has_link to no_link",
+        enters: ["other filters"],
+        build: (): CursorHistory =>
+          cursorOf(
+            {
+              kind: "other filters",
+              filter: { ...NO_FILTER, no_link: ["blocks"] },
+            },
+            { has_link: ["blocks"] },
+          ),
+      },
+      ...[
+        {},
+        { tags: ["a", "b"] },
+        { no_link: ["blocks", "relates"] as const },
+        { archived: true },
+      ].map((filter) => ({
+        name: `the same filters in other words, ${JSON.stringify(filter)}`,
+        enters: ["the same filters, rewritten"],
+        build: (): CursorHistory => cursorOf({ kind: "rewritten" }, filter),
+      })),
+      {
+        name: "a cursor on another board",
+        enters: ["another board"],
+        build: (): CursorHistory => cursorOf({ kind: "other board" }),
+      },
+      {
+        name: "a cursor on another board, with a link filter",
+        enters: ["another board"],
+        build: (): CursorHistory =>
+          cursorOf({ kind: "other board" }, { no_link: ["relates"] }),
+      },
+    ],
+    bases: 1,
+    fixed: [
+      {
+        name: "a letter too many",
+        history: cursorOf({
+          kind: "damage",
+          edits: [edit("insert", 4, 30)],
+        }),
+      },
+      { name: "rewritten", history: cursorOf({ kind: "rewritten" }) },
+    ],
+  },
+  resolve: ({ list, use }): CursorPlan => ({ list: resolve(list), use }),
+  model: cursorModel,
+  reached: (plan, trace) => {
+    if (seen(trace, "has cursor") !== true) return [];
+    const { use, list } = plan;
+    const archived = list.filter.archived ? ["an archived list"] : [];
+    if (use.kind === "damage") return ["a damaged cursor", ...archived];
+    if (use.kind === "text") return ["other text", ...archived];
+    if (use.kind === "rewritten")
+      return ["the same filters, rewritten", ...archived];
+    if (use.kind === "other board") return ["another board", ...archived];
+    return meaning(use.filter) === meaning(list.filter)
+      ? archived
+      : ["other filters", ...archived];
+  },
+  driver: cursorDriver,
+  check: (_plan, trace, { hasCursor, sameList, nextPage }) => {
+    const broken =
+      differs("crash", CURSOR_LAW, seen(trace, "crash"), undefined) ??
+      differs("has cursor", CURSOR_LAW, seen(trace, "has cursor"), hasCursor);
+    if (broken) return broken;
+    if (!hasCursor) return pass;
+    const refused = JSON.stringify({ refused: "invalid_input" });
+    const works = JSON.stringify({ shown: nextPage });
+    const wrong = (checkpoint: "given" | "other", allowed: string) =>
+      differs(
+        checkpoint,
+        CURSOR_LAW,
+        (seen(trace, checkpoint) as string[]).filter((a) => a !== allowed),
+        [],
+      );
+    return (
+      wrong("given", sameList ? works : refused) ??
+      wrong("other", refused) ??
+      pass
+    );
+  },
+  calibrations: [
+    {
+      name: "a damaged cursor shows a page",
+      law: CURSOR_LAW,
+      history: { fixed: "a letter too many" },
+      corrupt: (trace) =>
+        trace.map((o) =>
+          o.checkpoint === "other"
+            ? { ...o, value: [JSON.stringify({ shown: [0, 1] })] }
+            : o,
+        ),
+    },
+    {
+      name: "the same filters are refused",
+      law: CURSOR_LAW,
+      history: { fixed: "rewritten" },
+      corrupt: (trace) =>
+        trace.map((o) =>
+          o.checkpoint === "given"
+            ? { ...o, value: [JSON.stringify({ refused: "invalid_input" })] }
+            : o,
+        ),
     },
   ],
 });

@@ -2067,52 +2067,6 @@ export declare namespace releaseBoardClaims {
 }
 
 /**
- * Only the holder can release without force (FR21). Nothing is deleted for anyone else.
- *
- * ```sql
- * delete from claims where ticket_id = :ticket_id::text and holder = :holder::text
- * returning ticket_id, holder, claimed_at
- * ```
- */
-export const releaseClaimByHolder = reylo.defineSqliteQuery({
-  sql: "-- Only the holder can release without force (FR21). Nothing is deleted for anyone else.\ndelete from claims where ticket_id = :ticket_id::text and holder = :holder::text\nreturning ticket_id, holder, claimed_at\n",
-  params: ["ticket_id","holder"],
-  cardinality: "maybeOne",
-  text: "-- Only the holder can release without force (FR21). Nothing is deleted for anyone else.\ndelete from claims where ticket_id = CAST(? AS TEXT) and holder = CAST(? AS TEXT)\nreturning ticket_id, holder, claimed_at",
-  order: ["ticket_id","holder"],
-  marks: [[131,132],[160,161]],
-  inputs: {"ticket_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"holder":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false}},
-  columns: [["ticket_id","text"],["holder","text"],["claimed_at","text"]],
-  row: (v) => ({ "ticket_id": v[0], "holder": v[1], "claimed_at": v[2] }),
-  valueChecks: { nonFinite: reylo.nonFiniteCheck },
-  source: "src/queries/claims/release_claim_by_holder.sql",
-  sqlcommenter: true,
-  checks: reylo.checks,
-  drivers: [reylo.effectSqliteDriver, reylo.durableObjectDriver, reylo.syncSqliteDriver, reylo.bunSqliteDriver, reylo.d1Driver],
-}) as Query<{ ticket_id: string; holder: string }, { ticket_id: string; holder: string; claimed_at: string }, "maybeOne", "sqlite", import("reylo").SqliteQueryError<{
-  "SQLITE_CONSTRAINT": { columns: readonly ["claimed_at"] | readonly ["holder"] | readonly ["rowid"] | readonly ["ticket_id"]; table: "claims" };
-  "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["claimed_at"] | readonly ["holder"] | readonly ["ticket_id"]; table: "claims" };
-  "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["claimed_at"] | readonly ["holder"] | readonly ["ticket_id"]; table: "claims" };
-  "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["ticket_id"]; table: "claims" };
-  "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "claims" };
-}>> & QueryColumns<releaseClaimByHolder.Row> & {
-  readonly source: string;
-  readonly "~standard": releaseClaimByHolder.StandardQuery;
-};
-export declare namespace releaseClaimByHolder {
-  type Params = { ticket_id: string; holder: string };
-  type Row = { ticket_id: string; holder: string; claimed_at: string };
-  type QueryError = import("reylo").SqliteQueryError<{
-    "SQLITE_CONSTRAINT": { columns: readonly ["claimed_at"] | readonly ["holder"] | readonly ["rowid"] | readonly ["ticket_id"]; table: "claims" };
-    "SQLITE_CONSTRAINT_DATATYPE": { columns: readonly ["claimed_at"] | readonly ["holder"] | readonly ["ticket_id"]; table: "claims" };
-    "SQLITE_CONSTRAINT_NOTNULL": { columns: readonly ["claimed_at"] | readonly ["holder"] | readonly ["ticket_id"]; table: "claims" };
-    "SQLITE_CONSTRAINT_PRIMARYKEY": { columns: readonly ["ticket_id"]; table: "claims" };
-    "SQLITE_CONSTRAINT_ROWID": { columns: readonly ["rowid"]; table: "claims" };
-  }>;
-  interface StandardQuery { readonly query: { readonly columns: readonly [{ readonly name: "ticket_id"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "holder"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "claimed_at"; decode(value: string | number | bigint | Uint8Array): string }] } }
-}
-
-/**
  * ```sql
  * delete from columns where board_id = :board_id::text and id = :id::text
  * ```
