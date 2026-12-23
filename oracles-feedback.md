@@ -12,3 +12,9 @@
 - **22:24, gap check.** Two gap checks at the same time on one Mac (one per source file) reported up to three mutants of `validateBody` as `timeout`. Run alone, all three are killed. The inputs are 64 KiB strings. A note that a `timeout` under load should be rerun alone would help.
 - **22:49, CI** (oracles-setup, step 3 and step 7). `oracle-gaps --no-mutants` exits 0 when an oracle fails ("done completed", provisional). I had used it as the `test:oracles` script, so a CI job would always have been green. The guide says "use it instead of running Vitest" and should say that CI needs Vitest, or the command needs a failing exit code.
 - **22:50, random seed.** The random-seed histories found a real bug (a raw U+0000 in an exported title) in about 1 of 20 runs, after the fixed-seed gap checks were clean.
+
+## 2026-12-23, closing gaps in `src/core/ranks.ts` (0.0.8)
+
+- **What I was doing:** `oracle-gaps start --package . --seed 1 --source src/core/ranks.ts`.
+- **What happened:** the gap on `value % RADIX === 0` → `!==` came back `not-judged`. The same change made by hand fails 4 of the 58 tests in `ranks.oracle.ts`. Two changes that make a `while` loop run forever came back `indeterminate`.
+- **What would help:** run the tests of the file that owns the code first. Here 566 tests of another oracle, which only reaches it through its call tree, come before them. For an endless loop, say so in the gap line.
