@@ -77,7 +77,7 @@ watch --log <path> --pid <n>`, which blocks until a line to act on
   checking them): `bun run typecheck:oracles`.
 - Oracle files: `test/oracles/**/*.oracle.ts`. They do not match `*.test.ts`,
   so `bun test` leaves them alone. Gap check:
-  `bun run oracle-gaps --package . --seed 1 --source src/core/markdown.ts,src/core/tickets.ts,src/core/ranks.ts,src/core/query.ts,src/core/claims.ts`.
+  `bun run oracle-gaps --package . --seed 1 --source src/core/markdown.ts,src/core/tickets.ts,src/core/ranks.ts,src/core/query.ts,src/core/claims.ts,src/core/links.ts,src/core/tags.ts,src/core/boards.ts`.
   Write `bun run oracle-gaps` wherever this block says `oracle-gaps`.
   CI runs `bun run test:oracles`, which is Vitest alone: `oracle-gaps` exits 0
   even when an oracle fails, so read its output. Both run on Bun,

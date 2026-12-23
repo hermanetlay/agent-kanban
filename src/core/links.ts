@@ -5,6 +5,7 @@ import {
   findLinkEitherDirection,
   getTicket,
   listReltypes,
+  listTicketLinks,
   removeLink,
 } from "../queries/generated.ts";
 import { Db } from "./db.ts";
@@ -22,6 +23,9 @@ import { parseTicketId } from "./ids.ts";
 // biome-ignore lint/suspicious/noExplicitAny: core service Effect channels are loosely typed across services
 type Any = any;
 type Core<A> = Effect.Effect<A, Any, Any>;
+
+/** The most links a ticket can have, counting both directions (FR7). */
+export const LINKS_MAX = 100;
 
 export interface LinkInput {
   readonly from: string;
@@ -50,7 +54,6 @@ interface TicketRow {
 }
 
 interface NormalisedLink {
-  readonly boardId: string;
   readonly fromId: string;
   readonly toId: string;
   readonly canonicalType: string;
@@ -88,15 +91,15 @@ const normaliseLink = (
       return yield* new InvalidInput({
         message: `Both tickets must be on the same board (${fromTicket.board_id} and ${toTicket.board_id}).`,
       });
-    const boardId = fromTicket.board_id;
-    const reltypes = yield* effect(listReltypes, { board_id: boardId });
+    const reltypes = yield* effect(listReltypes, {
+      board_id: fromTicket.board_id,
+    });
     const row = reltypes.find(
       (r) => r.id === input.type || r.inverse === input.type,
     );
     if (!row) return yield* new ReltypeNotFound({ type: input.type });
     const flipped = row.id !== input.type;
     return {
-      boardId,
       fromId: flipped ? toNorm : fromNorm,
       toId: flipped ? fromNorm : toNorm,
       canonicalType: row.id,
@@ -104,12 +107,17 @@ const normaliseLink = (
     };
   });
 
-const notFound = (input: LinkInput) =>
-  new LinkNotFound({
-    from: input.from,
-    type: input.type,
-    to: input.to,
-  });
+/** The link as it is stored, if it is. A symmetric link may be stored either way round. */
+const findStored = (link: NormalisedLink) =>
+  effect(findLinkEitherDirection, {
+    type: link.canonicalType,
+    a: link.fromId,
+    b: link.toId,
+  }).pipe(
+    Effect.map((rows) =>
+      rows.find((row) => link.symmetric || row.from_id === link.fromId),
+    ),
+  );
 
 export const LinksLive: Layer.Layer<Links> = Layer.succeed(Links, {
   link: (input) =>
@@ -117,30 +125,19 @@ export const LinksLive: Layer.Layer<Links> = Layer.succeed(Links, {
       const db = yield* Db;
       return yield* db.write(
         Effect.gen(function* () {
-          const norm = yield* normaliseLink(input);
-          if (norm.symmetric) {
-            const existing = yield* effect(findLinkEitherDirection, {
-              type: norm.canonicalType,
-              a: norm.fromId,
-              b: norm.toId,
-            });
-            if (existing.length > 0)
-              return {
-                from: norm.fromId,
-                type: norm.canonicalType,
-                to: norm.toId,
-              };
+          const link = yield* normaliseLink(input);
+          const { fromId, toId, canonicalType: type } = link;
+          if (!(yield* findStored(link))) {
+            for (const id of [fromId, toId]) {
+              const links = yield* effect(listTicketLinks, { id });
+              if (links.length >= LINKS_MAX)
+                return yield* new InvalidInput({
+                  message: `Ticket ${id} already has ${LINKS_MAX} links, the most a ticket can have.`,
+                });
+            }
+            yield* effect(addLink, { from_id: fromId, type, to_id: toId });
           }
-          const inserted = yield* effect(addLink, {
-            from_id: norm.fromId,
-            type: norm.canonicalType,
-            to_id: norm.toId,
-          });
-          return {
-            from: inserted?.from_id ?? norm.fromId,
-            type: inserted?.type ?? norm.canonicalType,
-            to: inserted?.to_id ?? norm.toId,
-          };
+          return { from: fromId, type, to: toId };
         }),
       );
     }),
@@ -150,34 +147,9 @@ export const LinksLive: Layer.Layer<Links> = Layer.succeed(Links, {
       const db = yield* Db;
       return yield* db.write(
         Effect.gen(function* () {
-          const norm = yield* normaliseLink(input);
-          const candidates = yield* effect(findLinkEitherDirection, {
-            type: norm.canonicalType,
-            a: norm.fromId,
-            b: norm.toId,
-          });
-          if (norm.symmetric) {
-            if (candidates.length === 0) return yield* notFound(input);
-            for (const row of candidates)
-              yield* effect(removeLink, {
-                from_id: row.from_id,
-                type: row.type,
-                to_id: row.to_id,
-              });
-            return;
-          }
-          const exact = candidates.find(
-            (r) =>
-              r.from_id === norm.fromId &&
-              r.type === norm.canonicalType &&
-              r.to_id === norm.toId,
-          );
-          if (!exact) return yield* notFound(input);
-          yield* effect(removeLink, {
-            from_id: exact.from_id,
-            type: exact.type,
-            to_id: exact.to_id,
-          });
+          const stored = yield* findStored(yield* normaliseLink(input));
+          if (!stored) return yield* new LinkNotFound({ ...input });
+          yield* effect(removeLink, { ...stored });
         }),
       );
     }),

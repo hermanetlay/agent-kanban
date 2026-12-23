@@ -354,39 +354,6 @@ export declare namespace claimedTicketsWithTag {
 
 /**
  * ```sql
- * select count(*) as tickets from tickets where board_id = :board_id::text and column_id = :column_id::text
- * ```
- */
-export const countColumnTickets = reylo.defineSqliteQuery({
-  sql: "select count(*) as tickets from tickets where board_id = :board_id::text and column_id = :column_id::text\n",
-  params: ["board_id","column_id"],
-  cardinality: "one",
-  readOnly: true,
-  text: "select count(*) as tickets from tickets where board_id = CAST(? AS TEXT) and column_id = CAST(? AS TEXT)",
-  order: ["board_id","column_id"],
-  marks: [[62,63],[94,95]],
-  inputs: {"board_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"column_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false}},
-  columns: [["tickets","int"]],
-  row: (v) => ({ "tickets": v[0] }),
-  valueChecks: { nonFinite: reylo.nonFiniteCheck },
-  outer: {},
-  source: "src/queries/columns/count_column_tickets.sql",
-  sqlcommenter: true,
-  checks: reylo.checks,
-  drivers: [reylo.effectSqliteDriver, reylo.durableObjectDriver, reylo.syncSqliteDriver, reylo.bunSqliteDriver, reylo.d1Driver],
-}) as Query<{ board_id: string; column_id: string }, { tickets: number }, "one", "sqlite", import("reylo").SqliteQueryError<{}>> & QueryColumns<countColumnTickets.Row> & {
-  readonly source: string;
-  readonly "~standard": countColumnTickets.StandardQuery;
-};
-export declare namespace countColumnTickets {
-  type Params = { board_id: string; column_id: string };
-  type Row = { tickets: number };
-  type QueryError = import("reylo").SqliteQueryError<{}>;
-  interface StandardQuery { readonly query: { readonly columns: readonly [{ readonly name: "tickets"; decode(value: string | number | bigint | Uint8Array): number }] } }
-}
-
-/**
- * ```sql
  * select count(*) as links from links l join tickets t on t.id = l.from_id
  * where t.board_id = :board_id::text and l.type = :type::text
  * ```
@@ -1624,6 +1591,46 @@ export declare namespace listStaleClaims {
 }
 
 /**
+ * Every ticket on a board with the tag, archived ones included, in board order.
+ *
+ * ```sql
+ * select t.id
+ * from tags g
+ * join tickets t on t.id = g.ticket_id
+ * join columns c on c.board_id = t.board_id and c.id = t.column_id
+ * where g.board_id = :board_id::text and g.tag = :tag::text
+ * order by c.position, t.rank, t.id
+ * ```
+ */
+export const listTagTickets = reylo.defineSqliteQuery({
+  sql: "-- Every ticket on a board with the tag, archived ones included, in board order.\nselect t.id\nfrom tags g\njoin tickets t on t.id = g.ticket_id\njoin columns c on c.board_id = t.board_id and c.id = t.column_id\nwhere g.board_id = :board_id::text and g.tag = :tag::text\norder by c.position, t.rank, t.id\n",
+  params: ["board_id","tag"],
+  cardinality: "many",
+  readOnly: true,
+  text: "-- Every ticket on a board with the tag, archived ones included, in board order.\nselect t.id\nfrom tags g\njoin tickets t on t.id = g.ticket_id\njoin columns c on c.board_id = t.board_id and c.id = t.column_id\nwhere g.board_id = CAST(? AS TEXT) and g.tag = CAST(? AS TEXT)\norder by c.position, t.rank, t.id",
+  order: ["board_id","tag"],
+  marks: [[231,232],[259,260]],
+  inputs: {"board_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"tag":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false}},
+  columns: [["id","text"]],
+  row: (v) => ({ "id": v[0] }),
+  valueChecks: { nonFinite: reylo.nonFiniteCheck },
+  outer: {"order":true},
+  source: "src/queries/tags/list_tag_tickets.sql",
+  sqlcommenter: true,
+  checks: reylo.checks,
+  drivers: [reylo.effectSqliteDriver, reylo.durableObjectDriver, reylo.syncSqliteDriver, reylo.bunSqliteDriver, reylo.d1Driver],
+}) as Query<{ board_id: string; tag: string }, { id: string }, "many", "sqlite", import("reylo").SqliteQueryError<{}>> & QueryColumns<listTagTickets.Row> & {
+  readonly source: string;
+  readonly "~standard": listTagTickets.StandardQuery;
+};
+export declare namespace listTagTickets {
+  type Params = { board_id: string; tag: string };
+  type Row = { id: string };
+  type QueryError = import("reylo").SqliteQueryError<{}>;
+  interface StandardQuery { readonly query: { readonly columns: readonly [{ readonly name: "id"; decode(value: string | number | bigint | Uint8Array): string }] } }
+}
+
+/**
  * Both directions of a ticket's links. direction is out for from_id = the ticket, in for to_id.
  *
  * ```sql
@@ -2659,39 +2666,6 @@ export declare namespace shiftColumnsSettle {
     "SQLITE_CONSTRAINT_UNIQUE": { columns: readonly ["board_id", "position"]; table: "columns" };
   }>;
   interface StandardQuery { readonly query: { readonly columns: readonly [] } }
-}
-
-/**
- * ```sql
- * select exists (select 1 from tags where board_id = :board_id::text and tag = :tag::text) as present
- * ```
- */
-export const tagExists = reylo.defineSqliteQuery({
-  sql: "select exists (select 1 from tags where board_id = :board_id::text and tag = :tag::text) as present\n",
-  params: ["board_id","tag"],
-  cardinality: "one",
-  readOnly: true,
-  text: "select exists (select 1 from tags where board_id = CAST(? AS TEXT) and tag = CAST(? AS TEXT)) as present",
-  order: ["board_id","tag"],
-  marks: [[56,57],[82,83]],
-  inputs: {"board_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"tag":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false}},
-  columns: [["present","bool"]],
-  row: (v) => ({ "present": v[0] }),
-  valueChecks: { nonFinite: reylo.nonFiniteCheck },
-  outer: {},
-  source: "src/queries/tags/tag_exists.sql",
-  sqlcommenter: true,
-  checks: reylo.checks,
-  drivers: [reylo.effectSqliteDriver, reylo.durableObjectDriver, reylo.syncSqliteDriver, reylo.bunSqliteDriver, reylo.d1Driver],
-}) as Query<{ board_id: string; tag: string }, { present: boolean }, "one", "sqlite", import("reylo").SqliteQueryError<{}>> & QueryColumns<tagExists.Row> & {
-  readonly source: string;
-  readonly "~standard": tagExists.StandardQuery;
-};
-export declare namespace tagExists {
-  type Params = { board_id: string; tag: string };
-  type Row = { present: boolean };
-  type QueryError = import("reylo").SqliteQueryError<{}>;
-  interface StandardQuery { readonly query: { readonly columns: readonly [{ readonly name: "present"; decode(value: string | number | bigint | Uint8Array): boolean }] } }
 }
 
 /**

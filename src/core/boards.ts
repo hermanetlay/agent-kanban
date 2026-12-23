@@ -8,7 +8,6 @@ import { effect } from "reylo/effect";
 import {
   appendClaimLog,
   bumpBoardIdCounter,
-  countColumnTickets,
   countReltypeLinks,
   createBoard,
   deleteBoard,
@@ -500,6 +499,21 @@ const columnIdFromName = (name: string): string =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 
+/** The trimmed name of a column, and the ID that a new column gets from it. */
+const parseColumnName = (
+  raw: string,
+): Effect.Effect<
+  { readonly id: string; readonly name: string },
+  InvalidInput
+> => {
+  const id = columnIdFromName(raw);
+  return id === ""
+    ? Effect.fail(
+        new InvalidInput({ message: "A column name needs letters or digits." }),
+      )
+    : Effect.succeed({ id, name: raw.trim() });
+};
+
 const toBoardRefs = (rows: readonly BoardRef[]): BoardRef[] =>
   rows.map((b) => ({ id: b.id, name: b.name }));
 
@@ -755,16 +769,7 @@ const makeBoards = (): BoardsShape => {
         return yield* db.write(
           Effect.gen(function* () {
             const boardId = yield* resolveBoardId(input.board);
-            const name = input.name.trim();
-            if (name === "")
-              return yield* new InvalidInput({
-                message: "Column name cannot be empty.",
-              });
-            const id = columnIdFromName(name);
-            if (id === "")
-              return yield* new InvalidInput({
-                message: "Column name needs letters or digits.",
-              });
+            const { id, name } = yield* parseColumnName(input.name);
             const existing = yield* effect(listColumns, { board_id: boardId });
             if (
               existing.some(
@@ -781,25 +786,19 @@ const makeBoards = (): BoardsShape => {
                 message: `Column position must be between 0 and ${n}.`,
               });
             }
-            if (position < n) {
-              yield* effect(shiftColumnsPark, {
-                board_id: boardId,
-                from_position: position,
-                delta: 1,
-              });
-              yield* effect(shiftColumnsSettle, { board_id: boardId });
-            }
-            const inserted = yield* catchConstraint(
-              effect(insertColumn, {
-                board_id: boardId,
-                id,
-                name,
-                position,
-                auto_release: input.auto_release ? 1 : 0,
-              }),
-              ["SQLITE_CONSTRAINT_PRIMARYKEY", "SQLITE_CONSTRAINT_UNIQUE"],
-              () => Effect.fail(new ColumnExists({ column: name })),
-            );
+            yield* effect(shiftColumnsPark, {
+              board_id: boardId,
+              from_position: position,
+              delta: 1,
+            });
+            yield* effect(shiftColumnsSettle, { board_id: boardId });
+            const inserted = yield* effect(insertColumn, {
+              board_id: boardId,
+              id,
+              name,
+              position,
+              auto_release: input.auto_release ? 1 : 0,
+            });
             return inserted as Column;
           }),
         );
@@ -817,32 +816,23 @@ const makeBoards = (): BoardsShape => {
             const target = existing.find((c) => c.id === input.column);
             if (!target)
               return yield* new ColumnNotFound({ column: input.column });
-            const name = input.name.trim();
-            if (name === "")
-              return yield* new InvalidInput({
-                message: "Column name cannot be empty.",
-              });
-            const derivedId = columnIdFromName(name);
-            if (derivedId === "")
-              return yield* new InvalidInput({
-                message: "Column name needs letters or digits.",
-              });
+            const { id: newId, name } = yield* parseColumnName(input.name);
             if (
               existing.some(
                 (c) =>
                   c.id !== target.id &&
                   (c.name.toLowerCase() === name.toLowerCase() ||
-                    c.id === derivedId),
+                    c.id === newId),
               )
             ) {
               return yield* new ColumnExists({ column: name });
             }
-            const updated = yield* effect(renameColumnQuery, {
+            yield* effect(renameColumnQuery, {
               board_id: boardId,
               id: target.id,
               name,
             });
-            return { id: target.id, name: updated?.name ?? name };
+            return { id: target.id, name };
           }),
         );
       }),
@@ -877,55 +867,43 @@ const makeBoards = (): BoardsShape => {
                 return yield* new ColumnNotFound({ column: input.move_to });
             }
 
-            const count = yield* effect(countColumnTickets, {
+            const tickets = yield* effect(listColumnTicketsForMove, {
               board_id: boardId,
               column_id: target.id,
             });
-            if (count.tickets > 0 && moveTo === undefined) {
+            if (tickets.length > 0 && moveTo === undefined)
               return yield* new ColumnNotEmpty({ column: target.id });
-            }
 
-            const movedIds: string[] = [];
-            if (count.tickets > 0 && moveTo !== undefined) {
-              const tickets = yield* effect(listColumnTicketsForMove, {
-                board_id: boardId,
-                column_id: target.id,
-              });
+            if (moveTo !== undefined) {
               const last = yield* effect(lastRankInColumn, {
                 board_id: boardId,
                 column_id: moveTo.id,
               });
-              let previous: string | null = last?.rank ?? null;
+              const at = yield* nowIso;
+              let bottom: string | null = last?.rank ?? null;
               for (const ticket of tickets) {
                 // OQ-55: archived tickets move column but keep rank -1.
                 const archived = ticket.archived === 1;
-                const rank = archived ? "-1" : rankBetween(previous, null);
+                if (!archived) bottom = rankBetween(bottom, null);
                 yield* effect(moveTicket, {
                   id: ticket.id,
                   column_id: moveTo.id,
-                  rank,
+                  rank: archived ? "-1" : (bottom as string),
                   now: ticket.updated,
                 });
-                if (!archived) previous = rank;
-                movedIds.push(ticket.id);
                 yield* faults.check("columns.remove.after-some-moved");
-              }
-              if (moveTo.auto_release === 1) {
-                const at = yield* nowIso;
-                for (const ticketId of movedIds) {
-                  const claim = yield* effect(deleteClaim, {
-                    ticket_id: ticketId,
+                if (moveTo.auto_release !== 1) continue;
+                const claim = yield* effect(deleteClaim, {
+                  ticket_id: ticket.id,
+                });
+                if (claim)
+                  yield* effect(appendClaimLog, {
+                    ticket_id: ticket.id,
+                    action: "auto-release",
+                    holder: claim.holder,
+                    performed_by: claim.holder,
+                    at,
                   });
-                  if (claim) {
-                    yield* effect(appendClaimLog, {
-                      ticket_id: ticketId,
-                      action: "auto-release",
-                      holder: claim.holder,
-                      performed_by: claim.holder,
-                      at,
-                    });
-                  }
-                }
               }
             }
 
@@ -939,7 +917,7 @@ const makeBoards = (): BoardsShape => {
               delta: -1,
             });
             yield* effect(shiftColumnsSettle, { board_id: boardId });
-            return { column: target.id, moved: movedIds.length };
+            return { column: target.id, moved: tickets.length };
           }),
         );
       }),
@@ -1035,22 +1013,16 @@ const makeBoards = (): BoardsShape => {
             });
             if (!existing)
               return yield* new ColumnNotFound({ column: input.column });
-            if (input.auto_release === undefined) {
-              return {
-                id: existing.id,
-                auto_release: existing.auto_release,
-              };
-            }
-            const updated = yield* effect(setColumnFlagsQuery, {
+            const auto_release =
+              input.auto_release === undefined
+                ? existing.auto_release
+                : Number(input.auto_release);
+            yield* effect(setColumnFlagsQuery, {
               board_id: boardId,
-              id: input.column,
-              auto_release: input.auto_release ? 1 : 0,
+              id: existing.id,
+              auto_release,
             });
-            return {
-              id: updated?.id ?? input.column,
-              auto_release:
-                updated?.auto_release ?? (input.auto_release ? 1 : 0),
-            };
+            return { id: existing.id, auto_release };
           }),
         );
       }),
@@ -1074,23 +1046,12 @@ const makeBoards = (): BoardsShape => {
     asBoardsErrors(
       Effect.gen(function* () {
         const id = input.id.trim();
-        if (id === "")
-          return yield* new InvalidInput({
-            message: "Relationship type ID cannot be empty.",
-          });
-        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id))
-          return yield* new InvalidInput({
-            message: `Relationship type ID "${id}" must be kebab-case.`,
-          });
         const inverse = (input.inverse ?? id).trim();
-        if (inverse === "")
-          return yield* new InvalidInput({
-            message: "Relationship type inverse cannot be empty.",
-          });
-        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(inverse))
-          return yield* new InvalidInput({
-            message: `Relationship type inverse "${inverse}" must be kebab-case.`,
-          });
+        for (const name of [id, inverse])
+          if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name))
+            return yield* new InvalidInput({
+              message: `Relationship name "${name}" must be kebab-case, for example "part-of".`,
+            });
         const db = yield* Db;
         return yield* db.write(
           Effect.gen(function* () {
@@ -1098,29 +1059,20 @@ const makeBoards = (): BoardsShape => {
             const existing = yield* effect(listReltypes, {
               board_id: boardId,
             });
-            if (existing.some((r) => r.id === id)) {
-              return yield* new InvalidInput({
-                message: `Relationship type "${id}" already exists on this board.`,
-              });
-            }
-            // OQ candidate: RFC-0002 §3 does not say what happens when a new
-            // id or inverse collides with another relationship type's existing
-            // id or inverse. Left unvalidated until the OQ is decided.
-            const inserted = yield* catchConstraint(
-              effect(insertReltype, {
-                board_id: boardId,
-                id,
-                name: input.name ?? id,
-                inverse,
-              }),
-              ["SQLITE_CONSTRAINT_PRIMARYKEY", "SQLITE_CONSTRAINT_UNIQUE"],
-              () =>
-                Effect.fail(
-                  new InvalidInput({
-                    message: `Relationship type "${id}" already exists on this board.`,
-                  }),
-                ),
+            // A name belongs to one type only (FR14).
+            const taken = [id, inverse].find((name) =>
+              existing.some((r) => r.id === name || r.inverse === name),
             );
+            if (taken !== undefined)
+              return yield* new InvalidInput({
+                message: `Another relationship type on this board already uses the name "${taken}".`,
+              });
+            const inserted = yield* effect(insertReltype, {
+              board_id: boardId,
+              id,
+              name: input.name ?? id,
+              inverse,
+            });
             return inserted as RelType;
           }),
         );
