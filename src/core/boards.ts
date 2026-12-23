@@ -226,13 +226,13 @@ export class Boards extends Context.Service<Boards, BoardsShape>()(
 
 const catchConstraint = <A, E, R, E2 = never>(
   eff: Effect.Effect<A, E, R>,
-  codes: string | readonly string[],
+  kind: string,
   handler: () => Effect.Effect<A, E2, R>,
 ): Effect.Effect<A, E | E2, R> =>
   Effect.catch(
     eff,
     (err): Effect.Effect<A, E | E2, R> =>
-      isSqliteConstraint(err, codes) ? handler() : Effect.fail(err as E),
+      isSqliteConstraint(err, kind) ? handler() : Effect.fail(err as E),
   );
 
 // ---------------------------------------------------------------------------
@@ -623,12 +623,13 @@ const makeBoards = (): BoardsShape => {
               let bottom: string | null = last?.rank ?? null;
               for (const ticket of tickets) {
                 // OQ-55: archived tickets move column but keep rank -1.
-                const archived = ticket.archived === 1;
-                if (!archived) bottom = rankBetween(bottom, null);
+                let rank = "-1";
+                if (ticket.archived !== 1)
+                  rank = bottom = rankBetween(bottom, null);
                 yield* effect(moveTicket, {
                   id: ticket.id,
                   column_id: moveTo.id,
-                  rank: archived ? "-1" : (bottom as string),
+                  rank,
                   now: ticket.updated,
                 });
                 yield* faults.check("columns.remove.after-some-moved");
@@ -684,15 +685,16 @@ const makeBoards = (): BoardsShape => {
               });
             }
             const remaining = columns.filter((c) => c.id !== target.id);
+            const last = remaining.length;
             let index: number;
             if (input.position !== undefined) {
               if (
                 !Number.isInteger(input.position) ||
                 input.position < 0 ||
-                input.position >= columns.length
+                input.position > last
               ) {
                 return yield* new InvalidInput({
-                  message: `Column position must be between 0 and ${columns.length - 1}.`,
+                  message: `Column position must be between 0 and ${last}.`,
                 });
               }
               index = input.position;

@@ -391,7 +391,7 @@ const driver = (
           tags,
           rev,
           holder: claim?.holder ?? null,
-          stale: claim?.stale ?? false,
+          stale: claim === null ? false : claim.stale,
         });
       }
       observe("opened", opened);
@@ -686,7 +686,7 @@ oracleProperty({
 
 oracleProperty({
   id: "list-details",
-  owns: ["src/core/query.ts#toSummary"],
+  owns: ["src/core/query.ts#toSummary", "src/core/tickets.ts#loadTicket"],
   law: {
     statement:
       "For every ticket in a list, its title, column, rank, tags, revision, holder and stale mark are the same as when you open that ticket.",

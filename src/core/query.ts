@@ -99,22 +99,15 @@ const requireColumn = (boardId: string, column: string | undefined) =>
     if (found === null) return yield* new ColumnNotFound({ column });
   });
 
-const canonicalTags = (
-  tags: readonly string[] | undefined,
-): string[] | null => {
-  if (tags === undefined || tags.length === 0) return null;
-  return [...new Set(tags.map((t) => t.toLowerCase()))].sort();
-};
+/** Tags in one fixed order, so that the same filter always gives the same cursor. */
+const canonicalTags = (tags: readonly string[] = []): string[] =>
+  [...new Set(tags.map((t) => t.toLowerCase()))].sort();
 
 type LinkSpec = { type: string; side: "from" | "to" | "both" };
 
-/** Turns relationship-type names (either side of a pair) into link specs. Null means no filter. */
-const resolveLinkTypes = (
-  boardId: string,
-  names: readonly string[] | undefined,
-) =>
+/** Turns relationship-type names (either side of a pair) into link specs. */
+const resolveLinkTypes = (boardId: string, names: readonly string[] = []) =>
   Effect.gen(function* () {
-    if (names === undefined || names.length === 0) return null;
     const types = yield* effect(listReltypes, { board_id: boardId });
     const specs = new Map<string, LinkSpec>();
     for (const name of new Set(names)) {
@@ -136,13 +129,17 @@ const resolveLinkTypes = (
 interface CursorScope {
   readonly board: string;
   readonly column: string | null;
-  readonly tags: string[] | null;
+  readonly tags: string[];
   readonly claimed: boolean | null;
   readonly stale: boolean | null;
   readonly archived: boolean;
-  readonly has_link: LinkSpec[] | null;
-  readonly no_link: LinkSpec[] | null;
+  readonly has_link: LinkSpec[];
+  readonly no_link: LinkSpec[];
 }
+
+/** A filter for the query. An empty one leaves nothing out. */
+const filter = (values: readonly unknown[]): string | null =>
+  values.length > 0 ? JSON.stringify(values) : null;
 
 /** Above every rank: the column has nothing left to show. */
 const READ_TO_END = "~";
@@ -238,11 +235,11 @@ const list: QueryShape["list"] = (input = {}) =>
           now: yield* nowIso,
           board_id: board.id,
           column_id: input.column ?? null,
-          tags: tags === null ? null : JSON.stringify(tags),
+          tags: filter(tags),
           claimed: claimed === null ? null : claimed ? 1 : 0,
           stale: stale === null ? null : stale ? 1 : 0,
-          has_link: hasLink === null ? null : JSON.stringify(hasLink),
-          no_link: noLink === null ? null : JSON.stringify(noLink),
+          has_link: filter(hasLink),
+          no_link: filter(noLink),
           // One more than asked for shows whether there is a next page.
           limit: limit + 1,
         };

@@ -2,8 +2,8 @@
  * This oracle owns three promises about ranks: a ticket is listed where the call
  * put it, its rank stays short when it goes to the top or the bottom of a
  * column, and moving it leaves every other rank alone. It owns
- * `src/core/ranks.ts`, and `rankBeforeOrAfter`, `createInTx`, `move` and
- * `moveInTx` in `src/core/tickets.ts`.
+ * `src/core/ranks.ts`, `rankBeforeOrAfter`, `createInTx`, `move` and `moveInTx`
+ * in `src/core/tickets.ts`, and `removeColumn` in `src/core/boards.ts`.
  *
  * ```ts
  * create({ title, column }) // → at the top of the column, with a rank of at most 6 characters when the column was empty
@@ -718,9 +718,16 @@ interface PlacementOp {
   readonly file: boolean;
 }
 
+/** The ranks in the first column before the first action. */
+const STARTS = {
+  empty: [],
+  "old ranks": ["00001", "0001", "9", "i", "zz", "zzzi"],
+  "used-up digits": ["0000001", "zzzzzzi"],
+} as const;
+
 interface PlacementHistory {
   /** "old ranks" starts the first column with ranks from before the fix. */
-  readonly start: "empty" | "old ranks";
+  readonly start: keyof typeof STARTS;
   readonly ops: readonly PlacementOp[];
 }
 
@@ -765,14 +772,13 @@ interface PlacementPlan {
 }
 
 const START_COLUMNS = ["backlog", "todo", "review"] as const;
-const OLD_RANKS = ["00001", "0001", "9", "i", "zz", "zzzi"] as const;
 
 /**
  * Tracks which column each active ticket is in, which is all that legality
  * needs. Where a ticket stands in its column is left to the model.
  */
 const resolvePlacement = (h: PlacementHistory): PlacementPlan => {
-  const seeds = h.start === "empty" ? [] : [...OLD_RANKS];
+  const seeds: readonly string[] = STARTS[h.start];
   const columns: string[] = [...START_COLUMNS];
   const home = new Map<number, string>(
     seeds.map((_, ticket) => [ticket, START_COLUMNS[0]]),
@@ -938,7 +944,11 @@ const placementOpArb: fc.Arbitrary<PlacementOp> = fc.record<PlacementOp>({
 
 const placementArb: fc.Arbitrary<PlacementHistory> =
   fc.record<PlacementHistory>({
-    start: fc.constantFrom<PlacementHistory["start"][]>("empty", "old ranks"),
+    start: fc.constantFrom<PlacementHistory["start"][]>(
+      "empty",
+      "old ranks",
+      "used-up digits",
+    ),
     ops: fc.array(placementOpArb, { maxLength: 12 }),
   });
 
@@ -957,6 +967,7 @@ const op = (
 });
 
 const PLACEMENT_STATES = [
+  "used-up digits",
   "create before a ticket",
   "create after a ticket",
   "create from a file",
@@ -985,6 +996,20 @@ const PLACEMENT_HISTORIES = [
         op("create", { times: 2 }),
         op("create", { near: "before", neighbour: 0, times: 20 }),
         op("create", { near: "after", neighbour: 1, times: 20 }),
+      ],
+    }),
+  },
+  {
+    name: "past ranks whose first digits are used up",
+    enters: ["used-up digits"],
+    build: (): PlacementHistory => ({
+      start: "used-up digits",
+      ops: [
+        op("create", { times: 20 }),
+        op("create", { times: 20 }),
+        op("move", { times: 20 }),
+        op("move", { times: 20 }),
+        op("move", { ticket: 1 }),
       ],
     }),
   },
@@ -1104,6 +1129,8 @@ const placementReached = (plan: PlacementPlan): string[] => {
   const into = new Map<string, number>();
   let top = false;
   let bottom = false;
+  if (plan.seeds.some((rank) => /^(0{6}|z{6})/.test(rank)))
+    out.add("used-up digits");
   for (const action of plan.actions) {
     if (action.kind === "archive") out.add("archive");
     else if (action.kind === "remove column") {
@@ -1244,6 +1271,7 @@ oracleProperty({
     "src/core/ranks.ts",
     "src/core/tickets.ts#rankBeforeOrAfter",
     "src/core/tickets.ts#createInTx",
+    "src/core/boards.ts#removeColumn",
   ],
   law: {
     statement:
