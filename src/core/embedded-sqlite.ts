@@ -16,9 +16,9 @@ export interface EmbeddedFile {
   readonly arrayBuffer: () => Promise<ArrayBuffer>;
 }
 
-/** KB_CACHE_DIR ?? ~/Library/Caches/kb (the compiled executable is macOS only). */
+/** KB_CACHE_DIR, else ~/Library/Caches/kb (the compiled executable is macOS only). */
 export const cacheDir = (): string =>
-  process.env.KB_CACHE_DIR ?? join(homedir(), "Library", "Caches", "kb");
+  process.env.KB_CACHE_DIR || join(homedir(), "Library", "Caches", "kb");
 
 /**
  * Writes the embedded SQLite library to a real file and returns its path, or

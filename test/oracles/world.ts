@@ -1,4 +1,4 @@
-/** What the oracles of links, tickets and columns share. It holds no laws. */
+/** What several oracles share. It holds no laws. */
 import { Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
 import { Boards, BoardsLive } from "../../src/core/boards.ts";
@@ -7,6 +7,7 @@ import { DbLive } from "../../src/core/db.ts";
 import { FaultsNoop } from "../../src/core/faults.ts";
 import { LinksLive } from "../../src/core/links.ts";
 import { migrate } from "../../src/core/migrations.ts";
+import { QueryLive } from "../../src/core/query.ts";
 import { SqliteLive } from "../../src/core/sqlite.ts";
 import { TagsLive } from "../../src/core/tags.ts";
 import { TicketsLive } from "../../src/core/tickets.ts";
@@ -19,8 +20,8 @@ export const BOARDS = ["OB1", "AB1"] as const;
 // biome-ignore lint/suspicious/noExplicitAny: service requirements are provided by `world`
 export type Run<A> = Effect.Effect<A, any, any>;
 
-/** Runs `body` with the real services on an in-memory store with two boards. */
-export const world = (body: Run<void>): Promise<void> => {
+/** Runs `body` with the real services on an empty in-memory store. */
+export const emptyWorld = (body: Run<void>): Promise<void> => {
   const store = Layer.effectDiscard(migrate).pipe(
     Layer.provideMerge(SqliteLive(":memory:")),
   );
@@ -29,6 +30,7 @@ export const world = (body: Run<void>): Promise<void> => {
     TicketsLive,
     ClaimsLive,
     LinksLive,
+    QueryLive,
     TagsLive,
     DbLive,
     FaultsNoop,
@@ -36,15 +38,23 @@ export const world = (body: Run<void>): Promise<void> => {
   ).pipe(Layer.provideMerge(store));
   const program = Effect.gen(function* () {
     yield* TestClock.setTime(Date.parse("2026-12-18T10:00:00Z"));
-    const boards = yield* Boards;
-    yield* boards.create({ name: "Oracle Board" });
-    yield* boards.create({ name: "Another Board" });
     yield* body;
   });
   return Effect.runPromise(
     Effect.scoped(Effect.provide(program, layer)) as Effect.Effect<void>,
   );
 };
+
+/** Runs `body` on a store with the two boards of `BOARDS`. */
+export const world = (body: Run<void>): Promise<void> =>
+  emptyWorld(
+    Effect.gen(function* () {
+      const boards = yield* Boards;
+      yield* boards.create({ name: "Oracle Board" });
+      yield* boards.create({ name: "Another Board" });
+      yield* body;
+    }),
+  );
 
 export type Trace = ReadonlyArray<{ checkpoint: string; value: unknown }>;
 

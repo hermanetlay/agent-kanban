@@ -4,16 +4,11 @@
  * gives "OTFFS" (plan pseudocode: drop digit words, then take at most 5). OQ-3's
  * prose "first five words" could be read as "OTFF"; tests and plan agree on this.
  */
-export const boardIdLetters = (name: string): string => {
-  const words = name.split(/[^A-Za-z0-9]+/).filter((w) => w.length > 0);
-  const letters: string[] = [];
-  for (const word of words) {
-    if (/^[0-9]/.test(word)) continue;
-    letters.push(word[0]?.toUpperCase() ?? "");
-    if (letters.length === 5) break;
-  }
-  return letters.join("");
-};
+export const boardIdLetters = (name: string): string =>
+  (name.match(/(?<![A-Za-z0-9])[A-Za-z]/g) ?? [])
+    .slice(0, 5)
+    .join("")
+    .toUpperCase();
 
 /**
  * Next board id for `name` given existing `{prefix, last_number}` counters.

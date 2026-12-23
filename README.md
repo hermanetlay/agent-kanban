@@ -97,7 +97,7 @@ kb column set-flags <column> --auto-release true|false
 kb reltype list | add | remove
 
 # Tickets
-kb ticket list [--archived] [--limit <n>] [--cursor <c>] [--all]
+kb ticket list [--archived] [--limit <n> | --all] [--cursor <c>]
 kb ticket get <id>
 kb ticket create --title ... [--body ...] [--column ...] [--tag ...] [--link <type>:<id>]
 kb ticket update <id>
@@ -114,7 +114,7 @@ kb ticket purge <id> [--yes]
 # Markdown round trip
 kb ticket export <id> [--to <file>] [--force]
 kb ticket template [--board <id>] [--to <file>] [--force]
-kb ticket create --from <file|->
+kb ticket create --from <file|-> [--before <id> | --after <id>]
 kb ticket update <id> --from <file|-> [--force]
 
 # Tags

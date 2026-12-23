@@ -10,16 +10,10 @@ import {
 import { globals } from "../globals.ts";
 import { holderOf } from "../input.ts";
 
-// Effect 4 Flag.Boolean is required unless it has a default; globals.json is not.
-const optionalGlobals = {
-  ...globals,
-  json: Flag.Boolean("json").pipe(Flag.withDefault(false)),
-};
-
 const claimCommands = (ctx: Ctx) => {
   const claim = Command.make(
     "claim",
-    { ...optionalGlobals, id: Argument.String("id") },
+    { ...globals, id: Argument.String("id") },
     (i) =>
       Effect.gen(function* () {
         const holder = holderOf(i, ctx.io.env);
@@ -33,7 +27,7 @@ const claimCommands = (ctx: Ctx) => {
   const release = Command.make(
     "release",
     {
-      ...optionalGlobals,
+      ...globals,
       id: Argument.String("id"),
       force: Flag.Boolean("force").pipe(Flag.withDefault(false)),
     },
@@ -53,7 +47,7 @@ const claimCommands = (ctx: Ctx) => {
 
   const history = Command.make(
     "history",
-    { ...optionalGlobals, id: Argument.String("id") },
+    { ...globals, id: Argument.String("id") },
     (i) =>
       Effect.gen(function* () {
         const result = yield* ctx.use((client) =>

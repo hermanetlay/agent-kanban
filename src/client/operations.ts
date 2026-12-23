@@ -278,7 +278,12 @@ export const operations = {
   exportTicket: { input: idInput, output: text, surfaces: C },
   ticketTemplate: { input: boardInput, output: text, surfaces: C },
   createFromMarkdown: {
-    input: Schema.Struct({ text, board: opt(text) }),
+    input: Schema.Struct({
+      text,
+      board: opt(text),
+      before: opt(text),
+      after: opt(text),
+    }),
     output: markdownResult,
     surfaces: C,
   },

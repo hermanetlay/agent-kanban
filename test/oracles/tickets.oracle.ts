@@ -1006,10 +1006,12 @@ const createCall = (
     const tickets = yield* Tickets;
     const board = pick(BOARDS, op.board);
     const missing = `${board}-999`;
-    if (
-      op.file &&
-      (op.wrong === null || op.wrong === "column" || op.wrong === "link")
-    ) {
+    const near = {
+      neighbour: { before: missing },
+      "two neighbours": { before: open ?? missing, after: open ?? missing },
+    };
+    // A column in a file is always text.
+    if (op.file && op.wrong !== "column type") {
       const text = [
         "---",
         "title: A ticket",
@@ -1020,14 +1022,18 @@ const createCall = (
         "---",
         "",
       ].join("\n");
-      return (yield* tickets.createFromMarkdown({ board, text })).ticket;
+      const place =
+        op.wrong === "neighbour" || op.wrong === "two neighbours"
+          ? near[op.wrong]
+          : {};
+      return (yield* tickets.createFromMarkdown({ board, text, ...place }))
+        .ticket;
     }
     const wrong = {
       column: { column: "nowhere" },
       "column type": { column: 5 as unknown as string },
       link: { links: [{ type: "blocks", to: missing }] },
-      neighbour: { before: missing },
-      "two neighbours": { before: open ?? missing, after: open ?? missing },
+      ...near,
     };
     return yield* tickets.create({
       board,
@@ -1063,7 +1069,7 @@ oracleProperty({
     authority:
       "Decision by Hermanet Lay (GitHub hermanetlay), 2026-12-23. PRD FR6, FR10.",
     limits:
-      "One call at a time; two creates at the same moment are not checked. Deleting a whole board is not generated. A file is wrong only by its column or a link.",
+      "One call at a time; two creates at the same moment are not checked. Deleting a whole board is not generated.",
   },
   histories: {
     arbitrary: fc.array(
@@ -1126,6 +1132,8 @@ oracleProperty({
           make(0, "column type"),
           make(0, "neighbour"),
           make(0, "two neighbours"),
+          make(0, "neighbour", true),
+          make(0, "two neighbours", true),
           make(0, null, true),
           { kind: "archive", ticket: 0 },
           make(),

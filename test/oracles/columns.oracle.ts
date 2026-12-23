@@ -2,8 +2,8 @@
  * This oracle owns one promise about the columns of a board: they are the
  * columns that people asked for, in the order they asked for. It owns
  * `addColumn`, `renameColumn`, `removeColumn`, `reorderColumn`,
- * `setColumnFlags`, `listColumns` and `columnIdFromName` in
- * `src/core/boards.ts`.
+ * `setColumnFlags` and `listColumns` in `src/core/boards.ts`, and
+ * `columnIdFromName` in `src/core/ids.ts`.
  *
  * ```ts
  * addColumn({ name: "QA", position: 1 }) // → backlog, qa, todo, in-progress, review, done
@@ -425,7 +425,7 @@ oracleProperty({
     "src/core/boards.ts#reorderColumn",
     "src/core/boards.ts#setColumnFlags",
     "src/core/boards.ts#listColumnsMethod",
-    "src/core/boards.ts#columnIdFromName",
+    "src/core/ids.ts#columnIdFromName",
   ],
   law: {
     statement:

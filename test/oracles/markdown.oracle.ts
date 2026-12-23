@@ -428,7 +428,11 @@ const makeTicket = (p: TicketPlan): Run<string> =>
 
 oracleProperty({
   id: "markdown-round-trip",
-  owns: ["src/core/markdown.ts", "src/core/tickets.ts#exportTicket"],
+  owns: [
+    "src/core/markdown.ts",
+    "src/core/yaml-lines.ts",
+    "src/core/tickets.ts#exportTicket",
+  ],
   law: {
     statement:
       "For every ticket kb accepts, importing its unedited export changes nothing and prints no warning.",
@@ -992,7 +996,7 @@ const quote = (value: string, style: Style): string => {
 
 oracleProperty({
   id: "markdown-hints",
-  owns: ["src/core/markdown.ts"],
+  owns: ["src/core/markdown.ts", "src/core/yaml-lines.ts"],
   law: {
     statement:
       "For every value in the frontmatter, adding ` # hint` after it does not change what is read. A # inside quotes, or with no space before it, is part of the value.",
@@ -1568,7 +1572,7 @@ const goodLines = fc.uniqueArray(
 
 oracleProperty({
   id: "markdown-rejected-files",
-  owns: ["src/core/markdown.ts"],
+  owns: ["src/core/markdown.ts", "src/core/yaml-lines.ts"],
   law: {
     statement:
       "For every file that can't be parsed, import fails with invalid_input and the line number, and writes nothing.",
