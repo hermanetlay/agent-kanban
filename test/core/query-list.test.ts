@@ -454,8 +454,8 @@ describe("list_tickets", () => {
         expect(deepStmts.length).toBeGreaterThan(firstStmts.length);
         for (const s of deepStmts)
           expect(stripSqlComments(s)).not.toMatch(/OFFSET/i);
-        // Explain the SQL from the query file: page 1 uses the start cursor
-        // below every row, and a deep page uses a later cursor. Both share one
+        // Explain the SQL from the query file: page 1 has nothing
+        // read yet, and a deep page starts inside a column. Both share one
         // keyset shape (RFC-0003 §4).
         const listSql = readFileSync(
           new URL(
@@ -470,9 +470,7 @@ describe("list_tickets", () => {
           board_id: "LPF1",
           archived: 0,
           limit: 50,
-          cursor_position: -1,
-          cursor_rank: "",
-          cursor_id: "",
+          read_to: null,
         };
         const queries = [
           queryText({ sql: listSql }, baseParams),
@@ -480,9 +478,7 @@ describe("list_tickets", () => {
             { sql: listSql },
             {
               ...baseParams,
-              cursor_position: 1,
-              cursor_rank: "m0000p0",
-              cursor_id: "LPF1-900",
+              read_to: JSON.stringify([["todo", "m0000p0", "LPF1-900"]]),
             },
           ),
         ];
@@ -491,8 +487,8 @@ describe("list_tickets", () => {
           expect(plan).toContain("USING INDEX columns_board_position");
           expect(plan).toContain("USING INDEX tickets_board_column_rank");
           expect(plan).not.toContain("USE TEMP B-TREE");
-          // RFC-0003 §4: first page uses a start cursor below every row, so the
-          // query has one shape (keyset, no OFFSET).
+          // RFC-0003 §4: the first page and a deep one share one shape
+          // (keyset, no OFFSET).
           expect(plan).toContain(
             "USING INDEX tickets_board_column_rank (board_id=? AND column_id=? AND (rank,id)>(?,?))",
           );

@@ -1,7 +1,10 @@
 -- A page of ticket summaries in board order: column position, rank, ID (FR22a).
--- Keyset paging, no OFFSET: pass the last row's column position, rank and ID as the cursor.
--- The first page passes a start cursor below every row: position -1, rank '' and id ''.
--- That keeps one query shape, so SQLite seeks columns by position and tickets by (column, rank, ID).
+-- Keyset paging, no OFFSET. read_to says how far each column was read: a JSON array of
+-- [column ID, rank, ticket ID]; the page starts after that rank and ID. A column that is not in it is unread.
+-- Null (the first page) means nothing was read. Column IDs never change, so a page stays right
+-- when columns are added, moved or removed between two pages.
+-- One query shape: SQLite walks the columns by position and seeks tickets by (column, rank, ID).
+-- Every position is 0 or more; saying so is what makes SQLite start from the columns, so nothing is sorted.
 -- Never reads ticket_bodies (NFR3). Null filters are off.
 -- claimed: 1 only claimed, 0 only unclaimed. stale: 1 only stale claims.
 -- archived: 1 only archived tickets, 0 only non-archived; the two never mix (OQ-55).
@@ -43,8 +46,11 @@ where t.board_id = :board_id::text
   and (:claimed::nullable(integer) is null or (cl.ticket_id is not null) = (:claimed::nullable(integer) = 1))
   and (:stale::nullable(integer) is null
        or coalesce(unixepoch(cl.claimed_at) + b.stale_threshold_minutes * 60 < unixepoch(:now::text), 0) = :stale::nullable(integer))
-  and c.position >= :cursor_position::integer
-  and (t.rank, t.id) > (case when c.position = :cursor_position::integer then :cursor_rank::text else '' end,
-                        case when c.position = :cursor_position::integer then :cursor_id::text else '' end)
+  and c.position >= 0
+  and (t.rank, t.id) > (
+    coalesce((select json_extract(j.value, '$[1]') from json_each(:read_to::nullable(text)) j
+              where json_extract(j.value, '$[0]') = c.id), ''),
+    coalesce((select json_extract(j.value, '$[2]') from json_each(:read_to::nullable(text)) j
+              where json_extract(j.value, '$[0]') = c.id), ''))
 order by c.position, t.rank, t.id
 limit :limit::integer

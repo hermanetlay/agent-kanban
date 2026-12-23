@@ -106,9 +106,7 @@ export const TagsLive: Layer.Layer<Tags> = Layer.succeed(Tags, {
               tags: tagsJson,
               claimed: null,
               stale: null,
-              cursor_position: -1,
-              cursor_rank: "",
-              cursor_id: "",
+              read_to: null,
               limit: SMALL_PAGE_ALL,
             });
           // Archived and non-archived lists never mix (OQ-55); fetch both for
