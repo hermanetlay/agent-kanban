@@ -4,9 +4,10 @@ import { Argument, Command, Flag } from "effect/cli";
 import { withStoreEnv } from "../../../client/store-env.ts";
 import { confirm } from "../confirm.ts";
 import type { AnyCommand, Ctx, OpenRun } from "../context.ts";
-import { okLine, ticketListText } from "../format/text.ts";
+import { boardDeleteText, okLine } from "../format/text.ts";
 import { globals } from "../globals.ts";
 import { boardOf, holderOf, toNumber } from "../input.ts";
+import { everyTicket } from "../paging.ts";
 
 // `globals.json` is a required presence flag in effect/cli; give it its default.
 const commandGlobals = {
@@ -67,11 +68,19 @@ export const boardCommands = (ctx: Ctx): AnyCommand[] => {
           json: i.json,
           command: `kb board delete ${i.boardArg}`,
           detail: () =>
-            use((client) => client.listTickets({ board: i.boardArg })).pipe(
-              Effect.map(
-                ({ tickets }) =>
-                  ticketListText(tickets) || "No active tickets.",
-              ),
+            use((client) =>
+              Effect.gen(function* () {
+                const input = { board: i.boardArg, limit: 200 };
+                const active = yield* everyTicket(client, input);
+                const archived = yield* everyTicket(client, {
+                  ...input,
+                  archived: true,
+                });
+                const id = i.boardArg.toUpperCase();
+                const boards = yield* client.listBoards();
+                const name = boards.find((b) => b.id === id)?.name ?? "";
+                return boardDeleteText({ id, name }, active, archived);
+              }),
             ),
         });
         if (!proceed) return;

@@ -1,16 +1,12 @@
 // Ticket read commands (plan Phase 6): list, stale, get.
 import { Effect, Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
-import type { KanbanClientShape } from "../../../client/index.ts";
 import type { AnyCommand, Ctx } from "../context.ts";
 import { InvalidInputError } from "../format/errors.ts";
 import { ticketListText, ticketOneText } from "../format/text.ts";
 import { globals } from "../globals.ts";
 import { boardOf, opt, toNumber } from "../input.ts";
-
-type ListInput = NonNullable<Parameters<KanbanClientShape["listTickets"]>[0]>;
-type ListResult = Effect.Success<ReturnType<KanbanClientShape["listTickets"]>>;
-type ListTicket = ListResult["tickets"][number];
+import { everyTicket, type ListInput } from "../paging.ts";
 
 interface ListFlags {
   readonly board: Option.Option<string>;
@@ -43,12 +39,11 @@ const listFlags = {
   all: Flag.Boolean("all").pipe(Flag.withDefault(false)),
 };
 
-/** Parse list flags into one listTickets input. Paging keys are left out for `--all`. */
+/** Parse list flags into one listTickets input. */
 const buildListInput = (
   i: ListFlags,
   env: Record<string, string | undefined>,
   forceStale: boolean,
-  withPaging: boolean,
 ): ListInput => {
   const board = boardOf(i, env);
   const column = opt(i.column);
@@ -65,10 +60,8 @@ const buildListInput = (
     ...(i.archived ? { archived: true } : {}),
     ...(i.hasLink.length > 0 ? { has_link: i.hasLink } : {}),
     ...(i.noLink.length > 0 ? { no_link: i.noLink } : {}),
-    ...(withPaging && limit !== undefined
-      ? { limit: toNumber(limit) as number }
-      : {}),
-    ...(withPaging && cursor !== undefined ? { cursor } : {}),
+    ...(limit !== undefined ? { limit: toNumber(limit) as number } : {}),
+    ...(cursor !== undefined ? { cursor } : {}),
   };
 };
 
@@ -88,24 +81,9 @@ const readCommands = (ctx: Ctx) => {
           throw new InvalidInputError(
             "--all prints every ticket, so it cannot be combined with --limit.",
           );
-        const base = buildListInput(i, ctx.io.env, forceStale, !i.all);
+        const base = buildListInput(i, ctx.io.env, forceStale);
         if (i.all) {
-          const all = yield* ctx.use((client) =>
-            Effect.gen(function* () {
-              const collected: ListTicket[] = [];
-              let cursor = opt(i.cursor);
-              while (true) {
-                const page: ListResult = yield* client.listTickets({
-                  ...base,
-                  ...(cursor !== undefined ? { cursor } : {}),
-                });
-                collected.push(...page.tickets);
-                if (page.next_cursor === undefined) break;
-                cursor = page.next_cursor;
-              }
-              return collected;
-            }),
-          );
+          const all = yield* ctx.use((client) => everyTicket(client, base));
           ctx.emit(i.json, all, (tickets) => ticketListText(tickets));
           return;
         }
@@ -116,24 +94,11 @@ const readCommands = (ctx: Ctx) => {
           return;
         }
         const cursor = result.next_cursor;
-        const remaining = yield* ctx.use((client) =>
-          Effect.gen(function* () {
-            let count = 0;
-            let next: string | undefined = cursor;
-            while (next !== undefined) {
-              const page: ListResult = yield* client.listTickets({
-                ...base,
-                cursor: next,
-                limit: 200,
-              });
-              count += page.tickets.length;
-              next = page.next_cursor;
-            }
-            return count;
-          }),
+        const rest = yield* ctx.use((client) =>
+          everyTicket(client, { ...base, cursor, limit: 200 }),
         );
         ctx.emit(i.json, result, (v) =>
-          ticketListText(v.tickets, { remaining, cursor }),
+          ticketListText(v.tickets, { remaining: rest.length, cursor }),
         );
       }),
     ).pipe(Command.withDescription(description));
