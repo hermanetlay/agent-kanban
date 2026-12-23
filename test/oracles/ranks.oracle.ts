@@ -1,7 +1,8 @@
 /**
- * This oracle owns three promises about ranks: a ticket is listed where the call
+ * This oracle owns four promises about ranks: a ticket is listed where the call
  * put it, its rank stays short when it goes to the top or the bottom of a
- * column, and moving it leaves every other rank alone. It owns
+ * column, it is the shortest that fits between two others, and moving a ticket
+ * leaves every other rank alone. It owns
  * `src/core/ranks.ts`, `rankBeforeOrAfter`, `createInTx`, `move` and `moveInTx`
  * in `src/core/tickets.ts`, and `removeColumn` in `src/core/boards.ts`.
  *
@@ -46,6 +47,15 @@
  * many moves into the same gap. When a column starts empty, its first rank is
  * still one short word; a run over old-code ranks may leave them long, because
  * ranks are not rewritten.
+ *
+ * Shortest rank: for every ticket placed between two others, its rank is the
+ * shortest that fits. Authority: Decision by Hermanet Lay (GitHub hermanetlay),
+ * 2026-12-23; RFC-0002 §4. A rank that is longer than it has to be still lists
+ * the ticket in the right place, so no other law would notice, while every later
+ * ticket in that gap gets a longer rank too. The model counts instead of
+ * choosing: with `n` characters there are 36^n places, and a length fits when one
+ * of them lies between the two neighbours. The driver writes the two ranks into
+ * the store, and puts a new or a moved ticket between them.
  *
  * Only the moved ticket changes: for every move, every other ticket keeps its
  * rank. Authority: PRD FR9 and RFC-0002 §4, approved as a law by Hermanet Lay
@@ -1436,6 +1446,185 @@ oracleProperty({
           const { 0: _gone, ...rest } = o.value as Ranks;
           return { ...o, value: rest };
         }),
+    },
+  ],
+});
+
+// ---------------------------------------------------------------------------
+// Shortest rank between two tickets
+// ---------------------------------------------------------------------------
+
+const SHORTEST_LAW = "shortest rank";
+const RANK_DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz";
+
+const WAYS = [
+  "create before",
+  "create after",
+  "move before",
+  "move after",
+] as const;
+
+interface GapHistory {
+  /** Two different ranks, in any order. */
+  readonly ranks: readonly [string, string];
+  readonly way: (typeof WAYS)[number];
+}
+
+const gapOf = ({ ranks }: GapHistory): readonly [string, string] =>
+  ranks[0] < ranks[1] ? ranks : [ranks[1], ranks[0]];
+
+/** Where a rank lies when the line from 0 to 1 has 36^`digits` places. */
+const placeOf = (rank: string, digits: number): bigint =>
+  [...rank.padEnd(digits, "0")].reduce(
+    (sum, digit) => sum * 36n + BigInt(RANK_DIGITS.indexOf(digit)),
+    0n,
+  );
+
+/** The fewest characters that name a place between the two ranks. */
+const fewestCharacters = ([low, high]: readonly [string, string]): number => {
+  const digits = Math.max(low.length, high.length) + 1;
+  for (let length = 1; length < digits; length++) {
+    // A place of this length is every so many of the finest places.
+    const apart = 36n ** BigInt(digits - length);
+    const next = (placeOf(low, digits) / apart + 1n) * apart;
+    if (next < placeOf(high, digits)) return length;
+  }
+  return digits;
+};
+
+/** Digits at the ends and in the middle, because that is where a gap is tight. */
+const rankArb = fc
+  .array(fc.constantFrom("0", "1", "2", "h", "i", "y", "z"), {
+    minLength: 1,
+    maxLength: 5,
+  })
+  .filter((digits) => digits.at(-1) !== "0");
+
+const gapArb = fc
+  .record({ low: rankArb, high: rankArb, way: fc.constantFrom(...WAYS) })
+  .filter(({ low, high }) => low.join("") !== high.join(""));
+
+type GapDraw = {
+  readonly low: readonly string[];
+  readonly high: readonly string[];
+  readonly way: GapHistory["way"];
+};
+
+const drawn = (low: string, high: string, way: GapHistory["way"]): GapDraw => ({
+  low: [...low],
+  high: [...high],
+  way,
+});
+
+oracleProperty({
+  id: "ranks-shortest",
+  owns: ["src/core/ranks.ts", "src/core/tickets.ts#rankBeforeOrAfter"],
+  law: {
+    statement:
+      "For every ticket placed between two others, its rank is the shortest that fits.",
+    authority:
+      "Decision by Hermanet Lay (GitHub hermanetlay), 2026-12-23. RFC-0002 §4.",
+    limits:
+      "Only the length is owed; which of the shortest ranks is used is free. The top and the bottom of a column are owned by ranks-short-ranks.",
+  },
+  histories: {
+    arbitrary: gapArb as fc.Arbitrary<GapDraw>,
+    runs: 60,
+    fixedSeeds: [31],
+    states: [
+      ...WAYS,
+      "room at once",
+      "one step apart",
+      "one rank inside another",
+    ],
+    constructed: [
+      {
+        name: "far apart",
+        enters: ["room at once", "create before"],
+        build: (): GapDraw => drawn("1", "z", "create before"),
+      },
+      {
+        name: "one step apart",
+        enters: ["one step apart", "create after"],
+        build: (): GapDraw => drawn("h", "i", "create after"),
+      },
+      {
+        name: "the lower rank starts the higher one",
+        enters: ["one rank inside another", "move before"],
+        build: (): GapDraw => drawn("h", "h01", "move before"),
+      },
+      {
+        name: "one step apart, and the higher rank is longer",
+        enters: ["one step apart", "move after"],
+        build: (): GapDraw => drawn("hz", "i2", "move after"),
+      },
+      {
+        name: "nothing left under the lower rank",
+        enters: ["one step apart"],
+        build: (): GapDraw => drawn("hzz", "i", "create before"),
+      },
+    ],
+    bases: 1,
+    fixed: [
+      { name: "one step apart", history: drawn("h", "i", "create before") },
+    ],
+  },
+  resolve: ({ low, high, way }): GapHistory => ({
+    ranks: [low.join(""), high.join("")],
+    way,
+  }),
+  model: (h) => fewestCharacters(gapOf(h)),
+  reached: (h) => {
+    const [low, high] = gapOf(h);
+    const apart = placeOf(high.slice(0, 1), 1) - placeOf(low.slice(0, 1), 1);
+    return [
+      h.way,
+      ...(apart > 1n ? ["room at once"] : []),
+      ...(apart === 1n ? ["one step apart"] : []),
+      ...(high.startsWith(low) ? ["one rank inside another"] : []),
+    ];
+  },
+  driver: (h, observe) =>
+    drive(
+      observe,
+      Effect.gen(function* () {
+        const tickets = yield* Tickets;
+        const sql = yield* SqlClient.SqlClient;
+        const [low, high] = gapOf(h);
+        const ids: string[] = [];
+        for (const rank of [low, high]) {
+          const { id } = yield* tickets.create({ title: rank, column: "todo" });
+          yield* sql.unsafe("update tickets set rank = ? where id = ?", [
+            rank,
+            id,
+          ]);
+          ids.push(id);
+        }
+        const place = h.way.endsWith("before")
+          ? { before: ids[1] as string }
+          : { after: ids[0] as string };
+        const moved = h.way.startsWith("move")
+          ? yield* tickets.create({ title: "Moved", column: "review" })
+          : null;
+        const { rank } = moved
+          ? yield* tickets.move({ id: moved.id, column: "todo", ...place })
+          : yield* tickets.create({ title: "New", column: "todo", ...place });
+        observe("between", low < rank && rank < high);
+        observe("length", rank.length);
+      }),
+    ),
+  check: (_h, trace, length) =>
+    differs("crash", SHORTEST_LAW, seen(trace, "crash"), undefined) ??
+    differs("between", SHORTEST_LAW, seen(trace, "between"), true) ??
+    differs("length", SHORTEST_LAW, seen(trace, "length"), length) ??
+    pass,
+  calibrations: [
+    {
+      name: "one character too many",
+      law: SHORTEST_LAW,
+      history: { fixed: "one step apart" },
+      corrupt: (trace) =>
+        trace.map((o) => (o.checkpoint === "length" ? { ...o, value: 3 } : o)),
     },
   ],
 });

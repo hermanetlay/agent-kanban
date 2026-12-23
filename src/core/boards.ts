@@ -34,7 +34,7 @@ import {
 } from "../queries/generated.ts";
 import { boardIdLetters } from "./board-id.ts";
 import { readBoardConfig } from "./config.ts";
-import { Db, isSqliteConstraint } from "./db.ts";
+import { Db } from "./db.ts";
 import {
   BoardExists,
   BoardNotFound,
@@ -224,17 +224,6 @@ export class Boards extends Context.Service<Boards, BoardsShape>()(
   "kb/Boards",
 ) {}
 
-const catchConstraint = <A, E, R, E2 = never>(
-  eff: Effect.Effect<A, E, R>,
-  kind: string,
-  handler: () => Effect.Effect<A, E2, R>,
-): Effect.Effect<A, E | E2, R> =>
-  Effect.catch(
-    eff,
-    (err): Effect.Effect<A, E | E2, R> =>
-      isSqliteConstraint(err, kind) ? handler() : Effect.fail(err as E),
-  );
-
 // ---------------------------------------------------------------------------
 // Shared helpers
 // ---------------------------------------------------------------------------
@@ -354,17 +343,7 @@ const makeBoards = (): BoardsShape => {
             const number = yield* bumpBoardCounter(prefix);
             const id = `${prefix}${number}`;
             const created = yield* nowIso;
-            yield* catchConstraint(
-              effect(createBoard, { id, name, created }),
-              "SQLITE_CONSTRAINT_UNIQUE",
-              () =>
-                Effect.gen(function* () {
-                  const winner = yield* effect(getBoardByName, { name });
-                  return yield* new BoardExists({
-                    board_id: winner?.id ?? id,
-                  });
-                }),
-            );
+            yield* effect(createBoard, { id, name, created });
             if (config.stale_threshold_minutes !== undefined)
               yield* updateStaleThreshold(id, config.stale_threshold_minutes);
             yield* faults.check("boards.create.after-board-row");

@@ -1,5 +1,6 @@
 /** What several oracles share. It holds no laws. */
 import { Effect, Layer } from "effect";
+import { SqlClient } from "effect/sql";
 import { TestClock } from "effect/testing";
 import { Boards, BoardsLive } from "../../src/core/boards.ts";
 import { ClaimsLive } from "../../src/core/claims.ts";
@@ -75,3 +76,15 @@ export const outcome = (call: Run<unknown>): Run<string> =>
     onSuccess: () => "ok",
     onFailure: (e: Refusal) => e.code ?? e._tag,
   });
+
+/** Every row of every table, to see that a refused call changed nothing. */
+export const everything: Run<string> = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const tables = yield* sql.unsafe<{ name: string }>(
+    "select name from sqlite_master where type = 'table' order by name",
+  );
+  const rows: unknown[] = [];
+  for (const { name } of tables)
+    rows.push([name, yield* sql.unsafe(`select * from "${name}"`)]);
+  return JSON.stringify(rows);
+});

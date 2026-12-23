@@ -65,18 +65,26 @@ export class Claims extends Context.Service<Claims, ClaimsShape>()(
   "kb/Claims",
 ) {}
 
-const validateHolder = (holder: string): Effect.Effect<string, InvalidInput> =>
-  Effect.gen(function* () {
-    if (typeof holder !== "string" || holder.length === 0)
-      return yield* new InvalidInput({
+const HOLDER_MAX = 200;
+
+const validateHolder = (
+  holder: unknown,
+): Effect.Effect<string, InvalidInput> => {
+  if (typeof holder !== "string" || holder.trim() === "")
+    return Effect.fail(
+      new InvalidInput({
         message: "A holder is required; pass a non-empty holder.",
-      });
-    if (holder.length > 200)
-      return yield* new InvalidInput({
-        message: "The holder must be at most 200 characters.",
-      });
-    return holder;
-  });
+      }),
+    );
+  // Characters, as a person counts them: an emoji is one.
+  if ([...holder].length > HOLDER_MAX)
+    return Effect.fail(
+      new InvalidInput({
+        message: `The holder must be at most ${HOLDER_MAX} characters.`,
+      }),
+    );
+  return Effect.succeed(holder);
+};
 
 const requireTicket = (rawId: string) =>
   Effect.gen(function* () {

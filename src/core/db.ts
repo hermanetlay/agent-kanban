@@ -45,12 +45,6 @@ export const isSqliteCorruptError = (err: unknown): boolean => {
   );
 };
 
-/** True when a write broke a constraint of this kind, such as `SQLITE_CONSTRAINT_UNIQUE`. */
-export const isSqliteConstraint = (err: unknown, kind: string): boolean => {
-  const e = err as SqlFailureLike | undefined;
-  return e?._tag === "SqlError" && String(sqlFailureCode(e)).startsWith(kind);
-};
-
 /** True for SQLITE_BUSY / SQLITE_LOCKED style failures. */
 export const isSqliteBusyError = (err: unknown): boolean => {
   const e = err as SqlFailureLike;

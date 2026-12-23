@@ -218,20 +218,13 @@ interface ColumnInfo {
 }
 
 const requireTitle = (raw: unknown): Effect.Effect<string, InvalidInput> => {
-  if (raw === undefined)
-    return Effect.fail(new InvalidInput({ message: "A title is required." }));
-  if (typeof raw !== "string")
-    return Effect.fail(
-      new InvalidInput({ message: "A title must be a string." }),
-    );
-  if (raw.trim() === "")
-    return Effect.fail(new InvalidInput({ message: "A title is required." }));
+  const refuse = (message: string) =>
+    Effect.fail(new InvalidInput({ message }));
+  if (raw !== undefined && typeof raw !== "string")
+    return refuse("A title must be a string.");
+  if (!raw?.trim()) return refuse("A title is required.");
   if ([...raw].length > TITLE_MAX)
-    return Effect.fail(
-      new InvalidInput({
-        message: `A title can be at most ${TITLE_MAX} characters.`,
-      }),
-    );
+    return refuse(`A title can be at most ${TITLE_MAX} characters.`);
   return Effect.succeed(raw);
 };
 
