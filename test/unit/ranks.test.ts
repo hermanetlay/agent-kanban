@@ -111,7 +111,7 @@ describe("ranks", () => {
     }
   });
 
-  test("TC-RNK-007 open-end steps count six digits and keep leading digits", () => {
+  test("TC-RNK-010 open-end steps count six digits and keep leading digits", () => {
     expect(rankBetween(null, null)).toBe("i");
     expect(rankBetween(null, "i")).toBe("hzzzzz");
     expect(rankBetween("i", null)).toBe("i00001");
@@ -120,7 +120,7 @@ describe("ranks", () => {
     expect(rankBetween("z", null)).toBe("z000001");
   });
 
-  test("TC-RNK-008 100,000 steps at an end stay short and strictly beyond the last", () => {
+  test("TC-RNK-011 100,000 steps at an end stay short and strictly beyond the last", () => {
     const run = (start: string | null, top: boolean) => {
       const bound = start === null ? 6 : start.length + 6;
       let last = start;

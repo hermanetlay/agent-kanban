@@ -14,8 +14,8 @@
  * nor `after` goes to the bottom. The order stays right when an open end halves
  * the remaining space, but every fifth create at the top, or every sixth move
  * to the bottom, adds a character: after 1,000 creates the newest rank is 200
- * characters. A rank grows because nothing new is put in front of or after it,
- * not because the order needs a longer word.
+ * characters. There is no neighbour on the open side, so nothing about the
+ * order calls for a longer rank there.
  *
  * A run at one end is a consecutive group of actions that produce a rank at
  * that end of one column: creates at the top, or moves to the bottom, including
@@ -45,7 +45,9 @@
  * both ends with inserts between two tickets, archives and a column removal
  * with `move_to`, and observes each produced rank at the checkpoint named for
  * its action. The check compares each observed rank's length with the run's
- * bound.
+ * bound, and rejects a rank that was not observed. Generated histories repeat
+ * each action up to 45 times, because a run shorter than about 30 actions stays
+ * within the bound even when every step halves the space.
  *
  * Limits: repeated inserts between the same two tickets still lengthen ranks
  * (pinned by TC-RNK-005). Ticket placement, only the moved ticket changing,
@@ -64,7 +66,12 @@ import { DbLive } from "../../src/core/db.ts";
 import { FaultsNoop } from "../../src/core/faults.ts";
 import { LinksLive } from "../../src/core/links.ts";
 import { migrate } from "../../src/core/migrations.ts";
-import { Query, QueryLive } from "../../src/core/query.ts";
+import {
+  Query,
+  type QueryListResult,
+  QueryLive,
+  type TicketSummary,
+} from "../../src/core/query.ts";
 import { SqliteLive } from "../../src/core/sqlite.ts";
 import { Tickets, TicketsLive } from "../../src/core/tickets.ts";
 
@@ -151,6 +158,8 @@ type OpKind = "top" | "bottom" | "between" | "archive" | "merge";
 interface HistoryOp {
   readonly kind: OpKind;
   readonly column: Column;
+  /** How many times in a row the action happens. */
+  readonly times: number;
 }
 
 interface History {
@@ -208,7 +217,8 @@ const resolve = (h: History): Plan => {
   }
   const removed = new Set<Column>();
   const actions: PlanAction[] = [];
-  for (const op of h.ops) {
+  const ops = h.ops.flatMap((op) => Array.from({ length: op.times }, () => op));
+  for (const op of ops) {
     if (op.kind === "merge") {
       if (removed.has(1) || removed.has(0)) continue;
       actions.push({ kind: "merge", from: 1, to: 0 });
@@ -309,7 +319,8 @@ const runStarts = (actions: readonly PlanAction[]): number[] => {
 
 interface ExpectedRun {
   readonly checkpoint: string;
-  readonly bound: number;
+  /** Null when the driver recorded no premise for the run. */
+  readonly bound: number | null;
 }
 
 interface Expected {
@@ -330,13 +341,8 @@ const model = (plan: Plan, trace: Trace): Expected => {
     if (endOf(action) === null) continue;
     const start = starts[i] as number;
     const premise = seen(trace, `premise-${start}`);
-    if (premise === undefined) continue;
     const bound =
-      premise === null
-        ? 6
-        : typeof premise === "number"
-          ? premise + 6
-          : Number.NaN;
+      premise === null ? 6 : typeof premise === "number" ? premise + 6 : null;
     checks.push({ checkpoint: `result-${i}`, bound });
   }
   return { checks };
@@ -345,6 +351,9 @@ const model = (plan: Plan, trace: Trace): Expected => {
 // ---------------------------------------------------------------------------
 // Histories: generated, constructed and fixed
 // ---------------------------------------------------------------------------
+
+/** Long enough for a run whose ranks grow to pass the bound at either end. */
+const MAX_TIMES = 45;
 
 const opArb: fc.Arbitrary<HistoryOp> = fc.record<HistoryOp>({
   kind: fc.constantFrom<OpKind[]>(
@@ -355,34 +364,27 @@ const opArb: fc.Arbitrary<HistoryOp> = fc.record<HistoryOp>({
     "merge",
   ),
   column: fc.constantFrom<Column[]>(0, 1),
+  times: fc.integer({ min: 1, max: MAX_TIMES }),
 });
 
 const historyArb: fc.Arbitrary<History> = fc.record<History>({
   seed: fc.constantFrom<SeedKind[]>(...SEED_KINDS),
-  ops: fc.array(opArb, { maxLength: 50 }),
+  ops: fc.array(opArb, { maxLength: 6 }),
 });
 
-const repeat = (n: number, kind: OpKind, column: Column = 0): HistoryOp[] =>
-  Array.from({ length: n }, () => ({ kind, column }));
+const repeat = (
+  times: number,
+  kind: OpKind,
+  column: Column = 0,
+): HistoryOp[] => [{ kind, column, times }];
 
 const MIXED_OPS: readonly HistoryOp[] = [
-  { kind: "top", column: 0 },
-  { kind: "top", column: 0 },
-  { kind: "top", column: 0 },
-  { kind: "between", column: 0 },
-  { kind: "top", column: 0 },
-  { kind: "top", column: 0 },
-  { kind: "top", column: 0 },
-  { kind: "top", column: 0 },
-  { kind: "top", column: 0 },
-  { kind: "archive", column: 0 },
-  { kind: "top", column: 0 },
-  { kind: "top", column: 0 },
-  { kind: "bottom", column: 0 },
-  { kind: "bottom", column: 0 },
-  { kind: "top", column: 1 },
-  { kind: "top", column: 1 },
-  { kind: "merge", column: 0 },
+  ...repeat(3, "top"),
+  ...repeat(1, "between"),
+  ...repeat(5, "top"),
+  ...repeat(1, "archive"),
+  ...repeat(2, "bottom"),
+  ...repeat(1, "merge"),
 ];
 
 // ---------------------------------------------------------------------------
@@ -472,10 +474,7 @@ oracleProperty({
         name: "a column with both long ranks",
         history: {
           seed: "long both",
-          ops: [
-            { kind: "top", column: 0 },
-            { kind: "bottom", column: 0 },
-          ],
+          ops: [...repeat(1, "top"), ...repeat(1, "bottom")],
         },
       },
     ],
@@ -531,11 +530,19 @@ oracleProperty({
     const listColumn = (column: Column) =>
       Effect.gen(function* () {
         const query = yield* Query;
-        return (yield* query.list({
-          board: BOARD,
-          column: COLUMNS[column],
-          limit: 200,
-        })).tickets;
+        const all: TicketSummary[] = [];
+        let cursor: string | undefined;
+        do {
+          const page: QueryListResult = yield* query.list({
+            board: BOARD,
+            column: COLUMNS[column],
+            limit: 200,
+            ...(cursor === undefined ? {} : { cursor }),
+          });
+          all.push(...page.tickets);
+          cursor = page.next_cursor;
+        } while (cursor !== undefined);
+        return all;
       });
     const longestIn = (column: Column) =>
       Effect.gen(function* () {
@@ -605,7 +612,7 @@ oracleProperty({
             );
             observe(
               `result-${i}`,
-              source.map((t) => after.get(t.id) ?? ""),
+              source.map((t) => after.get(t.id) ?? null),
             );
           }
         }
@@ -617,7 +624,13 @@ oracleProperty({
     if (crash) return crash;
     for (const run of expected.checks) {
       const value = seen(trace, run.checkpoint);
-      if (value === undefined) continue;
+      if (value === undefined || run.bound === null)
+        return violation(
+          run.checkpoint,
+          "the run's rank or its starting length was not observed",
+          "short ranks",
+          { actual: value, expected: "an observed rank" },
+        );
       const ranks = Array.isArray(value) ? value : [value];
       for (const rank of ranks) {
         if (typeof rank !== "string")
