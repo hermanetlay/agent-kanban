@@ -376,7 +376,7 @@ const resolveNeighbour = (
   targetColumn: string,
   selfId: string | undefined,
 ): Effect.Effect<
-  { id: string; rank: string },
+  string,
   InvalidInput | TicketNotFound | SqlError.SqlError,
   SqlClient.SqlClient
 > =>
@@ -403,7 +403,7 @@ const resolveNeighbour = (
           message: `Ticket ${id} is not in column "${targetColumn}".`,
         }),
       );
-    return { id, rank: row.rank };
+    return row.rank;
   });
 
 const rankBeforeOrAfter = (
@@ -474,18 +474,18 @@ const createInTx = (
     let rank: string;
     if (input.before !== undefined || input.after !== undefined) {
       const before = input.before !== undefined;
-      const neighbour = yield* resolveNeighbour(
+      const neighbourRank = yield* resolveNeighbour(
         before ? input.before : input.after,
         targetColumn.id,
         undefined,
       );
       rank = rankBeforeOrAfter(
-        neighbour.rank,
+        neighbourRank,
         before ? "before" : "after",
         ranks,
       );
     } else {
-      const first = ranks.length > 0 ? ([...ranks].sort()[0] ?? null) : null;
+      const first = [...ranks].sort()[0] ?? null;
       rank = rankBetween(null, first);
     }
 
@@ -648,13 +648,13 @@ const moveInTx = (
     let rank: string;
     if (input.before !== undefined || input.after !== undefined) {
       const before = input.before !== undefined;
-      const neighbour = yield* resolveNeighbour(
+      const neighbourRank = yield* resolveNeighbour(
         before ? input.before : input.after,
         targetColumnId,
         row.id,
       );
       rank = rankBeforeOrAfter(
-        neighbour.rank,
+        neighbourRank,
         before ? "before" : "after",
         ranks,
       );
@@ -663,7 +663,7 @@ const moveInTx = (
         ...ranks,
         ...(targetColumnId === row.column_id ? [row.rank] : []),
       ];
-      const last = all.length > 0 ? ([...all].sort().at(-1) ?? null) : null;
+      const last = all.sort().at(-1) ?? null;
       rank = rankBetween(last, null);
     }
 

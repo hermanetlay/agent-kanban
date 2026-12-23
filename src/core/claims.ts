@@ -9,7 +9,6 @@ import {
   listClaimLog,
   reclaimTicket,
   releaseBoardClaims,
-  releaseClaimByHolder,
 } from "../queries/generated.ts";
 import { Boards } from "./boards.ts";
 import { Db, isSqliteConstraint } from "./db.ts";
@@ -143,18 +142,10 @@ export const ClaimsLive: Layer.Layer<Claims> = Layer.succeed(Claims, {
               new Error(`claim conflict without a claim row for ${id}`),
             );
           if (existing.holder === holder) {
-            const updated = yield* effect(reclaimTicket, {
-              now,
-              ticket_id: id,
-              holder,
-            });
+            yield* effect(reclaimTicket, { now, ticket_id: id, holder });
             yield* faults.check("claims.reclaim.after-update");
             yield* appendLog(id, "re-claim", holder, holder, now);
-            return {
-              ticket_id: updated?.ticket_id ?? id,
-              holder: updated?.holder ?? holder,
-              claimed_at: updated?.claimed_at ?? now,
-            };
+            return { ticket_id: id, holder, claimed_at: now };
           }
           return yield* new AlreadyClaimed({
             holder: existing.holder,
@@ -179,25 +170,19 @@ export const ClaimsLive: Layer.Layer<Claims> = Layer.succeed(Claims, {
           const force = input.force === true;
           if (!force && existing.holder !== holder)
             return yield* new NotClaimHolder({ holder: existing.holder });
-          const deleted = force
-            ? yield* effect(deleteClaim, { ticket_id: id })
-            : yield* effect(releaseClaimByHolder, {
-                ticket_id: id,
-                holder,
-              });
-          if (!deleted) return yield* new NotClaimed({ id: input.id });
+          yield* effect(deleteClaim, { ticket_id: id });
           yield* faults.check("claims.release.after-delete");
           yield* appendLog(
             id,
             force ? "force-release" : "release",
-            deleted.holder,
+            existing.holder,
             holder,
             now,
           );
           return {
-            ticket_id: deleted.ticket_id,
-            holder: deleted.holder,
-            claimed_at: deleted.claimed_at,
+            ticket_id: id,
+            holder: existing.holder,
+            claimed_at: existing.claimed_at,
           };
         }),
       );
@@ -225,11 +210,9 @@ export const ClaimsLive: Layer.Layer<Claims> = Layer.succeed(Claims, {
           // RETURNING row order is unspecified; sort by ticket_id so claim_log
           // ids and which claim is the "second" one for the fault are deterministic.
           const rows = [...released].sort((a, b) =>
-            a.ticket_id < b.ticket_id ? -1 : a.ticket_id > b.ticket_id ? 1 : 0,
+            a.ticket_id.localeCompare(b.ticket_id),
           );
-          for (let i = 0; i < rows.length; i++) {
-            const row = rows[i];
-            if (!row) continue;
+          for (const [i, row] of rows.entries()) {
             yield* appendLog(
               row.ticket_id,
               "force-release",
