@@ -48,7 +48,6 @@
  */
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { Effect, Layer } from "effect";
-import { SqlClient } from "effect/sql";
 import { TestClock } from "effect/testing";
 import fc from "fast-check";
 import { Boards, BoardsLive } from "../../src/core/boards.ts";
@@ -65,6 +64,7 @@ import { migrate } from "../../src/core/migrations.ts";
 import { Query, QueryLive } from "../../src/core/query.ts";
 import { SqliteLive } from "../../src/core/sqlite.ts";
 import { Tickets, TicketsLive } from "../../src/core/tickets.ts";
+import { everything } from "./world.ts";
 
 process.env.XDG_CONFIG_HOME = "/nonexistent/kb-oracle";
 
@@ -1033,18 +1033,6 @@ const resolveRefused = (h: RefusedHistory): RefusedPlan => {
     }),
   };
 };
-
-/** Every row of every table, as the store holds it. */
-const everything: Run<string> = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
-  const tables = yield* sql.unsafe<{ name: string }>(
-    "select name from sqlite_master where type = 'table' order by name",
-  );
-  const rows: unknown[] = [];
-  for (const { name } of tables)
-    rows.push([name, yield* sql.unsafe(`select * from "${name}"`)]);
-  return JSON.stringify(rows);
-});
 
 const REFUSED_LAW = "refused calls";
 
