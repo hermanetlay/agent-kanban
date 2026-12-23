@@ -2,6 +2,7 @@ import { Context, Effect, Layer } from "effect";
 import { effect } from "reylo/effect";
 import {
   getColumn,
+  listArchivedTickets,
   listBoards,
   listColumns,
   listReltypes,
@@ -161,13 +162,22 @@ type ReadTo = readonly [column: string, rank: string, id: string];
 /** Above every rank: the column has nothing left to show. */
 const READ_TO_END = "~";
 
-/**
- * How far each column was read, by column ID. A single column position would
- * point into another column once columns are added, moved or removed.
- */
-interface CursorPayload extends CursorScope {
-  readonly v: 2;
+/** Where the next page starts. */
+interface Position {
+  /**
+   * Active lists: how far each column was read, by column ID. A single column
+   * position would point into another column once columns are added, moved or
+   * removed.
+   */
   readonly read_to: readonly ReadTo[];
+  /** Archived lists: the last ticket number shown. */
+  readonly after: number;
+}
+
+const START: Position = { read_to: [], after: 0 };
+
+interface CursorPayload extends CursorScope, Position {
+  readonly v: 2;
 }
 
 const encodeCursor = (payload: CursorPayload): string =>
@@ -228,7 +238,8 @@ const decodeCursor = (
       typeof p.archived !== "boolean" ||
       !isSpecs(p.has_link) ||
       !isSpecs(p.no_link) ||
-      !isReadTo(p.read_to)
+      !isReadTo(p.read_to) ||
+      !Number.isInteger(p.after)
     ) {
       return fail("The cursor is malformed.");
     }
@@ -250,6 +261,29 @@ const decodeCursor = (
     }
     return Effect.succeed(payload);
   });
+
+type SummaryRow = Pick<
+  listTickets.Row,
+  | "id"
+  | "title"
+  | "column_id"
+  | "rank"
+  | "tags"
+  | "rev"
+  | "claim_holder"
+  | "stale"
+>;
+
+const toSummary = (row: SummaryRow): TicketSummary => ({
+  id: row.id,
+  title: row.title,
+  column: row.column_id,
+  rank: row.rank,
+  tags: parseTags(row.tags),
+  rev: row.rev,
+  holder: row.claim_holder ?? null,
+  stale: row.stale === 1,
+});
 
 const list: QueryShape["list"] = (input = {}) =>
   Effect.gen(function* () {
@@ -285,48 +319,58 @@ const list: QueryShape["list"] = (input = {}) =>
           input.cursor === undefined
             ? null
             : yield* decodeCursor(input.cursor, scope);
-        const now = yield* nowIso;
-        const rows = yield* effect(listTickets, {
-          now,
+        const from: Position = cursor ?? START;
+        const params = {
+          now: yield* nowIso,
           board_id: board.id,
-          archived: archived ? 1 : 0,
           column_id: input.column ?? null,
           tags: tags === null ? null : JSON.stringify(tags),
           claimed: claimed === null ? null : claimed ? 1 : 0,
           stale: stale === null ? null : stale ? 1 : 0,
           has_link: hasLink === null ? null : JSON.stringify(hasLink),
           no_link: noLink === null ? null : JSON.stringify(noLink),
-          read_to: cursor === null ? null : JSON.stringify(cursor.read_to),
+          // One more than asked for shows whether there is a next page.
           limit: limit + 1,
+        };
+        /** The last ticket shown, if another page follows it. */
+        const lastBeforeNext = <Row>(rows: readonly Row[]): Row | undefined =>
+          rows.length > limit ? rows[limit - 1] : undefined;
+        const page = (
+          rows: readonly SummaryRow[],
+          next?: Position,
+        ): QueryListResult => ({
+          board: board.id,
+          tickets: rows.slice(0, limit).map(toSummary),
+          ...(next && {
+            next_cursor: encodeCursor({ v: 2, ...scope, ...next }),
+          }),
         });
-        const hasMore = rows.length > limit;
-        const pageRows = hasMore ? rows.slice(0, limit) : rows;
-        const tickets: TicketSummary[] = pageRows.map((row) => ({
-          id: row.id,
-          title: row.title,
-          column: row.column_id,
-          rank: row.rank,
-          tags: parseTags(row.tags),
-          rev: row.rev,
-          holder: row.claim_holder ?? null,
-          stale: row.stale === 1,
-        }));
-        const result: QueryListResult = { board: board.id, tickets };
-        if (!hasMore) return result;
+
+        if (archived) {
+          const rows = yield* effect(listArchivedTickets, {
+            ...params,
+            after: from.after,
+          });
+          const last = lastBeforeNext(rows);
+          return page(rows, last && { ...START, after: last.number });
+        }
+        const rows = yield* effect(listTickets, {
+          ...params,
+          archived: 0,
+          read_to: JSON.stringify(from.read_to),
+        });
+        const last = lastBeforeNext(rows);
+        if (last === undefined) return page(rows);
         // The page ends inside one column. Those before it are finished; those
         // after it are where the last page left them, if they were read at all.
-        const last = pageRows[limit - 1] as (typeof pageRows)[number];
         const columns = yield* effect(listColumns, { board_id: board.id });
         const readTo = columns.flatMap((c): readonly ReadTo[] => {
           if (c.position < last.column_position)
             return [[c.id, READ_TO_END, ""]];
           if (c.id === last.column_id) return [[c.id, last.rank, last.id]];
-          return cursor?.read_to.filter(([column]) => column === c.id) ?? [];
+          return from.read_to.filter(([column]) => column === c.id);
         });
-        return {
-          ...result,
-          next_cursor: encodeCursor({ v: 2, ...scope, read_to: readTo }),
-        };
+        return page(rows, { ...START, read_to: readTo });
       }),
     );
     // R = never cast: Db (and through it SqlClient) is resolved from the caller's context at call time.

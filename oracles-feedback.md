@@ -18,3 +18,10 @@
 - **What I was doing:** `oracle-gaps start --package . --seed 1 --source src/core/ranks.ts`.
 - **What happened:** the gap on `value % RADIX === 0` → `!==` came back `not-judged`. The same change made by hand fails 4 of the 58 tests in `ranks.oracle.ts`. Two changes that make a `while` loop run forever came back `indeterminate`.
 - **What would help:** run the tests of the file that owns the code first. Here 566 tests of another oracle, which only reaches it through its call tree, come before them. For an endless loop, say so in the gap line.
+
+## 2026-12-23, gap check of `src/core/query.ts`: passing runs reported as kills (0.0.8, on Bun)
+
+- **What I was doing:** `oracle-gaps start --package . --seed 1 --source src/core/query.ts`.
+- **What happened:** 75 of 333 changes were `killed` by the built-in law `no progress`, and are not listed as gaps. One is `title: row.title` dropped from the result; made by hand, the paging oracle passes, and with the title set to an empty text all 716 oracle tests pass. I made every such change of this report and of one `ranks.ts` report by hand and ran the owning oracle: 70 of 78 pass. The `tickets.ts` report has the same: 9 of 12 pass.
+- **Likely cause:** a copy that is idle for 500 ms (`IDLE_MS` in `check.mjs`) is cut, and the cut counts as a kill. The 75 copies were cut after 8 to 10 seconds; kills by a real law took under half a second.
+- **What would help:** print the number of `no progress` kills in the `done` line, or list them as gaps. Now only `results.json` shows them, so a clean report can hide them.

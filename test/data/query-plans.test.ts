@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Effect, Layer } from "effect";
 import { effect } from "reylo/effect";
 import {
+  listArchivedTickets,
   listClaimLog,
   listTicketLinks,
   listTickets,
@@ -59,6 +60,19 @@ describe("query plans", () => {
       ).toBe(true);
       expect(plan.some((l) => l.includes("USE TEMP B-TREE"))).toBe(false);
     }
+  });
+
+  test("TC-DATA-019 the archived list seeks tickets by number", async () => {
+    const plan = await withCore(
+      Effect.gen(function* () {
+        yield* seedF2();
+        const { archived: _, read_to: __, ...filters } = listParams;
+        const q = queryText(listArchivedTickets, { ...filters, after: 2 });
+        return yield* explainPlan(q.sql, q.params);
+      }),
+    );
+    expect(plan.join("\n")).toContain("(board_id=? AND number>?)");
+    expect(plan.join("\n")).not.toContain("USE TEMP B-TREE");
   });
 
   test("TC-DATA-020 tag, incoming-link and history queries use their indexes", async () => {
