@@ -8,7 +8,7 @@ import {
   operations,
   version,
 } from "../../client/index.ts";
-import { makeCtx } from "./context.ts";
+import { makeCtx, type OpenEffect } from "./context.ts";
 import {
   formatDefect,
   formatError,
@@ -16,7 +16,7 @@ import {
 } from "./format/errors.ts";
 import type { CliIo } from "./io.ts";
 import { buildProgram } from "./program.ts";
-import { runVersion } from "./version-command.ts";
+import { printVersion } from "./version-command.ts";
 
 export type { CliIo } from "./io.ts";
 
@@ -134,7 +134,23 @@ export const run = async (argv: string[], io: CliIo): Promise<number> => {
   const json = argv.includes("--json");
   const help = Effect.sync(() => io.stdout(HELP));
   const ctx = makeCtx(io, io.client ?? KanbanClientLive);
-  const program = Command.runWith(buildProgram(ctx, help), { version })(argv);
+  const program = Command.runWith(buildProgram(ctx, help), { version })(
+    argv,
+  ).pipe(
+    Effect.catch((error: unknown): OpenEffect<void> => {
+      if (!CliError.isCliError(error)) return Effect.fail(error);
+      const request = requested(error);
+      if (request === "help") return help;
+      if (request === "version") return printVersion(ctx, json);
+      return Effect.fail(
+        new InvalidInputError(
+          argv[0] === "mcp"
+            ? "kb mcp takes no flags. Set KB_BOARD and KB_AGENT instead."
+            : "Unknown command or bad arguments. Run kb --help.",
+        ),
+      );
+    }),
+  );
   const exit = await Effect.runPromiseExit(
     (program as Effect.Effect<void, unknown>).pipe(
       Effect.provide(Layer.mergeAll(BunServices.layer, library, warnings(io))),
@@ -144,18 +160,5 @@ export const run = async (argv: string[], io: CliIo): Promise<number> => {
   const error = Cause.squash(exit.cause);
   if (error instanceof InvalidInputError || isTagged(error))
     return formatError(error, io, json);
-  if (CliError.isCliError(error)) {
-    const request = requested(error);
-    if (request === "version") return runVersion(io, json);
-    if (request === "help") {
-      Effect.runSync(help);
-      return 0;
-    }
-    return formatError(
-      new InvalidInputError("Unknown command or bad arguments. Run kb --help."),
-      io,
-      json,
-    );
-  }
   return formatDefect(error, io, json);
 };

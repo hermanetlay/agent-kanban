@@ -1,6 +1,6 @@
 /**
- * This oracle owns one promise about the `kb ticket` commands: what you type is
- * what happens. It owns `index.ts`, `input.ts`, `program.ts` and `confirm.ts` in
+ * This oracle owns one promise about the `kb ticket` commands and `kb mcp`: what
+ * you type is what happens. It owns `index.ts`, `input.ts`, `program.ts`, `confirm.ts` and `version-command.ts` in
  * `src/adapters/cli`, and the four files with ticket commands in `src/adapters/cli/commands`.
  *
  * ```sh
@@ -8,14 +8,15 @@
  * kb ticket create --title x --body --version # → refused: --body has no value
  * kb ticket list --claimed --unclaimed        # → refused: they contradict each other
  * kb ticket create --help                     # → the help, and no ticket
+ * kb mcp --board OB1                          # → refused: the server takes KB_BOARD
  * ```
  *
  * Agents write these commands and trust the exit code. A flag that is dropped
  * without an error looks like success, and the agent goes on with a ticket that
  * is not there or is in the wrong place.
  *
- * Command flags: for every ticket command, each flag and value you give takes
- * effect, or the command is refused. Authority: Decision by Hermanet Lay (GitHub
+ * Command flags: for every ticket command and for `kb mcp`, each flag and value
+ * you give takes effect, or the command is refused. Authority: Decision by Hermanet Lay (GitHub
  * hermanetlay), 2026-12-23; PRD FR25; RFC-0005 §2 to §5.
  *
  * A history is a command with its values, some flags, and sometimes one word
@@ -26,7 +27,8 @@
  * and errors, and the files. What each call then does to the board belongs to
  * the other oracles.
  *
- * Limits: `--board` and `--as` are accepted by every command (RFC-0005 §3), so
+ * Limits: `kb mcp` alone starts the server, which `test/adapters/cli/mcp-words.test.ts`
+ * covers. `--board` and `--as` are accepted by every command (RFC-0005 §3), so
  * they are only given to commands that use them. A value that starts with a dash
  * and stands apart from its flag may be refused or used. Text for
  * people must have the ID and values it is about; its other words are free.
@@ -43,6 +45,7 @@ import { join } from "node:path";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { Effect, Layer } from "effect";
 import fc from "fast-check";
+import pkg from "../../package.json" with { type: "json" };
 import { run } from "../../src/adapters/cli/index.ts";
 import { KanbanClient } from "../../src/client/index.ts";
 import { TicketNotFound } from "../../src/core/errors.ts";
@@ -373,9 +376,22 @@ interface History {
   readonly reply: (typeof REPLIES)[number];
   /** Only these words, with no command: `kb`, or `kb ticket`. */
   readonly bare: (typeof BARE)[number] | null;
+  /** `kb mcp` with these words after it, and nothing else. */
+  readonly server: readonly (typeof SERVER_WORDS)[number][] | null;
 }
 
 const BARE = ["kb", "ticket", "board", "column", "reltype", "tag"] as const;
+const SERVER_WORDS = [
+  "--board=AB1",
+  "--board AB1",
+  "--as=ann",
+  "--json",
+  "--not-a-flag",
+  "one-word-more",
+  "--help",
+  "-h",
+  "--version",
+] as const;
 const REPLIES = ["y\n", "YES\r\n", "n\n", "\n", "yesterday\n", null] as const;
 
 interface Plan {
@@ -385,6 +401,7 @@ interface Plan {
   readonly fails: History["fails"];
   readonly reply: History["reply"];
   readonly bare: History["bare"];
+  readonly server: History["server"];
   readonly name: string;
   readonly args: readonly string[];
   readonly given: Given;
@@ -399,17 +416,23 @@ const ARGS = ["OB1-1", "blocks", "OB1-2"];
 const PATHS = ["a file", "-", "no such file"];
 const NEW_PATHS = ["a new file", "a file"];
 
-const resolve = (h: History): Plan => {
+const resolve = (history: History): Plan => {
+  const h: History =
+    history.server === null
+      ? history
+      : { ...history, flags: [], extra: null, bare: null };
   const name = pick(NAMES, h.command);
   const { args: names, flags } = COMMANDS[name] as Command;
   const args = ARGS.slice(0, names.length);
   const known = { json: "nothing", ...flags } as Record<string, Takes>;
   const argv =
-    h.bare === null
-      ? ["ticket", name, ...args]
-      : h.bare === "kb"
-        ? []
-        : [h.bare];
+    h.server !== null
+      ? ["mcp", ...h.server.flatMap((word) => word.split(" "))]
+      : h.bare === null
+        ? ["ticket", name, ...args]
+        : h.bare === "kb"
+          ? []
+          : [h.bare];
   const given: Record<string, string[]> = {};
   let dashed = false;
   let twice = false;
@@ -442,6 +465,7 @@ const resolve = (h: History): Plan => {
     fails: h.fails,
     reply: h.reply,
     bare: h.bare,
+    server: h.server,
     name,
     args,
     given,
@@ -547,11 +571,23 @@ const model = (plan: Plan): readonly Result[] => {
   const shown = (result: string): Result => ({
     exit: 0,
     result,
-    printed: null,
-    stderr: [],
+    printed:
+      result !== "version"
+        ? null
+        : argv.includes("--json") || !plan.tty
+          ? STATUS
+          : STATUS_WORDS,
+    // Only the version asks the store something.
+    stderr: result === "version" ? [LOGGED] : [],
     calls: [],
     files: FILES,
   });
+  if (plan.server !== null) {
+    const has = (...words: string[]) => words.some((w) => argv.includes(w));
+    if (has("--help", "-h")) return [shown("help")];
+    if (has("--version")) return [shown("version")];
+    return [refusal(INVALID, has("--json") || !plan.tty)];
+  }
   if (extra === "--help" || extra === "-h") return [shown("help"), ...maybe];
   if (extra === "--version") return [shown("version"), ...maybe];
   if (extra !== null) return [refused, ...maybe];
@@ -654,6 +690,21 @@ const kindOf = (stdout: string): string => {
   }
 };
 
+/** What `--version` prints (RFC-0005 §7). */
+const STATUS = {
+  kb: pkg.version,
+  contract: 1,
+  schema: { expected: 12, stored: 11 },
+  sqlite: { version: "9.8.7", pinned: true },
+};
+const STATUS_WORDS = [
+  `kb ${pkg.version}`,
+  "contract 1",
+  "expected 12",
+  "stored 11",
+  "9.8.7 pinned",
+];
+
 const ANSWERS: Readonly<Record<string, (input: Input) => unknown>> = {
   listTickets: ({ cursor }) =>
     cursor === NEXT
@@ -669,8 +720,15 @@ const ANSWERS: Readonly<Record<string, (input: Input) => unknown>> = {
   ticketTemplate: () => MARKDOWN,
   createFromMarkdown: () => ({ ticket: TICKET, warnings: [IGNORED] }),
   updateFromMarkdown: () => ({ ticket: TICKET, warnings: [IGNORED] }),
-  schemaStatus: () => ({ stored: 1, expected: 1, state: "ok" }),
+  schemaStatus: ({ sqlite }) => ({
+    stored: STATUS.schema.stored,
+    expected: STATUS.schema.expected,
+    state: "outdated",
+    ...(sqlite ? { sqlite: STATUS.sqlite } : {}),
+  }),
 };
+
+const MAIN = join(import.meta.dirname, "../../src/main.ts");
 
 const driver = async (
   plan: Plan,
@@ -686,10 +744,11 @@ const driver = async (
       get: (_, operation: string) => (input: Input) =>
         Effect.gen(function* () {
           const answer = (ANSWERS[operation] ?? (() => TICKET))(input);
-          if (operation === "schemaStatus") return answer;
-          calls.push([operation, input]);
+          if (operation !== "schemaStatus") calls.push([operation, input]);
           yield* Effect.logInfo("a note that nobody asked for");
           yield* Effect.logWarning("a warning", "of the core");
+          // How --version fails is owned by broken-store.oracle.ts.
+          if (operation === "schemaStatus") return answer;
           if (plan.fails === "breaks") throw new Error("a bug in the core");
           if (plan.fails === "refuses")
             return yield* Effect.fail(new TicketNotFound({ id: "OB1-1" }));
@@ -720,17 +779,42 @@ const driver = async (
       },
       client: Layer.succeed(KanbanClient, client),
     });
+    if (plan.server !== null && !plan.tty) {
+      // Only the whole program can start the server. It ends when stdin does.
+      const home = mkdtempSync(join(tmpdir(), "kb-cli-oracle-mcp-"));
+      const child = Bun.spawnSync(["bun", MAIN, ...plan.argv], {
+        cwd: home,
+        env: { PATH: process.env.PATH, HOME: home, KB_HOME: home },
+        stdin: new Uint8Array(),
+        timeout: 20_000,
+      });
+      rmSync(home, { recursive: true, force: true });
+      observe("program", {
+        exit: child.exitCode,
+        result: kindOf(child.stdout.toString()),
+        stderr: child.stderr
+          .toString()
+          .split("\n") // This machine may lack the pinned SQLite; that says nothing about the words.
+          .filter((line) => line && !line.includes("KB_SQLITE_LIB"))
+          .map(lineOf),
+      });
+    }
     const kind = kindOf(stdout);
     const [, words] = printedBy(plan, false);
     observe("result", {
       exit,
       result: kind,
       printed:
-        kind === "json"
+        kind === "json" || (kind === "version" && stdout.startsWith("{"))
           ? JSON.parse(stdout)
-          : kind === "text"
-            ? words.filter((word) => stdout.includes(word))
-            : null,
+          : kind === "version"
+            ? STATUS_WORDS.filter((word) => stdout.includes(word))
+            : kind === "text"
+              ? // Saying that nothing was deleted counts, also when it is wrong.
+                [...new Set([...words, "Cancelled"])].filter((word) =>
+                  stdout.includes(word),
+                )
+              : null,
       stderr: stderr.split("\n").filter(Boolean).map(lineOf),
       calls,
       files: Object.fromEntries(
@@ -782,6 +866,7 @@ const typed = (
     fails: null,
     reply: null,
     bare: null,
+    server: null,
     ...choice,
   };
 };
@@ -790,6 +875,7 @@ const reached = (plan: Plan): string[] => {
   const [first] = model(plan);
   const { given, extra } = plan;
   if (plan.bare !== null) return [`only ${plan.bare}`];
+  if (plan.server !== null) return plan.server.map((word) => `kb mcp ${word}`);
   return [
     first?.exit ? `${plan.name}, refused` : plan.name,
     ...(first?.exit === NOT_FOUND.exit ? ["the client refuses"] : []),
@@ -862,6 +948,7 @@ oracleProperty({
     "src/adapters/cli/input.ts",
     "src/adapters/cli/program.ts",
     "src/adapters/cli/confirm.ts",
+    "src/adapters/cli/version-command.ts",
     "src/adapters/cli/commands/ticket-claim.ts",
     "src/adapters/cli/commands/ticket-md.ts",
     "src/adapters/cli/commands/ticket-read.ts",
@@ -869,11 +956,11 @@ oracleProperty({
   ],
   law: {
     statement:
-      "For every ticket command, each flag and value you give takes effect, or the command is refused.",
+      "For every ticket command and for `kb mcp`, each flag and value you give takes effect, or the command is refused.",
     authority:
       "Decision by Hermanet Lay (GitHub hermanetlay), 2026-12-23. PRD FR25; RFC-0005 §2 to §5.",
     limits:
-      "--board and --as are only given to commands that use them. A value that starts with a dash and stands apart from its flag may be refused or used. Text for people is only checked for the values it is about.",
+      "kb mcp alone starts the server and is not run here. --board and --as are only given to commands that use them. A value that starts with a dash and stands apart from its flag may be refused or used. Text for people is only checked for the values it is about.",
   },
   histories: {
     arbitrary: fc.record<History>({
@@ -895,6 +982,13 @@ oracleProperty({
       fails: fc.option(fc.constantFrom("refuses", "breaks"), { freq: 9 }),
       reply: fc.constantFrom(...REPLIES),
       bare: fc.option(fc.constantFrom(...BARE), { freq: 19 }),
+      server: fc.option(
+        fc.array(fc.constantFrom(...SERVER_WORDS), {
+          minLength: 1,
+          maxLength: 3,
+        }),
+        { freq: 49 },
+      ),
     }),
     runs: 300,
     fixedSeeds: [41],
@@ -912,6 +1006,7 @@ oracleProperty({
       "purge, not agreed",
       "a file that is there",
       ...BARE.map((word) => `only ${word}`),
+      ...SERVER_WORDS.map((word) => `kb mcp ${word}`),
       ...EXTRAS,
     ],
     constructed: [
@@ -967,6 +1062,14 @@ oracleProperty({
           env: { board: "AB1", agent: null },
           tty: true,
         }),
+      ),
+      ...SERVER_WORDS.flatMap((word) =>
+        [false, true].map((tty) =>
+          trying(
+            `kb mcp ${word}, ${tty ? "on a terminal" : "piped"}`,
+            typed("list", [], { server: [word], tty }),
+          ),
+        ),
       ),
       ...BARE.map((bare) =>
         trying(`only ${bare}`, typed("list", [], { bare })),
@@ -1094,7 +1197,17 @@ oracleProperty({
   model,
   reached,
   driver,
-  check: (_plan, trace, fits) => {
+  check: (plan, trace, fits) => {
+    if (plan.server !== null && !plan.tty) {
+      const { exit, result, stderr } = fits[0] as Result;
+      const wrong = differs("program", LAW, seen(trace, "program"), {
+        exit,
+        result,
+        // The warning is from the client of this test, not from the real one.
+        stderr: stderr.filter((line) => line !== LOGGED),
+      });
+      if (wrong) return wrong;
+    }
     const got = seen(trace, "result");
     const same = fits.find(
       (fit) => differs("result", LAW, got, fit) === undefined,

@@ -32,6 +32,13 @@
  * every kind of request that takes a board, and reads from the answer which
  * board was used.
  *
+ * Board message: for every request that is refused because no board was named,
+ * the message says that a board must be named, lists the boards there are, and
+ * never says there are several when there are not. Authority: Decision by Hermanet
+ * Lay (GitHub hermanetlay), 2026-12-23; PRD FR23; RFC-0006 §4; OQ-11. The check
+ * looks for the ID and name of each board, for a word that means more than one,
+ * and, when there are no boards, for the command that makes one.
+ *
  * Limits: names with two spaces inside are not generated: no document says
  * whether they are the same name as with one. The board is never empty text, but
  * `KB_BOARD` can be. One call at a time.
@@ -659,11 +666,13 @@ const refOf = ({
 const choiceModel = (choice: Choice) => {
   const there = STORE.slice(0, choice.boards);
   const { board: need } = REQUESTS[choice.request] as Request;
-  const { env, board = env || undefined } = refOf(choice);
+  // Releasing every claim never takes the board from KB_BOARD.
+  const { env: found, board = (need !== "always" && found) || undefined } =
+    refOf(choice);
   const refused = (code: string) => ({ code, boards: there });
   if (board !== undefined) {
-    const found = there.find((b) => b.id === board.toUpperCase());
-    return found ? { used: found.id } : refused("board_not_found");
+    const match = there.find((b) => b.id === board.toUpperCase());
+    return match ? { used: match.id } : refused("board_not_found");
   }
   if (need === "always") return refused("board_required");
   if (need === "an argument") return refused("board_not_found");
@@ -673,6 +682,49 @@ const choiceModel = (choice: Choice) => {
 };
 
 const CHOICE_LAW = "choosing a board";
+
+const chooseBoard = (
+  choice: Choice,
+  observe: (checkpoint: string, value: unknown) => void,
+): Promise<void> =>
+  emptyWorld(
+    Effect.gen(function* () {
+      const boards = yield* Boards;
+      const tickets = yield* Tickets;
+      for (const { id, name } of STORE.slice(0, choice.boards)) {
+        yield* boards.create({ name });
+        yield* boards.addColumn({ board: id, name: own(id) });
+        yield* boards.addRelType({ board: id, id: own(id) });
+        const ticket = yield* tickets.create({
+          board: id,
+          title: "x",
+          tags: [own(id), "shared"],
+        });
+        if (choice.request !== "delete a tag")
+          yield* (yield* Claims).claim({ id: ticket.id, holder: "ann" });
+      }
+      const { run, board: need } = REQUESTS[choice.request] as Request;
+      const { env, ...args } = refOf(choice);
+      // That the adapters do the same is owned by release-claims.oracle.ts.
+      const board =
+        need === "always" ? args.board : boardOf(args, { KB_BOARD: env });
+      const ref = board === undefined ? {} : { board };
+      observe(
+        "answer",
+        yield* Effect.match(run(ref), {
+          onSuccess: (used): unknown => ({ used }),
+          onFailure: (
+            e: Refusal & { boards?: readonly unknown[]; message?: string },
+          ) => {
+            observe("message", e.message);
+            return { code: e.code ?? e._tag, boards: e.boards };
+          },
+        }),
+      );
+    }),
+  ).catch((error: unknown) => {
+    observe("crash", String(error));
+  });
 
 const choiceState = (choice: Choice) =>
   `${Math.min(choice.boards, 2)} boards, ${choice.given}`;
@@ -730,41 +782,7 @@ oracleProperty({
   },
   model: choiceModel,
   reached: (choice) => [choice.request, choiceState(choice)],
-  driver: (choice, observe) =>
-    emptyWorld(
-      Effect.gen(function* () {
-        const boards = yield* Boards;
-        const tickets = yield* Tickets;
-        for (const { id, name } of STORE.slice(0, choice.boards)) {
-          yield* boards.create({ name });
-          yield* boards.addColumn({ board: id, name: own(id) });
-          yield* boards.addRelType({ board: id, id: own(id) });
-          const ticket = yield* tickets.create({
-            board: id,
-            title: "x",
-            tags: [own(id), "shared"],
-          });
-          if (choice.request !== "delete a tag")
-            yield* (yield* Claims).claim({ id: ticket.id, holder: "ann" });
-        }
-        const { run } = REQUESTS[choice.request] as Request;
-        const { env, ...args } = refOf(choice);
-        const board = boardOf(args, { KB_BOARD: env });
-        const ref = board === undefined ? {} : { board };
-        observe(
-          "answer",
-          yield* Effect.match(run(ref), {
-            onSuccess: (used): unknown => ({ used }),
-            onFailure: (e: Refusal & { boards?: readonly unknown[] }) => ({
-              code: e.code ?? e._tag,
-              boards: e.boards,
-            }),
-          }),
-        );
-      }),
-    ).catch((error: unknown) => {
-      observe("crash", String(error));
-    }),
+  driver: chooseBoard,
   check: (_choice, trace, owed) =>
     differs("crash", CHOICE_LAW, seen(trace, "crash"), undefined) ??
     differs("answer", CHOICE_LAW, seen(trace, "answer"), owed) ??
@@ -789,6 +807,122 @@ oracleProperty({
             ? {
                 ...o,
                 value: { code: "board_required", boards: STORE.slice(0, 1) },
+              }
+            : o,
+        ),
+    },
+  ],
+});
+
+// ---------------------------------------------------------------------------
+// The message when no board was named
+// ---------------------------------------------------------------------------
+
+const MESSAGE_LAW = "board message";
+
+/** What a reader learns from the message. */
+const told = (message: string) => ({
+  "asks for a board": /--board|kb board create/.test(message),
+  "lists the boards": STORE.filter(({ id, name }) =>
+    message.includes(`${id} (${name})`),
+  ).map(({ id }) => id),
+  "says there are several": /several|more than one|boards exist;/i.test(
+    message,
+  ),
+  "says how to make one": message.includes("kb board create"),
+});
+
+const noBoardNamed = (choice: Choice): boolean => {
+  const { code } = choiceModel(choice) as { code?: string };
+  return code === "board_required";
+};
+
+oracleProperty({
+  id: "boards-message",
+  owns: ["src/core/errors.ts#BoardRequired.message"],
+  law: {
+    statement:
+      "For every request that is refused because no board was named, the message says that a board must be named, lists the boards there are, and never says there are several when there are not.",
+    authority:
+      "Decision by Hermanet Lay (GitHub hermanetlay), 2026-12-23. PRD FR23; RFC-0006 §4; OQ-11.",
+    limits:
+      "Only board_required is meant. The other words of the message are free.",
+  },
+  histories: {
+    arbitrary: fc.record<Choice>({
+      boards: fc.nat({ max: STORE.length }),
+      request: fc.constantFrom(
+        "release a board's claims",
+        ...REQUEST_NAMES.filter((n) => REQUESTS[n]?.board === "the rule"),
+      ),
+      given: fc.constantFrom<Choice["given"][]>(
+        "nothing",
+        "an empty KB_BOARD",
+        "KB_BOARD",
+      ),
+      which: fc.nat({ max: 5 }),
+    }),
+    runs: 40,
+    fixedSeeds: [97],
+    states: ["0 boards", "1 boards", "2 boards", "3 boards"],
+    constructed: [0, 1, 2, 3].map((boards) => ({
+      name: `release claims with ${boards} boards`,
+      enters: [`${boards} boards`],
+      build: (): Choice => ({
+        boards,
+        request: "release a board's claims",
+        given: "nothing",
+        which: 0,
+      }),
+    })),
+    bases: 1,
+    fixed: [
+      {
+        name: "release claims with one board",
+        history: {
+          boards: 1,
+          request: "release a board's claims",
+          given: "nothing",
+          which: 0,
+        },
+      },
+    ],
+  },
+  model: (choice) =>
+    noBoardNamed(choice)
+      ? {
+          "asks for a board": true,
+          "lists the boards": STORE.slice(0, choice.boards).map((b) => b.id),
+          "says there are several": choice.boards > 1,
+          "says how to make one": choice.boards === 0,
+        }
+      : null,
+  reached: (choice) =>
+    noBoardNamed(choice) ? [`${choice.boards} boards`] : [],
+  driver: chooseBoard,
+  check: (_choice, trace, owed) =>
+    differs("crash", MESSAGE_LAW, seen(trace, "crash"), undefined) ??
+    (owed === null
+      ? undefined
+      : differs(
+          "message",
+          MESSAGE_LAW,
+          told(String(seen(trace, "message"))),
+          owed,
+        )) ??
+    pass,
+  calibrations: [
+    {
+      name: "several boards, with only one there",
+      law: MESSAGE_LAW,
+      history: { fixed: "release claims with one board" },
+      corrupt: (trace: Trace) =>
+        trace.map((o) =>
+          o.checkpoint === "message"
+            ? {
+                ...o,
+                value:
+                  "Several boards exist; pass --board with one of: AB1 (Alpha Beta).",
               }
             : o,
         ),

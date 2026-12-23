@@ -7,18 +7,12 @@ import { okLine } from "../format/text.ts";
 import { globals } from "../globals.ts";
 import { boardOf, opt } from "../input.ts";
 
-// `globals.json` is a required presence flag in effect/cli; give it its default.
-const commandGlobals = {
-  ...globals,
-  json: Flag.withDefault(globals.json, false),
-};
-
 export const reltypeCommands = (ctx: Ctx): AnyCommand[] => {
   const use = <A>(
     f: (client: Parameters<Parameters<Ctx["use"]>[0]>[0]) => OpenRun<A>,
   ) => withStoreEnv(ctx.io.env, () => ctx.use(f));
 
-  const list = Command.make("list", { ...commandGlobals }, (i) =>
+  const list = Command.make("list", globals, (i) =>
     Effect.gen(function* () {
       const board = boardOf(i, ctx.io.env);
       const r = yield* use((client) =>
@@ -33,7 +27,7 @@ export const reltypeCommands = (ctx: Ctx): AnyCommand[] => {
   const add = Command.make(
     "add",
     {
-      ...commandGlobals,
+      ...globals,
       id: Argument.String("id"),
       inverse: Argument.String("inverse"),
       name: Flag.optional(Flag.String("name")),
@@ -56,7 +50,7 @@ export const reltypeCommands = (ctx: Ctx): AnyCommand[] => {
 
   const remove = Command.make(
     "remove",
-    { ...commandGlobals, id: Argument.String("id") },
+    { ...globals, id: Argument.String("id") },
     (i) =>
       Effect.gen(function* () {
         const board = boardOf(i, ctx.io.env);

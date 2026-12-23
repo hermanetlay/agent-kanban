@@ -105,7 +105,7 @@ describe("board commands", () => {
         "agent-c",
       ]);
       expect(r.exit).toBe(0);
-      // output is piped, so JSON; assert exact ticket->holder pairs and a time per entry
+      // output is piped, so JSON; assert exact ticket->holder pairs and the claim time per entry
       const released = json(r.stdout);
       const arr = Array.isArray(released)
         ? released
@@ -128,8 +128,7 @@ describe("board commands", () => {
         e3.holder ?? e3.previous_holder ?? e3.previousHolder ?? e3.agent,
       ).toBe("agent-b");
       const iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/;
-      const timeOf = (e: Record<string, unknown>) =>
-        e.released_at ?? e.releasedAt ?? e.time ?? e.timestamp ?? e.at;
+      const timeOf = (e: Record<string, unknown>) => e.claimed_at;
       expect(String(timeOf(e2))).toMatch(iso);
       expect(String(timeOf(e3))).toMatch(iso);
 
