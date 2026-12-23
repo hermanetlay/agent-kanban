@@ -1,10 +1,10 @@
 import { Database } from "bun:sqlite";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { SqliteClient } from "@effect/sql-sqlite-bun";
-import { Context, Duration, Effect, Layer } from "effect";
-import { SqlClient, type SqlError } from "effect/sql";
+import { Context, Duration, Effect, Layer, Schedule } from "effect";
+import { SqlClient } from "effect/sql";
 import pinnedSqliteVersionText from "../../sqlite.version" with {
   type: "text",
 };
@@ -160,6 +160,70 @@ const checkSqliteVersion = (version: string) =>
     }
   });
 
+/**
+ * What the store file holds, read in one statement so that it is one look.
+ * `new` has no tables and no version. `current` has the expected version.
+ * `other` is anything else, a corrupt file included: startup never writes to it.
+ */
+const lookAtStore = (expectedVersion: number) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const [row] = yield* sql.unsafe<{ version: number; tables: number }>(
+      "select user_version as version, (select count(*) from sqlite_master where type = 'table') as tables from pragma_user_version",
+    );
+    if (row?.version === 0 && row.tables === 0) return "new";
+    return row?.version === expectedVersion ? "current" : "other";
+  }).pipe(
+    Effect.catch((err) =>
+      isSqliteCorruptError(err)
+        ? Effect.succeed("other" as const)
+        : Effect.fail(err),
+    ),
+  );
+
+/**
+ * Makes an open store ready. Several processes may do this at the same moment,
+ * and any of them may be killed: a new store gets its tables in one transaction,
+ * after a second look under the write lock. A current store takes no lock.
+ */
+const prepareStore = (
+  expectedVersion: number,
+  trace: (step: string) => Effect.Effect<void>,
+) =>
+  Effect.gen(function* () {
+    yield* trace("fk-pragma");
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql.unsafe("PRAGMA foreign_keys = ON");
+    const found = yield* lookAtStore(expectedVersion);
+    if (found !== "other") {
+      // Switching to WAL does not invoke SQLite's busy handler, so wait here.
+      yield* sql.unsafe("PRAGMA journal_mode = WAL").pipe(
+        Effect.retry({
+          while: isSqliteBusyError,
+          schedule: Schedule.spaced("10 millis").pipe(
+            Schedule.upTo({ duration: "2 seconds" }),
+          ),
+        }),
+      );
+    }
+    yield* trace("create-store");
+    if (found !== "new") return;
+    yield* sql
+      .withTransaction(
+        Effect.gen(function* () {
+          if ((yield* lookAtStore(expectedVersion)) === "new") yield* migrate;
+        }),
+      )
+      .pipe(
+        Effect.provideService(SqlClient.BeginTransaction, "BEGIN IMMEDIATE"),
+      );
+  }).pipe(
+    // RFC-0003 §3: a store that stays busy is db_busy, not an uncoded SqlError.
+    Effect.catch((err) =>
+      Effect.fail(isSqliteBusyError(err) ? new DbBusy() : err),
+    ),
+  );
+
 /** The full startup order of RFC-0003 §6. */
 export const StoreLiveWith = (opts: StoreLiveOptions = {}) => {
   const trace = opts.trace ?? (() => Effect.void);
@@ -179,13 +243,11 @@ export const StoreLiveWith = (opts: StoreLiveOptions = {}) => {
       yield* trace("sqlite-version-check");
       yield* checkSqliteVersion(loaded.version);
 
-      const isNew = !existsSync(file);
-
       const openLayer = Layer.unwrap(
         Effect.gen(function* () {
           yield* trace("open-client");
-          // WAL is enabled below, inside the fk-pragma step, so that a corrupt
-          // file does not fail layer construction before a request can report
+          // WAL is enabled by prepareStore, so that a corrupt file does not fail
+          // layer construction before a request can report
           // db_corrupt. The busy timeout is the 2 s of RFC-0003 §3.
           return SqliteClient.layer({
             filename: file,
@@ -195,32 +257,9 @@ export const StoreLiveWith = (opts: StoreLiveOptions = {}) => {
         }),
       );
 
-      const fkLayer = Layer.effectDiscard(
-        Effect.gen(function* () {
-          yield* trace("fk-pragma");
-          const sql = yield* SqlClient.SqlClient;
-          yield* sql.unsafe("PRAGMA foreign_keys = ON");
-          yield* sql.unsafe("PRAGMA journal_mode = WAL").pipe(
-            Effect.catch(
-              (err): Effect.Effect<void, DbBusy | SqlError.SqlError> => {
-                if (isSqliteCorruptError(err)) return Effect.void;
-                // Switching to WAL does not invoke SQLite's busy handler, so a
-                // concurrent opener can get SQLITE_BUSY; report it as DbBusy
-                // rather than an uncoded SqlError (RFC-0003 §3).
-                if (isSqliteBusyError(err)) return Effect.fail(new DbBusy());
-                return Effect.fail(err);
-              },
-            ),
-          );
-        }),
+      const readyLayer = Layer.effectDiscard(
+        prepareStore(expectedVersion, trace),
       ).pipe(Layer.provideMerge(openLayer));
-
-      const createLayer = Layer.effectDiscard(
-        Effect.gen(function* () {
-          yield* trace("create-store");
-          if (isNew) yield* migrate;
-        }),
-      ).pipe(Layer.provideMerge(fkLayer));
 
       const versionLayer = Layer.effectDiscard(
         Effect.gen(function* () {
@@ -230,7 +269,7 @@ export const StoreLiveWith = (opts: StoreLiveOptions = {}) => {
           // not as a failed layer build.
           yield* checkSchemaVersionWith(expectedVersion).pipe(Effect.ignore);
         }),
-      ).pipe(Layer.provideMerge(createLayer));
+      ).pipe(Layer.provideMerge(readyLayer));
 
       const storeLayer = Layer.succeed(Store, { home, file });
       return storeLayer.pipe(Layer.provideMerge(versionLayer));
