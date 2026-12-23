@@ -18,7 +18,7 @@ export const parseTicketId = (
   typeof raw !== "string" || !TICKET_ID.test(raw)
     ? Effect.fail(
         new InvalidInput({
-          message: `Malformed ticket ID "${String(raw)}".`,
+          message: `Malformed ticket ID "${raw}".`,
         }),
       )
     : Effect.succeed(raw.toUpperCase());

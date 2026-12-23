@@ -35,8 +35,8 @@
  * The model of a ticket is its title, description and set of tags, and the
  * revision counts how often those became different. The model of a tag is the
  * set of tickets that have it. The model of the numbers is one counter per
- * board. The driver opens every ticket after every call, and for a tag delete
- * also lists the tags of both boards.
+ * board. The driver opens every ticket after every call, and compares the ticket
+ * that a call returns too. For a tag delete it also lists the tags of both boards.
  *
  * Limits: a call that adds and removes the same tag is not generated. When a tag
  * delete breaks two rules, either error is right. The order of the tickets that
@@ -124,6 +124,8 @@ interface Text {
 interface RevisionStep {
   readonly tickets: readonly Text[];
   readonly state: string;
+  /** The ticket that the call answers with, if it does. */
+  readonly returned: Text | undefined;
 }
 
 /** The two tickets every history starts with. */
@@ -161,12 +163,24 @@ const withTag = (
   remove: Tag | null,
 ) => [...tags.filter((t) => t !== remove), ...(add === null ? [] : [add])];
 
+/** The calls that answer with the ticket as it is afterwards. */
+const RETURNS = new Set([
+  "edit",
+  "many tags",
+  "import",
+  "move",
+  "reorder",
+  "archive",
+]);
+
 const revisionModel = (changes: readonly Change[]): RevisionStep[] => {
   let tickets = START;
   const claimed = new Set<number>();
+  const archived = new Set<number>();
   return changes.map((change) => {
     const before = tickets;
     let state: string = change.kind;
+    let returned: Text | undefined;
     if (change.kind === "delete tag") {
       const { tag, replace } = change;
       const having = tickets.flatMap((t, i) =>
@@ -205,6 +219,15 @@ const revisionModel = (changes: readonly Change[]): RevisionStep[] => {
         set((old) => ({ tags: [...old.tags, ...manyTags(change.count)] }));
       if (change.kind === "claim") claimed.add(ticket);
       if (change.kind === "release") claimed.delete(ticket);
+      const moves = change.kind === "move" || change.kind === "reorder";
+      if (change.kind === "archive") archived.add(ticket);
+      // An archived ticket cannot be moved.
+      if (
+        RETURNS.has(change.kind) &&
+        !refused &&
+        !(moves && archived.has(ticket))
+      )
+        returned = tickets[ticket];
       if (refused) state = "too many tags";
       else if (change.kind === "edit" || change.kind === "import") {
         const [old, now] = [before[ticket] as Text, tickets[ticket] as Text];
@@ -216,7 +239,7 @@ const revisionModel = (changes: readonly Change[]): RevisionStep[] => {
         state = `${change.kind}: ${parts.length > 1 ? "more than one part" : (parts[0] ?? "nothing new")}`;
       }
     }
-    return { tickets, state };
+    return { tickets, state, returned };
   });
 };
 
@@ -224,8 +247,22 @@ const revisionModel = (changes: readonly Change[]): RevisionStep[] => {
 // Revisions: the driver
 // ---------------------------------------------------------------------------
 
-const makeChange = (change: Change, ids: readonly string[]): Run<string> =>
+const textOf = ({ title, body, tags, rev }: Text): Text => ({
+  title,
+  body,
+  tags,
+  rev,
+});
+
+const makeChange = (
+  change: Change,
+  ids: readonly string[],
+  /** Called with the ticket that a call returns. */
+  returned: (ticket: Text) => void,
+): Run<string> =>
   Effect.gen(function* () {
+    const answer = (call: Run<Text>) =>
+      outcome(Effect.map(call, (ticket) => returned(textOf(ticket))));
     const tickets = yield* Tickets;
     const claims = yield* Claims;
     if (change.kind === "delete tag")
@@ -240,7 +277,7 @@ const makeChange = (change: Change, ids: readonly string[]): Run<string> =>
     const ends = { from: id, type: "blocks", to: pick(ids, change.ticket + 1) };
     switch (change.kind) {
       case "edit":
-        return yield* outcome(
+        return yield* answer(
           tickets.update({
             id,
             ...(change.title === null ? {} : { title: change.title }),
@@ -252,29 +289,32 @@ const makeChange = (change: Change, ids: readonly string[]): Run<string> =>
           }),
         );
       case "many tags":
-        return yield* outcome(
+        return yield* answer(
           tickets.update({ id, tags_add: manyTags(change.count) }),
         );
       case "import":
-        return yield* outcome(
-          tickets.updateFromMarkdown({
-            id,
-            text: [
-              "---",
-              `id: ${id}`,
-              ...(change.title === null ? [] : [`title: ${change.title}`]),
-              ...(change.tags === null
-                ? []
-                : [`tags: [${change.tags.toReversed().join(", ")}]`]),
-              "---",
-              change.body,
-            ].join("\n"),
-          }),
+        return yield* answer(
+          Effect.map(
+            tickets.updateFromMarkdown({
+              id,
+              text: [
+                "---",
+                `id: ${id}`,
+                ...(change.title === null ? [] : [`title: ${change.title}`]),
+                ...(change.tags === null
+                  ? []
+                  : [`tags: [${change.tags.toReversed().join(", ")}]`]),
+                "---",
+                change.body,
+              ].join("\n"),
+            }),
+            ({ ticket }) => ticket,
+          ),
         );
       case "move":
-        return yield* outcome(tickets.move({ id, column: "review" }));
+        return yield* answer(tickets.move({ id, column: "review" }));
       case "reorder":
-        return yield* outcome(tickets.move({ id }));
+        return yield* answer(tickets.move({ id }));
       case "claim":
         return yield* outcome(claims.claim({ id, holder: "ann" }));
       case "release":
@@ -284,7 +324,7 @@ const makeChange = (change: Change, ids: readonly string[]): Run<string> =>
       case "unlink":
         return yield* outcome((yield* Links).unlink(ends));
       case "archive":
-        return yield* outcome(tickets.archive({ id }));
+        return yield* answer(tickets.archive({ id }));
     }
   });
 
@@ -302,11 +342,15 @@ const revisionDriver = (
         );
       for (const [i, change] of changes.entries()) {
         yield* TestClock.adjust("1 minute");
-        observe(`answer-${i}`, yield* makeChange(change, ids));
+        observe(
+          `answer-${i}`,
+          yield* makeChange(change, ids, (ticket) =>
+            observe(`returned-${i}`, ticket),
+          ),
+        );
         const texts: Text[] = [];
         for (const id of ids) {
-          const { title, body, tags, rev } = yield* tickets.get({ id });
-          texts.push({ title, body, tags, rev });
+          texts.push(textOf(yield* tickets.get({ id })));
         }
         observe(`tickets-${i}`, texts);
       }
@@ -519,7 +563,7 @@ oracleProperty({
       undefined,
     );
     if (crash) return crash;
-    for (const [i, { tickets, state }] of steps.entries()) {
+    for (const [i, { tickets, state, returned }] of steps.entries()) {
       const wrong =
         (/^(edit|import|many|too many)/.test(state)
           ? differs(
@@ -529,6 +573,12 @@ oracleProperty({
               state === "too many tags" ? "invalid_input" : "ok",
             )
           : undefined) ??
+        differs(
+          `returned-${i}`,
+          REVISION_LAW,
+          seen(trace, `returned-${i}`),
+          returned,
+        ) ??
         differs(
           `tickets-${i}`,
           REVISION_LAW,

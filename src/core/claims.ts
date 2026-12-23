@@ -11,7 +11,7 @@ import {
   releaseBoardClaims,
 } from "../queries/generated.ts";
 import { Boards } from "./boards.ts";
-import { Db, isSqliteConstraint } from "./db.ts";
+import { Db } from "./db.ts";
 import {
   AlreadyClaimed,
   BoardRequired,
@@ -94,15 +94,6 @@ const appendLog = (
   at: string,
 ) => effect(appendClaimLog, { ticket_id, action, holder, performed_by, at });
 
-/** True for the claims primary-key conflict that means the ticket is already held. */
-const isClaimConflict = (err: unknown): boolean =>
-  isSqliteConstraint(
-    err,
-    "SQLITE_CONSTRAINT_PRIMARYKEY",
-    1555,
-    /PRIMARY KEY constraint failed.*claims|claims\.ticket_id/i,
-  );
-
 export const ClaimsLive: Layer.Layer<Claims> = Layer.succeed(Claims, {
   claim: (input) =>
     Effect.gen(function* () {
@@ -113,45 +104,29 @@ export const ClaimsLive: Layer.Layer<Claims> = Layer.succeed(Claims, {
           const holder = yield* validateHolder(input.holder);
           const id = yield* requireTicket(input.id);
           const now = yield* nowIso;
-          const outcome = yield* effect(claimTicket, {
-            ticket_id: id,
-            holder,
-            now,
-          }).pipe(
-            Effect.matchEffect({
-              onSuccess: (row) =>
-                Effect.succeed({ kind: "inserted" as const, row }),
-              onFailure: (err) =>
-                isClaimConflict(err)
-                  ? Effect.succeed({ kind: "conflict" as const })
-                  : Effect.fail(err),
-            }),
-          );
-          if (outcome.kind === "inserted") {
-            yield* faults.check("claims.claim.after-insert");
-            yield* appendLog(id, "claim", holder, holder, now);
-            return {
-              ticket_id: outcome.row.ticket_id,
-              holder: outcome.row.holder,
-              claimed_at: outcome.row.claimed_at,
-            };
-          }
+          // Nobody else can claim it in between: this transaction holds the write lock.
           const existing = yield* effect(getClaim, { now, ticket_id: id });
-          if (!existing)
-            return yield* Effect.die(
-              new Error(`claim conflict without a claim row for ${id}`),
-            );
-          if (existing.holder === holder) {
+          if (existing && existing.holder !== holder)
+            return yield* new AlreadyClaimed({
+              holder: existing.holder,
+              claimed_at: existing.claimed_at,
+              stale: Boolean(existing.stale),
+            });
+          if (existing) {
             yield* effect(reclaimTicket, { now, ticket_id: id, holder });
             yield* faults.check("claims.reclaim.after-update");
-            yield* appendLog(id, "re-claim", holder, holder, now);
-            return { ticket_id: id, holder, claimed_at: now };
+          } else {
+            yield* effect(claimTicket, { ticket_id: id, holder, now });
+            yield* faults.check("claims.claim.after-insert");
           }
-          return yield* new AlreadyClaimed({
-            holder: existing.holder,
-            claimed_at: existing.claimed_at,
-            stale: Boolean(existing.stale),
-          });
+          yield* appendLog(
+            id,
+            existing ? "re-claim" : "claim",
+            holder,
+            holder,
+            now,
+          );
+          return { ticket_id: id, holder, claimed_at: now };
         }),
       );
     }),
@@ -208,11 +183,11 @@ export const ClaimsLive: Layer.Layer<Claims> = Layer.succeed(Claims, {
             board_id: boardId,
           });
           // RETURNING row order is unspecified; sort by ticket_id so claim_log
-          // ids and which claim is the "second" one for the fault are deterministic.
+          // ids are deterministic.
           const rows = [...released].sort((a, b) =>
             a.ticket_id.localeCompare(b.ticket_id),
           );
-          for (const [i, row] of rows.entries()) {
+          for (const row of rows) {
             yield* appendLog(
               row.ticket_id,
               "force-release",
@@ -220,8 +195,7 @@ export const ClaimsLive: Layer.Layer<Claims> = Layer.succeed(Claims, {
               holder,
               now,
             );
-            if (i === 1)
-              yield* faults.check("claims.releaseBoard.after-second");
+            yield* faults.check("claims.releaseBoard.after-first");
           }
           return rows.map((r) => ({
             ticket_id: r.ticket_id,

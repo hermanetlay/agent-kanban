@@ -119,6 +119,6 @@ describe("atomicity", () => {
         expect(yield* snapshot()).toEqual(before);
         expect(yield* rawSql("SELECT * FROM claims")).toHaveLength(3);
       }),
-      { fault: "claims.releaseBoard.after-second" },
+      { fault: "claims.releaseBoard.after-first" },
     ));
 });

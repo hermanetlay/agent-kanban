@@ -45,34 +45,10 @@ export const isSqliteCorruptError = (err: unknown): boolean => {
   );
 };
 
-/**
- * True when `err` is a SQLite constraint failure matching one of `codes`
- * (string SQLITE_CONSTRAINT_* codes, prefix match) or `errnos` (numeric
- * extras) — or, when no code/errno was reported, `messagePattern` if given.
- */
-export const isSqliteConstraint = (
-  err: unknown,
-  codes: string | readonly string[],
-  errnos: number | readonly number[] = [],
-  messagePattern?: RegExp,
-): boolean => {
-  const e = err as SqlFailureLike;
-  if (!e || typeof e !== "object" || e._tag !== "SqlError") return false;
-  if (e.reason?._tag !== "ConstraintError") return false;
-  const actual = sqlFailureCode(e);
-  if (typeof actual === "string") {
-    const wanted = typeof codes === "string" ? [codes] : codes;
-    return wanted.some((code) => actual.startsWith(code));
-  }
-  if (typeof actual === "number") {
-    const wanted = typeof errnos === "number" ? [errnos] : errnos;
-    return wanted.includes(actual) || wanted.includes(actual & 0xff);
-  }
-  if (messagePattern === undefined) return false;
-  const message = `${e.reason?.message ?? ""} ${
-    typeof e.reason?.cause?.message === "string" ? e.reason.cause.message : ""
-  }`;
-  return messagePattern.test(message);
+/** True when a write broke a constraint of this kind, such as `SQLITE_CONSTRAINT_UNIQUE`. */
+export const isSqliteConstraint = (err: unknown, kind: string): boolean => {
+  const e = err as SqlFailureLike | undefined;
+  return e?._tag === "SqlError" && String(sqlFailureCode(e)).startsWith(kind);
 };
 
 /** True for SQLITE_BUSY / SQLITE_LOCKED style failures. */
@@ -174,13 +150,12 @@ const runDbRequest =
     Effect.gen(function* () {
       const active = yield* Effect.serviceOption(DbInTransaction);
       if (Option.isSome(active)) {
-        // Nested call inside an open Db transaction: run the body directly.
-        // Error mapping still applies here so failures escaping this nested
-        // call are translated exactly as for a top-level request.
+        // Nested call inside an open Db transaction: run the body directly. The
+        // outer request translates the errors.
         if (mode === "write" && active.value === "read") {
           return yield* Effect.die(new Error("Db.write called inside Db.read"));
         }
-        return yield* mapSqlErrors(mode === "write")(eff);
+        return yield* eff;
       }
       const sql = yield* SqlClient.SqlClient;
       // Run the version check before BEGIN on the same connection so a stale

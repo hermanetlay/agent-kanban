@@ -208,17 +208,24 @@ const parseText = (text: string): ParsedMarkdown => {
   return parseFrontmatter(lines, closing);
 };
 
-/** Runs a parser. The only error it throws is the one from `fail`. */
-const attempt = <A>(run: () => A): Effect.Effect<A, InvalidInput> =>
-  Effect.try({
-    try: run,
-    catch: (err) => {
-      const { line, detail } = err as LineError;
+/** Runs a parser on a file. */
+const attempt = <A>(
+  text: string,
+  run: (text: string) => A,
+): Effect.Effect<A, InvalidInput> =>
+  Effect.suspend(() => {
+    if (typeof text !== "string")
+      return new InvalidInput({ message: "Markdown text must be a string." });
+    try {
+      return Effect.succeed(run(text));
+    } catch (error) {
+      // The parser throws nothing else.
+      const { line, detail } = error as LineError;
       return new InvalidInput({
         message: `Markdown parse error on line ${line}: ${detail}`,
         line,
       });
-    },
+    }
   });
 
 /** Text that plain YAML would read as something else (RFC-0002 §5). */
@@ -275,14 +282,13 @@ export const write = (view: MarkdownView): string => {
 /** Parses a markdown ticket file (front matter plus body). */
 export const parse = (
   text: string,
-): Effect.Effect<ParsedMarkdown, InvalidInput> =>
-  attempt(() => parseText(text));
+): Effect.Effect<ParsedMarkdown, InvalidInput> => attempt(text, parseText);
 
 /** Parses text for creating a ticket: front matter, or a leading `# Title` line. */
 export const parseCreate = (
   text: string,
 ): Effect.Effect<CreateMarkdownInput, InvalidInput> =>
-  attempt(() => {
+  attempt(text, () => {
     const parsed = parseText(text);
     const lines = parsed.body.split("\n");
     const { title, ...rest } = opensFrontmatter(fileLines(text))

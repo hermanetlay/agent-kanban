@@ -1349,7 +1349,9 @@ oracleProperty({
     },
     linkTypes: p.pick
       ? TYPE_NAMES[p.relTypes].slice(-1)
-      : TYPE_NAMES[p.relTypes],
+      : p.relTypes === "default"
+        ? ["is-blocked-by"] // the example of RFC-0002 section 5
+        : TYPE_NAMES[p.relTypes],
   }),
   reached: (p) => [
     ...(p.column ? ["column"] : []),
@@ -2418,10 +2420,17 @@ oracleProperty({
         const exit = yield* Effect.exit(calls[p.via]);
         const error = Exit.isSuccess(exit)
           ? null
-          : (Cause.squash(exit.cause) as { code?: string } | null);
+          : (Cause.squash(exit.cause) as {
+              code?: string;
+              message?: string;
+            } | null);
+        // A message with a hole in it, such as "line undefined", explains nothing.
+        const explained = !error?.message?.includes("undefined");
         observe(
           "failure",
-          Exit.isSuccess(exit) ? null : (error?.code ?? String(error)),
+          Exit.isSuccess(exit)
+            ? null
+            : (explained && error?.code) || String(error),
         );
         const ticket = yield* getTicket(id);
         const second = yield* Effect.exit(getTicket(`${BOARD}-2`));

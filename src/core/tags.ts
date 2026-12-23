@@ -93,7 +93,7 @@ export const TagsLive: Layer.Layer<Tags> = Layer.succeed(Tags, {
             });
 
           const now = yield* nowIso;
-          for (const [i, { id }] of tagged.entries()) {
+          for (const { id } of tagged) {
             // A ticket that already has the replacement keeps it once.
             if (replaceWith !== undefined)
               yield* effect(addTag, {
@@ -102,7 +102,7 @@ export const TagsLive: Layer.Layer<Tags> = Layer.succeed(Tags, {
                 tag: replaceWith,
               });
             yield* effect(bumpTicketRev, { now, id });
-            if (i === 0) yield* faults.check("tags.delete.after-first-ticket");
+            yield* faults.check("tags.delete.after-first-ticket");
           }
           yield* effect(deleteTagQuery, { board_id: boardId, tag });
           return tagged.map(({ id }) => ({ id }));

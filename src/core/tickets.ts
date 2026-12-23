@@ -255,27 +255,28 @@ const validateBody = (raw: unknown): Effect.Effect<string, InvalidInput> => {
   return Effect.succeed(body);
 };
 
-const normalizeTagList = (
+const normaliseTags = (
   raw: unknown,
-): Effect.Effect<string[], InvalidInput> =>
+): Effect.Effect<ReadonlySet<string>, InvalidInput> =>
   Effect.gen(function* () {
     if (!Array.isArray(raw))
-      return yield* Effect.fail(
-        new InvalidInput({ message: "Tags must be a list." }),
-      );
-    const out: string[] = [];
-    for (const value of raw) {
-      const tag = yield* normaliseTag(value);
-      if (!out.includes(tag)) out.push(tag);
-    }
-    if (out.length > TAGS_MAX)
-      return yield* Effect.fail(
+      return yield* new InvalidInput({ message: "Tags must be a list." });
+    const tags = new Set<string>();
+    for (const value of raw) tags.add(yield* normaliseTag(value));
+    return tags;
+  });
+
+/** The tags that a ticket is about to have. */
+const withinTagLimit = (
+  tags: ReadonlySet<string>,
+): Effect.Effect<ReadonlySet<string>, InvalidInput> =>
+  tags.size > TAGS_MAX
+    ? Effect.fail(
         new InvalidInput({
           message: `A ticket can have at most ${TAGS_MAX} tags.`,
         }),
-      );
-    return out;
-  });
+      )
+    : Effect.succeed(tags);
 
 const validateLinksInput = (
   raw: unknown,
@@ -442,8 +443,7 @@ const createInTx = (
     const title = yield* requireTitle(input.title);
     const body =
       input.body === undefined ? "" : yield* validateBody(input.body);
-    const tags =
-      input.tags === undefined ? [] : yield* normalizeTagList(input.tags);
+    const tags = yield* withinTagLimit(yield* normaliseTags(input.tags ?? []));
     const linkInputs = yield* validateLinksInput(input.links);
     if (input.before !== undefined && input.after !== undefined)
       return yield* Effect.fail(
@@ -489,12 +489,10 @@ const createInTx = (
     }
 
     const now = yield* nowIso;
-    const numberRow = yield* effect(nextTicketNumber, { id: boardId });
-    if (!numberRow)
-      return yield* Effect.die(
-        new Error(`board ${boardId} vanished before assigning a ticket number`),
-      );
-    const number = numberRow.next_number;
+    // The board was found above, in this transaction.
+    const { next_number: number } = (yield* effect(nextTicketNumber, {
+      id: boardId,
+    })) as { next_number: number };
     const id = `${boardId}-${number}`;
     yield* effect(createTicket, {
       id,
@@ -523,21 +521,22 @@ interface UpdatePatch {
   readonly finalTags?: ReadonlySet<string> | undefined;
 }
 
+/** Writes what the patch changes, and returns the ticket as it is then. */
 const applyUpdate = (
   loaded: LoadedTicket,
   patch: UpdatePatch,
   now: string,
-): Effect.Effect<boolean, TicketError, Faults | SqlClient.SqlClient> =>
+): Effect.Effect<TicketView, TicketError, Faults | SqlClient.SqlClient> =>
   Effect.gen(function* () {
     const { row, view } = loaded;
     const currentTags = new Set(view.tags);
-    const finalTags = patch.finalTags ?? currentTags;
+    const finalTags = yield* withinTagLimit(patch.finalTags ?? currentTags);
     const titleChanged = patch.title !== undefined && patch.title !== row.title;
     const bodyChanged = patch.body !== undefined && patch.body !== view.body;
     const toAdd = [...finalTags].filter((tag) => !currentTags.has(tag));
     const toRemove = [...currentTags].filter((tag) => !finalTags.has(tag));
     const tagsChanged = toAdd.length + toRemove.length > 0;
-    if (!titleChanged && !bodyChanged && !tagsChanged) return false;
+    if (!titleChanged && !bodyChanged && !tagsChanged) return view;
 
     if (bodyChanged)
       yield* effect(setTicketBody, {
@@ -561,7 +560,7 @@ const applyUpdate = (
       });
     for (const tag of toRemove)
       yield* effect(removeTag, { ticket_id: row.id, tag });
-    return true;
+    return (yield* loadTicket(row.id)).view;
   });
 
 const updateInTx = (
@@ -572,26 +571,13 @@ const updateInTx = (
     const title = yield* optionalTitle(input.title);
     const body =
       input.body === undefined ? undefined : yield* validateBody(input.body);
-    const add =
-      input.tags_add === undefined
-        ? []
-        : yield* normalizeTagList(input.tags_add);
-    const remove =
-      input.tags_remove === undefined
-        ? []
-        : yield* normalizeTagList(input.tags_remove);
     const finalTags = new Set(loaded.view.tags);
-    for (const tag of add) finalTags.add(tag);
-    for (const tag of remove) finalTags.delete(tag);
-    if (finalTags.size > TAGS_MAX)
-      return yield* Effect.fail(
-        new InvalidInput({
-          message: `A ticket can have at most ${TAGS_MAX} tags.`,
-        }),
-      );
+    for (const tag of yield* normaliseTags(input.tags_add ?? []))
+      finalTags.add(tag);
+    for (const tag of yield* normaliseTags(input.tags_remove ?? []))
+      finalTags.delete(tag);
     const now = yield* nowIso;
-    const changed = yield* applyUpdate(loaded, { title, body, finalTags }, now);
-    return changed ? (yield* loadTicket(loaded.row.id)).view : loaded.view;
+    return yield* applyUpdate(loaded, { title, body, finalTags }, now);
   });
 
 const moveInTx = (
@@ -685,16 +671,11 @@ const moveInTx = (
     return (yield* loadTicket(row.id)).view;
   });
 
-const sameLinks = (
-  a: readonly TicketLinkView[],
-  b: readonly TicketLinkView[],
-): boolean => {
-  if (a.length !== b.length) return false;
-  const key = (l: TicketLinkView) => `${l.type}\u0000${l.to}`;
-  const ak = a.map(key).sort();
-  const bk = b.map(key).sort();
-  return ak.every((k, i) => k === bk[i]);
-};
+const linkSet = (links: readonly TicketLinkView[]): string =>
+  links
+    .map((link) => `${link.type} ${link.to}`)
+    .sort()
+    .join();
 
 const updateFromMarkdownInTx = (
   input: UpdateFromMarkdownInput,
@@ -705,10 +686,6 @@ const updateFromMarkdownInTx = (
 > =>
   Effect.gen(function* () {
     const loaded = yield* loadTicket(input.id);
-    if (typeof input.text !== "string")
-      return yield* Effect.fail(
-        new InvalidInput({ message: "Markdown text must be a string." }),
-      );
     const parsed = yield* Markdown.parse(input.text);
     if (parsed.id !== undefined && parsed.id.toUpperCase() !== loaded.row.id)
       return yield* Effect.fail(
@@ -734,7 +711,7 @@ const updateFromMarkdownInTx = (
       );
     if (
       parsed.links !== undefined &&
-      !sameLinks(parsed.links, loaded.view.links)
+      linkSet(parsed.links) !== linkSet(loaded.view.links)
     )
       warnings.push(
         "Ignoring links: links change with link and unlink, not markdown.",
@@ -750,14 +727,9 @@ const updateFromMarkdownInTx = (
     const title = yield* optionalTitle(parsed.title);
     const body = yield* validateBody(parsed.body);
     const finalTags =
-      parsed.tags === undefined
-        ? undefined
-        : new Set(yield* normalizeTagList(parsed.tags));
+      parsed.tags === undefined ? undefined : yield* normaliseTags(parsed.tags);
     const now = yield* nowIso;
-    const changed = yield* applyUpdate(loaded, { title, body, finalTags }, now);
-    const ticket = changed
-      ? (yield* loadTicket(loaded.row.id)).view
-      : loaded.view;
+    const ticket = yield* applyUpdate(loaded, { title, body, finalTags }, now);
     return { ticket, warnings };
   });
 
@@ -825,10 +797,6 @@ const createFromMarkdown: TicketsShape["createFromMarkdown"] = (input) =>
     const db = yield* Db;
     return yield* db.write(
       Effect.gen(function* () {
-        if (typeof input.text !== "string")
-          return yield* Effect.fail(
-            new InvalidInput({ message: "Markdown text must be a string." }),
-          );
         const parsed = yield* Markdown.parseCreate(input.text);
         const createInput: CreateTicketInput = {
           title: parsed.title,
