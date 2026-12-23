@@ -106,19 +106,6 @@ const canonicalTags = (
   return [...new Set(tags.map((t) => t.toLowerCase()))].sort();
 };
 
-const parseTags = (value: unknown): string[] => {
-  if (Array.isArray(value)) return value.map((v) => String(v));
-  if (typeof value === "string") {
-    try {
-      const parsed: unknown = JSON.parse(value);
-      if (Array.isArray(parsed)) return parsed.map((v) => String(v));
-    } catch {
-      return [];
-    }
-  }
-  return [];
-};
-
 type LinkSpec = { type: string; side: "from" | "to" | "both" };
 
 /** Turns relationship-type names (either side of a pair) into link specs. Null means no filter. */
@@ -279,7 +266,7 @@ const toSummary = (row: SummaryRow): TicketSummary => ({
   title: row.title,
   column: row.column_id,
   rank: row.rank,
-  tags: parseTags(row.tags),
+  tags: row.tags,
   rev: row.rev,
   holder: row.claim_holder ?? null,
   stale: row.stale === 1,
