@@ -32,14 +32,15 @@
  * every kind of request that takes a board, and reads from the answer which
  * board was used.
  *
- * Limits: names with spaces around them, or with two spaces inside, are not
- * generated: no document says whether they are the same name. The board is never
- * empty text. One call at a time.
+ * Limits: names with two spaces inside are not generated: no document says
+ * whether they are the same name as with one. The board is never empty text, but
+ * `KB_BOARD` can be. One call at a time.
  */
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { Effect, Option } from "effect";
 import { SqlClient } from "effect/sql";
 import fc from "fast-check";
+import { boardOf } from "../../src/adapters/mcp/env.ts";
 import { Boards } from "../../src/core/boards.ts";
 import { Claims } from "../../src/core/claims.ts";
 import { Links } from "../../src/core/links.ts";
@@ -69,6 +70,9 @@ const LETTERS: Readonly<Record<string, string | null>> = {
   a: "A",
   "One 2 Three": "OT",
   "2nd Phase 3": "P",
+  "  Alpha Beta ": "AB",
+  " A": "A",
+  [` ${"x".repeat(100)} `]: "X",
   "a b c d e f g": "ABCDE",
   "1 a 2 b 3 c 4 d 5 e 6 f": "ABCDE",
   ["x".repeat(100)]: "X",
@@ -115,9 +119,11 @@ const boardsModel = (ops: readonly Op[]): BoardStep[] => {
   const given: Record<string, number> = {};
   const ever: Record<string, boolean> = {};
   return ops.map((op) => {
-    const { kind, name } = op;
+    const { kind } = op;
+    // Spaces around a name are not part of it.
+    const name = op.name.trim();
     const target = pick([...boards.map((b) => b.id), UNKNOWN], op.board);
-    const letters = LETTERS[name] as string | null;
+    const letters = LETTERS[op.name] as string | null;
     const holder = boards.find(
       (b) => b.name.toLowerCase() === name.toLowerCase(),
     );
@@ -287,7 +293,7 @@ oracleProperty({
     authority:
       "Decision by Hermanet Lay (GitHub hermanetlay), 2026-12-23. PRD FR3, FR3a; OQ-3.",
     limits:
-      "Names with spaces around them, or with two spaces inside, are not generated. One call at a time.",
+      "Names with two spaces inside are not generated. One call at a time.",
   },
   histories: {
     arbitrary: fc.array(
@@ -607,6 +613,9 @@ const STORE = [
 
 const GIVEN = [
   "nothing",
+  "an empty KB_BOARD",
+  "KB_BOARD",
+  "an ID, and another KB_BOARD",
   "an ID",
   "an ID in lowercase",
   "a name",
@@ -620,11 +629,22 @@ interface Choice {
   readonly which: number;
 }
 
-const refOf = ({ boards, given, which }: Choice): Ref => {
+/** The board that the request names, and the one in `KB_BOARD`. */
+const refOf = ({
+  boards,
+  given,
+  which,
+}: Choice): Ref & { readonly env?: string } => {
   const { id, name } = pick(STORE.slice(0, Math.max(boards, 1)), which);
   switch (given) {
     case "nothing":
       return {};
+    case "an empty KB_BOARD":
+      return { env: "" };
+    case "KB_BOARD":
+      return { env: id };
+    case "an ID, and another KB_BOARD":
+      return { board: id, env: UNKNOWN };
     case "an ID":
       return { board: id };
     case "an ID in lowercase":
@@ -639,7 +659,7 @@ const refOf = ({ boards, given, which }: Choice): Ref => {
 const choiceModel = (choice: Choice) => {
   const there = STORE.slice(0, choice.boards);
   const { board: need } = REQUESTS[choice.request] as Request;
-  const { board } = refOf(choice);
+  const { env, board = env || undefined } = refOf(choice);
   const refused = (code: string) => ({ code, boards: there });
   if (board !== undefined) {
     const found = there.find((b) => b.id === board.toUpperCase());
@@ -663,6 +683,7 @@ oracleProperty({
     "src/core/boards.ts#resolveBoardId",
     "src/core/boards.ts#resolveRequiredBoardId",
     "src/core/boards.ts#resolveForTemplate",
+    "src/adapters/mcp/env.ts#boardOf",
   ],
   law: {
     statement:
@@ -727,9 +748,12 @@ oracleProperty({
             yield* (yield* Claims).claim({ id: ticket.id, holder: "ann" });
         }
         const { run } = REQUESTS[choice.request] as Request;
+        const { env, ...args } = refOf(choice);
+        const board = boardOf(args, { KB_BOARD: env });
+        const ref = board === undefined ? {} : { board };
         observe(
           "answer",
-          yield* Effect.match(run(refOf(choice)), {
+          yield* Effect.match(run(ref), {
             onSuccess: (used): unknown => ({ used }),
             onFailure: (e: Refusal & { boards?: readonly unknown[] }) => ({
               code: e.code ?? e._tag,

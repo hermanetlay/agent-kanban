@@ -66,6 +66,31 @@ describe("board commands", () => {
     }
   });
 
+  test("board delete asks on a terminal, but not with --json", async () => {
+    const home = await cliHome(seedF3());
+    try {
+      const args = ["board", "delete", "OT1"];
+      const asJson = await kb(home, [...args, "--json"], {
+        tty: true,
+        stdin: "y\n",
+      });
+      expect(asJson.exit).toBe(5);
+      expect(asJson.stdout).toBe("");
+      expect(errOf(asJson)).toMatchObject({
+        code: "confirmation_required",
+        command: "kb board delete OT1 --yes",
+      });
+      const no = await kb(home, args, { tty: true, stdin: "n\n" });
+      expect(no.stdout).toContain("Cancelled.");
+      expect((await kb(home, ["board", "list"])).stdout).toContain("OT1");
+      const yes = await kb(home, args, { tty: true, stdin: "y\n" });
+      expect(yes.stdout).toContain("Deleted OT1");
+      expect((await kb(home, ["board", "list"])).stdout).not.toContain("OT1");
+    } finally {
+      home.restore();
+    }
+  });
+
   test("TC-CLI-007 board release-claims --board", async () => {
     const home = await cliHome(seedF3());
     try {

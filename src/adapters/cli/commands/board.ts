@@ -1,10 +1,10 @@
 // Board commands (plan §4.2, Phase 4).
 import { Effect } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
-import { ConfirmationRequired } from "../../../client/errors.ts";
 import { withStoreEnv } from "../../../client/store-env.ts";
+import { confirm } from "../confirm.ts";
 import type { AnyCommand, Ctx, OpenRun } from "../context.ts";
-import { okLine } from "../format/text.ts";
+import { okLine, ticketListText } from "../format/text.ts";
 import { globals } from "../globals.ts";
 import { boardOf, holderOf, toNumber } from "../input.ts";
 
@@ -62,32 +62,19 @@ export const boardCommands = (ctx: Ctx): AnyCommand[] => {
     },
     (i) =>
       Effect.gen(function* () {
-        if (!i.yes) {
-          if (!ctx.io.tty) {
-            return yield* Effect.fail(
-              new ConfirmationRequired({
-                command: `kb board delete ${i.boardArg} --yes`,
-              }),
-            );
-          }
-          const page = yield* use((client) =>
-            client.listTickets({ board: i.boardArg }),
-          );
-          for (const t of page.tickets) {
-            ctx.io.stdout(
-              `${t.id}  ${t.column}  ${t.title}${t.holder ? `  ${t.holder}` : ""}\n`,
-            );
-          }
-          ctx.io.stdout("Delete? [y/N] ");
-          const answer = (ctx.io.stdin.read() ?? "")
-            .split(/\r?\n/)[0]
-            ?.trim()
-            .toLowerCase();
-          if (answer !== "y" && answer !== "yes") {
-            ctx.io.stdout("Cancelled.\n");
-            return;
-          }
-        }
+        const proceed = yield* confirm(ctx, {
+          yes: i.yes,
+          json: i.json,
+          command: `kb board delete ${i.boardArg}`,
+          detail: () =>
+            use((client) => client.listTickets({ board: i.boardArg })).pipe(
+              Effect.map(
+                ({ tickets }) =>
+                  ticketListText(tickets) || "No active tickets.",
+              ),
+            ),
+        });
+        if (!proceed) return;
         const r = yield* use((client) =>
           client.deleteBoard({ board: i.boardArg }),
         );

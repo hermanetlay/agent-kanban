@@ -239,8 +239,10 @@ const catchConstraint = <A, E, R, E2 = never>(
 // Shared helpers
 // ---------------------------------------------------------------------------
 
-const validateBoardName = (name: string): Effect.Effect<string, InvalidInput> =>
+/** The name without the spaces around it. */
+const validateBoardName = (raw: string): Effect.Effect<string, InvalidInput> =>
   Effect.gen(function* () {
+    const name = raw.trim();
     if (name.length > 100)
       return yield* new InvalidInput({
         message: "Board name must be at most 100 characters.",

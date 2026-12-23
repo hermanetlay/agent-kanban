@@ -1,7 +1,7 @@
 /**
  * This oracle owns one promise about the `kb ticket` commands: what you type is
- * what happens. It owns `src/adapters/cli/index.ts`, `input.ts`, and the four
- * files with ticket commands in `src/adapters/cli/commands`.
+ * what happens. It owns `index.ts`, `input.ts`, `program.ts` and `confirm.ts` in
+ * `src/adapters/cli`, and the four files with ticket commands in `src/adapters/cli/commands`.
  *
  * ```sh
  * kb ticket create --title x --after OB1-1    # → createTicket({ title: "x", after: "OB1-1" })
@@ -28,10 +28,8 @@
  *
  * Limits: `--board` and `--as` are accepted by every command (RFC-0005 §3), so
  * they are only given to commands that use them. A value that starts with a dash
- * and stands apart from its flag may be refused or used. `KB_BOARD` is never
- * empty. Text for people must have the ID and values it is about; its other
- * words are free. `purge --json` without `--yes` on a terminal is left out: no
- * document says what it prints.
+ * and stands apart from its flag may be refused or used. Text for
+ * people must have the ID and values it is about; its other words are free.
  */
 import {
   mkdtempSync,
@@ -105,7 +103,8 @@ const on = (given: Given, flag: string, to = flag): Input =>
 const any = (given: Given, ...flags: string[]) => flags.some((f) => given[f]);
 
 const boardOf = (given: Given, env: Env): Input => {
-  const board = given.board?.[0] ?? env.board;
+  // An empty KB_BOARD names no board; an empty --board is a wrong one.
+  const board = given.board?.[0] ?? (env.board || null);
   return board === null ? {} : { board };
 };
 
@@ -372,10 +371,11 @@ interface History {
   readonly fails: "refuses" | "breaks" | null;
   /** What the person types when `purge` asks. */
   readonly reply: (typeof REPLIES)[number];
-  /** Only `kb`, with no command. */
-  readonly bare: boolean;
+  /** Only these words, with no command: `kb`, or `kb ticket`. */
+  readonly bare: (typeof BARE)[number] | null;
 }
 
+const BARE = ["kb", "ticket", "board", "column", "reltype", "tag"] as const;
 const REPLIES = ["y\n", "YES\r\n", "n\n", "\n", "yesterday\n", null] as const;
 
 interface Plan {
@@ -384,7 +384,7 @@ interface Plan {
   readonly tty: boolean;
   readonly fails: History["fails"];
   readonly reply: History["reply"];
-  readonly bare: boolean;
+  readonly bare: History["bare"];
   readonly name: string;
   readonly args: readonly string[];
   readonly given: Given;
@@ -404,11 +404,16 @@ const resolve = (h: History): Plan => {
   const { args: names, flags } = COMMANDS[name] as Command;
   const args = ARGS.slice(0, names.length);
   const known = { json: "nothing", ...flags } as Record<string, Takes>;
-  const argv = h.bare ? [] : ["ticket", name, ...args];
+  const argv =
+    h.bare === null
+      ? ["ticket", name, ...args]
+      : h.bare === "kb"
+        ? []
+        : [h.bare];
   const given: Record<string, string[]> = {};
   let dashed = false;
   let twice = false;
-  for (const { flag: n, value: v, joined } of h.bare ? [] : h.flags) {
+  for (const { flag: n, value: v, joined } of h.bare === null ? h.flags : []) {
     const flag = pick(Object.keys(known), n);
     const takes = known[flag] as Takes;
     if (takes === "nothing") {
@@ -433,8 +438,7 @@ const resolve = (h: History): Plan => {
   return {
     argv,
     env: h.env,
-    // No document says what `--json` prints around the question of purge.
-    tty: h.tty && !(name === "purge" && given.json && !given.yes),
+    tty: h.tty,
     fails: h.fails,
     reply: h.reply,
     bare: h.bare,
@@ -479,9 +483,11 @@ const refusal = (
 
 const INVALID = { code: "invalid_input", exit: 2 };
 
+const agrees = (reply: History["reply"]) => /^y(es)?\s*$/i.test(reply ?? "");
+
 /** What the call gave, as the JSON of the command, and the words that text must have. */
 const printedBy = (
-  { name, args, given }: Plan,
+  { name, args, given, reply }: Plan,
   json: boolean,
 ): readonly [value: unknown, words: readonly string[]] => {
   switch (name) {
@@ -509,7 +515,14 @@ const printedBy = (
       // The question shows the ticket first.
       return [
         TICKET.id,
-        given.yes || json ? [TICKET.id] : [TICKET.id, TICKET.title],
+        given.yes || json
+          ? [TICKET.id]
+          : [
+              TICKET.id,
+              TICKET.title,
+              "Delete? [y/N]",
+              ...(agrees(reply) ? [] : ["Cancelled"]),
+            ],
       ];
     case "export":
     case "template":
@@ -542,7 +555,7 @@ const model = (plan: Plan): readonly Result[] => {
   if (extra === "--help" || extra === "-h") return [shown("help"), ...maybe];
   if (extra === "--version") return [shown("version"), ...maybe];
   if (extra !== null) return [refused, ...maybe];
-  if (plan.bare) return [shown("help")];
+  if (plan.bare !== null) return [shown("help")];
   const asked = plan.twice
     ? null
     : (COMMANDS[name] as Command).calls(args, given, env);
@@ -562,7 +575,8 @@ const works = (plan: Plan, asked: Calls, json: boolean): Result => {
     ];
   let agreed = true;
   if (name === "purge" && !given.yes) {
-    if (!plan.tty)
+    // The question would end up inside the JSON.
+    if (json)
       return refusal(
         {
           code: "confirmation_required",
@@ -571,7 +585,7 @@ const works = (plan: Plan, asked: Calls, json: boolean): Result => {
         },
         json,
       );
-    agreed = /^y(es)?\s*$/i.test(plan.reply ?? "");
+    agreed = agrees(plan.reply);
     calls = [["getTicket", { id: args[0] }], ...(agreed ? calls : [])];
   }
   if (plan.fails !== null)
@@ -767,7 +781,7 @@ const typed = (
     tty: false,
     fails: null,
     reply: null,
-    bare: false,
+    bare: null,
     ...choice,
   };
 };
@@ -775,7 +789,7 @@ const typed = (
 const reached = (plan: Plan): string[] => {
   const [first] = model(plan);
   const { given, extra } = plan;
-  if (plan.bare) return ["no command"];
+  if (plan.bare !== null) return [`only ${plan.bare}`];
   return [
     first?.exit ? `${plan.name}, refused` : plan.name,
     ...(first?.exit === NOT_FOUND.exit ? ["the client refuses"] : []),
@@ -846,6 +860,8 @@ oracleProperty({
   owns: [
     "src/adapters/cli/index.ts",
     "src/adapters/cli/input.ts",
+    "src/adapters/cli/program.ts",
+    "src/adapters/cli/confirm.ts",
     "src/adapters/cli/commands/ticket-claim.ts",
     "src/adapters/cli/commands/ticket-md.ts",
     "src/adapters/cli/commands/ticket-read.ts",
@@ -857,7 +873,7 @@ oracleProperty({
     authority:
       "Decision by Hermanet Lay (GitHub hermanetlay), 2026-12-23. PRD FR25; RFC-0005 §2 to §5.",
     limits:
-      "--board and --as are only given to commands that use them. A value that starts with a dash and stands apart from its flag may be refused or used. KB_BOARD is never empty. Text for people is only checked for the values it is about. purge --json without --yes is not tried on a terminal.",
+      "--board and --as are only given to commands that use them. A value that starts with a dash and stands apart from its flag may be refused or used. Text for people is only checked for the values it is about.",
   },
   histories: {
     arbitrary: fc.record<History>({
@@ -872,13 +888,13 @@ oracleProperty({
       ),
       extra: fc.option(fc.constantFrom(...EXTRAS), { freq: 3 }),
       env: fc.record<Env>({
-        board: fc.constantFrom(null, "AB1"),
+        board: fc.constantFrom(null, "", "AB1"),
         agent: fc.constantFrom(null, "", "me"),
       }),
       tty: fc.boolean(),
       fails: fc.option(fc.constantFrom("refuses", "breaks"), { freq: 9 }),
       reply: fc.constantFrom(...REPLIES),
-      bare: fc.constantFrom(true, ...Array<boolean>(19).fill(false)),
+      bare: fc.option(fc.constantFrom(...BARE), { freq: 19 }),
     }),
     runs: 300,
     fixedSeeds: [41],
@@ -895,7 +911,7 @@ oracleProperty({
       "purge, agreed",
       "purge, not agreed",
       "a file that is there",
-      "no command",
+      ...BARE.map((word) => `only ${word}`),
       ...EXTRAS,
     ],
     constructed: [
@@ -952,7 +968,19 @@ oracleProperty({
           tty: true,
         }),
       ),
-      trying("only kb", typed("list", [], { bare: true })),
+      ...BARE.map((bare) =>
+        trying(`only ${bare}`, typed("list", [], { bare })),
+      ),
+      ...["list", "create", "template"].map((name) =>
+        trying(
+          `${name} with an empty KB_BOARD`,
+          typed(name, [], { env: { board: "", agent: null } }),
+        ),
+      ),
+      trying(
+        "purge on a terminal, with --json",
+        typed("purge", [["json"]], { tty: true, reply: "y\n" }),
+      ),
       ...NAMES.map((name) => ({
         name: `${name}, as JSON`,
         enters: [name],

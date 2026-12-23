@@ -25,11 +25,11 @@ export interface GlobalFlags {
   readonly json: boolean;
 }
 
-/** `--board`, else `KB_BOARD` from io.env, else nothing. */
+/** `--board`, else `KB_BOARD` from io.env, else nothing. An empty `KB_BOARD` is not set. */
 export const boardOf = (
   flags: Pick<GlobalFlags, "board">,
   env: Record<string, string | undefined>,
-): string | undefined => opt(flags.board) ?? env.KB_BOARD ?? undefined;
+): string | undefined => opt(flags.board) ?? (env.KB_BOARD || undefined);
 
 /** `--as`, else `KB_AGENT`. With neither, fails invalid_input before any client call. */
 export const holderOf = (
