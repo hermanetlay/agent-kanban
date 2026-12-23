@@ -43,7 +43,7 @@ export class InvalidInput extends Schema.TaggedError<InvalidInput>()(
   }
 }
 
-/** Several boards exist and none was given (exit 3). */
+/** No board was given, and the command cannot choose one (exit 3). */
 export class BoardRequired extends Schema.TaggedError<BoardRequired>()(
   "BoardRequired",
   { boards: Schema.Array(BoardRef) },
@@ -53,7 +53,9 @@ export class BoardRequired extends Schema.TaggedError<BoardRequired>()(
   readonly code = BoardRequired.code;
   get message() {
     const list = this.boards.map((b) => `${b.id} (${b.name})`).join(", ");
-    return `Several boards exist; pass --board with one of: ${list || "none"}.`;
+    if (this.boards.length === 0)
+      return "No boards exist in this store. Create one with: kb board create <name>.";
+    return `${this.boards.length === 1 ? "This command always needs a board" : "Several boards exist"}; pass --board with one of: ${list}.`;
   }
 }
 

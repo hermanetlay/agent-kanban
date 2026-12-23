@@ -65,7 +65,8 @@ export const isSqliteBusyError = (err: unknown): boolean => {
   return /database is locked|database table is locked/i.test(message);
 };
 
-const mapSqlErrors =
+/** Turns a broken store into `db_corrupt`, and with `mapBusy` a locked one into `db_busy`. */
+export const mapSqlErrors =
   (mapBusy: boolean) =>
   <A, E, R>(
     effect: Effect.Effect<A, E, R>,

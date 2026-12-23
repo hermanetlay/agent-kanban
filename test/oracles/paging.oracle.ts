@@ -305,6 +305,14 @@ const touches = (call: Call): readonly number[] => {
   return [];
 };
 
+/** A ticket whose column is removed into `done` loses its claim there, archived or not. */
+const unclaimedBy = (plan: Plan, call: Call): readonly number[] =>
+  (plan.view === "claimed" || plan.view === "stale") &&
+  call.kind === "remove column" &&
+  call.to === "done"
+    ? call.tickets
+    : [];
+
 /** The tickets owed exactly once, after 0, 1, 2, … rounds of changes. */
 const owedAfter = (
   plan: Plan,
@@ -660,6 +668,12 @@ oracleProperty({
       "a filter",
     ],
     constructed: [
+      ...(["claimed", "stale"] as const).map((view) => ({
+        name: `${view}: a column is removed into the one that ends claims`,
+        enters: ["remove column"],
+        build: (): History =>
+          archivedWalk(view, 1, [change("remove column", 3, 4)]),
+      })),
       {
         name: "numbers with one and two digits",
         enters: ["10 or more tickets"],
@@ -735,7 +749,9 @@ oracleProperty({
   // Only purging or restoring takes a ticket out of this list; a removed
   // column takes its archived tickets elsewhere, but they stay archived.
   model: (plan) =>
-    owedAfter(plan, (call) => (call.kind === "purge" ? [call.ticket] : [])),
+    owedAfter(plan, (call) =>
+      call.kind === "purge" ? [call.ticket] : unclaimedBy(plan, call),
+    ),
   reached: (plan, trace) => [
     ...reached(plan, trace),
     ...(plan.start.length >= 10 ? ["10 or more tickets"] : []),

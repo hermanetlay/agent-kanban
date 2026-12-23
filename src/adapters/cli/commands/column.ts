@@ -7,12 +7,6 @@ import { okLine } from "../format/text.ts";
 import { globals } from "../globals.ts";
 import { boardOf, opt, toBool, toNumber } from "../input.ts";
 
-// `globals.json` is a required presence flag in effect/cli; give it its default.
-const commandGlobals = {
-  ...globals,
-  json: Flag.withDefault(globals.json, false),
-};
-
 const columnView = <T extends { readonly auto_release: number | boolean }>(
   c: T,
 ): Omit<T, "auto_release"> & { readonly auto_release: boolean } => ({
@@ -25,7 +19,7 @@ export const columnCommands = (ctx: Ctx): AnyCommand[] => {
     f: (client: Parameters<Parameters<Ctx["use"]>[0]>[0]) => OpenRun<A>,
   ) => withStoreEnv(ctx.io.env, () => ctx.use(f));
 
-  const list = Command.make("list", { ...commandGlobals }, (i) =>
+  const list = Command.make("list", globals, (i) =>
     Effect.gen(function* () {
       const board = boardOf(i, ctx.io.env);
       const r = yield* use((client) =>
@@ -46,7 +40,7 @@ export const columnCommands = (ctx: Ctx): AnyCommand[] => {
   const add = Command.make(
     "add",
     {
-      ...commandGlobals,
+      ...globals,
       name: Argument.String("name"),
       position: Flag.optional(Flag.String("position")),
       autoRelease: Flag.optional(Flag.String("auto-release")),
@@ -74,7 +68,7 @@ export const columnCommands = (ctx: Ctx): AnyCommand[] => {
   const rename = Command.make(
     "rename",
     {
-      ...commandGlobals,
+      ...globals,
       column: Argument.String("column"),
       name: Argument.String("name"),
     },
@@ -95,7 +89,7 @@ export const columnCommands = (ctx: Ctx): AnyCommand[] => {
   const remove = Command.make(
     "remove",
     {
-      ...commandGlobals,
+      ...globals,
       column: Argument.String("column"),
       moveTo: Flag.optional(Flag.String("move-to")),
     },
@@ -117,7 +111,7 @@ export const columnCommands = (ctx: Ctx): AnyCommand[] => {
   const reorder = Command.make(
     "reorder",
     {
-      ...commandGlobals,
+      ...globals,
       column: Argument.String("column"),
       before: Flag.optional(Flag.String("before")),
       after: Flag.optional(Flag.String("after")),
@@ -149,7 +143,7 @@ export const columnCommands = (ctx: Ctx): AnyCommand[] => {
   const setFlags = Command.make(
     "set-flags",
     {
-      ...commandGlobals,
+      ...globals,
       column: Argument.String("column"),
       autoRelease: Flag.optional(Flag.String("auto-release")),
     },

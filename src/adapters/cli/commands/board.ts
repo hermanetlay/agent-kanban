@@ -6,14 +6,8 @@ import { confirm } from "../confirm.ts";
 import type { AnyCommand, Ctx, OpenRun } from "../context.ts";
 import { boardDeleteText, okLine } from "../format/text.ts";
 import { globals } from "../globals.ts";
-import { boardOf, holderOf, toNumber } from "../input.ts";
+import { holderOf, opt, toNumber } from "../input.ts";
 import { everyTicket } from "../paging.ts";
-
-// `globals.json` is a required presence flag in effect/cli; give it its default.
-const commandGlobals = {
-  ...globals,
-  json: Flag.withDefault(globals.json, false),
-};
 
 export const boardCommands = (ctx: Ctx): AnyCommand[] => {
   const use = <A>(
@@ -21,7 +15,7 @@ export const boardCommands = (ctx: Ctx): AnyCommand[] => {
   ) => withStoreEnv(ctx.io.env, () => ctx.use(f));
   const create = Command.make(
     "create",
-    { ...commandGlobals, name: Argument.String("name") },
+    { ...globals, name: Argument.String("name") },
     (i) =>
       Effect.gen(function* () {
         const r = yield* use((client) => client.createBoard({ name: i.name }));
@@ -29,7 +23,7 @@ export const boardCommands = (ctx: Ctx): AnyCommand[] => {
       }),
   );
 
-  const list = Command.make("list", { ...commandGlobals }, (i) =>
+  const list = Command.make("list", globals, (i) =>
     Effect.gen(function* () {
       const r = yield* use((client) => client.listBoards());
       ctx.emit(i.json, r, (v) => v.map((b) => `${b.id}  ${b.name}`).join("\n"));
@@ -39,7 +33,7 @@ export const boardCommands = (ctx: Ctx): AnyCommand[] => {
   const rename = Command.make(
     "rename",
     {
-      ...commandGlobals,
+      ...globals,
       boardArg: Argument.String("board"),
       name: Argument.String("name"),
     },
@@ -57,7 +51,7 @@ export const boardCommands = (ctx: Ctx): AnyCommand[] => {
   const remove = Command.make(
     "delete",
     {
-      ...commandGlobals,
+      ...globals,
       boardArg: Argument.String("board"),
       yes: Flag.withDefault(Flag.Boolean("yes"), false),
     },
@@ -94,7 +88,7 @@ export const boardCommands = (ctx: Ctx): AnyCommand[] => {
   const setStaleThreshold = Command.make(
     "set-stale-threshold",
     {
-      ...commandGlobals,
+      ...globals,
       boardArg: Argument.String("board"),
       minutes: Argument.String("minutes"),
     },
@@ -115,22 +109,17 @@ export const boardCommands = (ctx: Ctx): AnyCommand[] => {
       }),
   );
 
-  const releaseClaims = Command.make(
-    "release-claims",
-    { ...commandGlobals },
-    (i) =>
-      Effect.gen(function* () {
-        const board = boardOf(i, ctx.io.env);
-        const holder = holderOf(i, ctx.io.env);
-        const input = { holder, ...(board !== undefined ? { board } : {}) };
-        const r = yield* use((client) => client.releaseBoardClaims(input));
-        // TC-CLI-007 reads a release timestamp; the core claim record names it
-        // `claimed_at`, so the CLI result also carries it as `released_at`.
-        const released = r.map((c) => ({ ...c, released_at: c.claimed_at }));
-        ctx.emit(i.json, released, (v) =>
-          v.map((c) => `Released ${c.ticket_id} (was ${c.holder}).`).join("\n"),
-        );
-      }),
+  const releaseClaims = Command.make("release-claims", globals, (i) =>
+    Effect.gen(function* () {
+      const holder = holderOf(i, ctx.io.env);
+      // Never from KB_BOARD: it stops everybody on the board.
+      const board = opt(i.board);
+      const input = { holder, ...(board !== undefined ? { board } : {}) };
+      const released = yield* use((client) => client.releaseBoardClaims(input));
+      ctx.emit(i.json, released, (v) =>
+        v.map((c) => `Released ${c.ticket_id} (was ${c.holder}).`).join("\n"),
+      );
+    }),
   );
 
   return [create, list, rename, remove, setStaleThreshold, releaseClaims];

@@ -15,8 +15,9 @@ const lazyStdin = () => {
   };
 };
 
-// `kb mcp` serves MCP on stdio. main.ts is the only file that knows both adapters.
-if (process.argv[2] === "mcp") {
+// `kb mcp`, with nothing after it, serves MCP on stdio; `run` answers any other words.
+// main.ts is the only file that knows both adapters.
+if (process.argv[2] === "mcp" && process.argv.length === 3) {
   const { runStdio } = await import("./adapters/mcp/index.ts");
   runStdio({ env: process.env }).pipe(
     Effect.provide(BunStdio.layer),
