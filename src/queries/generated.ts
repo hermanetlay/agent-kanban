@@ -1289,6 +1289,78 @@ export declare namespace lastRankInColumn {
 }
 
 /**
+ * A page of archived tickets by ticket number. They have no place on the board, so their columns
+ * and ranks play no part in the order; the number only keeps the pages stable.
+ * Keyset paging, no OFFSET: after is the last number shown, or 0 for the first page.
+ * The filters mean the same as in list_tickets.
+ *
+ * ```sql
+ * select
+ *   t.id, t.title, t.column_id, t.number, t.rank, t.rev,
+ *   (select json_group_array(g.tag) from (select tag from tags where ticket_id = t.id order by tag) as g) as tags,
+ *   cl.holder as claim_holder,
+ *   coalesce(unixepoch(cl.claimed_at) + b.stale_threshold_minutes * 60 < unixepoch(:now::text), 0) as stale
+ * from tickets t
+ * join boards b on b.id = t.board_id
+ * left join claims cl on cl.ticket_id = t.id
+ * where t.board_id = :board_id::text
+ *   and t.archived = 1
+ *   and (:column_id::nullable(text) is null or t.column_id = :column_id::nullable(text))
+ *   and (:tags::nullable(text) is null
+ *        or exists (select 1 from tags g, json_each(:tags::nullable(text)) j
+ *                   where g.ticket_id = t.id and g.tag = j.value))
+ *   and (:has_link::nullable(text) is null
+ *        or not exists (
+ *          select 1 from json_each(:has_link::nullable(text)) j
+ *          where not (
+ *            (json_extract(j.value, '$.side') in ('from', 'both')
+ *             and exists (select 1 from links l where l.from_id = t.id and l.type = json_extract(j.value, '$.type')))
+ *            or (json_extract(j.value, '$.side') in ('to', 'both')
+ *                and exists (select 1 from links l where l.to_id = t.id and l.type = json_extract(j.value, '$.type'))))))
+ *   and (:no_link::nullable(text) is null
+ *        or not exists (
+ *          select 1 from json_each(:no_link::nullable(text)) j
+ *          where (json_extract(j.value, '$.side') in ('from', 'both')
+ *                 and exists (select 1 from links l where l.from_id = t.id and l.type = json_extract(j.value, '$.type')))
+ *             or (json_extract(j.value, '$.side') in ('to', 'both')
+ *                 and exists (select 1 from links l where l.to_id = t.id and l.type = json_extract(j.value, '$.type')))))
+ *   and (:claimed::nullable(integer) is null or (cl.ticket_id is not null) = (:claimed::nullable(integer) = 1))
+ *   and (:stale::nullable(integer) is null
+ *        or coalesce(unixepoch(cl.claimed_at) + b.stale_threshold_minutes * 60 < unixepoch(:now::text), 0) = :stale::nullable(integer))
+ *   and t.number > :after::integer
+ * order by t.number
+ * limit :limit::integer
+ * ```
+ */
+export const listArchivedTickets = reylo.defineSqliteQuery({
+  sql: "-- A page of archived tickets by ticket number. They have no place on the board, so their columns\n-- and ranks play no part in the order; the number only keeps the pages stable.\n-- Keyset paging, no OFFSET: after is the last number shown, or 0 for the first page.\n-- The filters mean the same as in list_tickets.\nselect\n  t.id, t.title, t.column_id, t.number, t.rank, t.rev,\n  (select json_group_array(g.tag) from (select tag from tags where ticket_id = t.id order by tag) as g) as tags,\n  cl.holder as claim_holder,\n  coalesce(unixepoch(cl.claimed_at) + b.stale_threshold_minutes * 60 < unixepoch(:now::text), 0) as stale\nfrom tickets t\njoin boards b on b.id = t.board_id\nleft join claims cl on cl.ticket_id = t.id\nwhere t.board_id = :board_id::text\n  and t.archived = 1\n  and (:column_id::nullable(text) is null or t.column_id = :column_id::nullable(text))\n  and (:tags::nullable(text) is null\n       or exists (select 1 from tags g, json_each(:tags::nullable(text)) j\n                  where g.ticket_id = t.id and g.tag = j.value))\n  and (:has_link::nullable(text) is null\n       or not exists (\n         select 1 from json_each(:has_link::nullable(text)) j\n         where not (\n           (json_extract(j.value, '$.side') in ('from', 'both')\n            and exists (select 1 from links l where l.from_id = t.id and l.type = json_extract(j.value, '$.type')))\n           or (json_extract(j.value, '$.side') in ('to', 'both')\n               and exists (select 1 from links l where l.to_id = t.id and l.type = json_extract(j.value, '$.type'))))))\n  and (:no_link::nullable(text) is null\n       or not exists (\n         select 1 from json_each(:no_link::nullable(text)) j\n         where (json_extract(j.value, '$.side') in ('from', 'both')\n                and exists (select 1 from links l where l.from_id = t.id and l.type = json_extract(j.value, '$.type')))\n            or (json_extract(j.value, '$.side') in ('to', 'both')\n                and exists (select 1 from links l where l.to_id = t.id and l.type = json_extract(j.value, '$.type')))))\n  and (:claimed::nullable(integer) is null or (cl.ticket_id is not null) = (:claimed::nullable(integer) = 1))\n  and (:stale::nullable(integer) is null\n       or coalesce(unixepoch(cl.claimed_at) + b.stale_threshold_minutes * 60 < unixepoch(:now::text), 0) = :stale::nullable(integer))\n  and t.number > :after::integer\norder by t.number\nlimit :limit::integer\n",
+  params: ["now","board_id","column_id","tags","has_link","no_link","claimed","stale","after","limit"],
+  cardinality: "many",
+  readOnly: true,
+  text: "-- A page of archived tickets by ticket number. They have no place on the board, so their columns\n-- and ranks play no part in the order; the number only keeps the pages stable.\n-- Keyset paging, no OFFSET: after is the last number shown, or 0 for the first page.\n-- The filters mean the same as in list_tickets.\nselect\n  t.id, t.title, t.column_id, t.number, t.rank, t.rev,\n  (select json_group_array(g.tag) from (select tag from tags where ticket_id = t.id order by tag) as g) as tags,\n  cl.holder as claim_holder,\n  coalesce(unixepoch(cl.claimed_at) + b.stale_threshold_minutes * 60 < unixepoch(CAST(? AS TEXT)), 0) as stale\nfrom tickets t\njoin boards b on b.id = t.board_id\nleft join claims cl on cl.ticket_id = t.id\nwhere t.board_id = CAST(? AS TEXT)\n  and t.archived = 1\n  and (CAST(? AS TEXT) is null or t.column_id = CAST(? AS TEXT))\n  and (CAST(? AS TEXT) is null\n       or exists (select 1 from tags g, json_each(CAST(? AS TEXT)) j\n                  where g.ticket_id = t.id and g.tag = j.value))\n  and (CAST(? AS TEXT) is null\n       or not exists (\n         select 1 from json_each(CAST(? AS TEXT)) j\n         where not (\n           (json_extract(j.value, '$.side') in ('from', 'both')\n            and exists (select 1 from links l where l.from_id = t.id and l.type = json_extract(j.value, '$.type')))\n           or (json_extract(j.value, '$.side') in ('to', 'both')\n               and exists (select 1 from links l where l.to_id = t.id and l.type = json_extract(j.value, '$.type'))))))\n  and (CAST(? AS TEXT) is null\n       or not exists (\n         select 1 from json_each(CAST(? AS TEXT)) j\n         where (json_extract(j.value, '$.side') in ('from', 'both')\n                and exists (select 1 from links l where l.from_id = t.id and l.type = json_extract(j.value, '$.type')))\n            or (json_extract(j.value, '$.side') in ('to', 'both')\n                and exists (select 1 from links l where l.to_id = t.id and l.type = json_extract(j.value, '$.type')))))\n  and (CAST(? AS INTEGER) is null or (cl.ticket_id is not null) = (CAST(? AS INTEGER) = 1))\n  and (CAST(? AS INTEGER) is null\n       or coalesce(unixepoch(cl.claimed_at) + b.stale_threshold_minutes * 60 < unixepoch(CAST(? AS TEXT)), 0) = CAST(? AS INTEGER))\n  and t.number > CAST(? AS INTEGER)\norder by t.number\nlimit CAST(? AS INTEGER)",
+  order: ["now","board_id","column_id","column_id","tags","tags","has_link","has_link","no_link","no_link","claimed","claimed","stale","now","stale","after","limit"],
+  marks: [[603,604],[745,746],[789,790],[830,831],[854,855],[928,929],[1019,1020],[1099,1100],[1511,1512],[1591,1592],[1991,1992],[2051,2052],[2083,2084],[2199,2200],[2222,2223],[2259,2260],[2302,2303]],
+  inputs: {"now":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"board_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":false},"column_id":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":true},"tags":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":true},"has_link":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":true},"no_link":{"type":{"kind":"string","encoding":"UTF-8","ill_formed":true},"kind":"text","cast":"text","nullable":true},"claimed":{"type":{"kind":"integer","bits":64},"kind":"int","cast":"integer","nullable":true},"stale":{"type":{"kind":"integer","bits":64},"kind":"int","cast":"integer","nullable":true},"after":{"type":{"kind":"integer","bits":64},"kind":"int","cast":"integer","nullable":false},"limit":{"type":{"kind":"integer","bits":64},"kind":"int","cast":"integer","nullable":false}},
+  columns: [["id","text"],["title","text"],["column_id","text"],["number","int"],["rank","text"],["rev","int"],["tags","json"],["claim_holder","text"],["stale","int"]],
+  row: (v) => ({ "id": v[0], "title": v[1], "column_id": v[2], "number": v[3], "rank": v[4], "rev": v[5], "tags": v[6], "claim_holder": v[7], "stale": v[8] }),
+  valueChecks: { nonFinite: reylo.nonFiniteCheck },
+  outer: {"order":true,"limit":true},
+  source: "src/queries/tickets/list_archived_tickets.sql",
+  sqlcommenter: true,
+  checks: reylo.checks,
+  drivers: [reylo.effectSqliteDriver, reylo.durableObjectDriver, reylo.syncSqliteDriver, reylo.bunSqliteDriver, reylo.d1Driver],
+}) as Query<{ now: string; board_id: string; column_id?: string | null; tags?: string | null; has_link?: string | null; no_link?: string | null; claimed?: number | null; stale?: number | null; after: number; limit: number }, { id: string; title: string; column_id: string; number: number; rank: string; rev: number; tags: string[]; claim_holder: string | null; stale: number }, "many", "sqlite", import("reylo").SqliteQueryError<{}>> & QueryColumns<listArchivedTickets.Row> & {
+  readonly source: string;
+  readonly "~standard": listArchivedTickets.StandardQuery;
+};
+export declare namespace listArchivedTickets {
+  type Params = { now: string; board_id: string; column_id?: string | null; tags?: string | null; has_link?: string | null; no_link?: string | null; claimed?: number | null; stale?: number | null; after: number; limit: number };
+  type Row = { id: string; title: string; column_id: string; number: number; rank: string; rev: number; tags: string[]; claim_holder: string | null; stale: number };
+  type QueryError = import("reylo").SqliteQueryError<{}>;
+  interface StandardQuery { readonly query: { readonly columns: readonly [{ readonly name: "id"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "title"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "column_id"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "number"; decode(value: string | number | bigint | Uint8Array): number }, { readonly name: "rank"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "rev"; decode(value: string | number | bigint | Uint8Array): number }, { readonly name: "tags"; decode(value: string | number | bigint | Uint8Array): string[] }, { readonly name: "claim_holder"; decode(value: string | number | bigint | Uint8Array): string }, { readonly name: "stale"; decode(value: string | number | bigint | Uint8Array): number }] } }
+}
+
+/**
  * ```sql
  * select tag, count(*) as tickets from tags where board_id = :board_id::text group by tag order by tag
  * ```
