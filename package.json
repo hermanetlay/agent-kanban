@@ -13,7 +13,10 @@
   "scripts": {
     "kb": "KB_SQLITE_LIB=${KB_SQLITE_LIB:-$PWD/.dev/lib/libsqlite3.$([ \"$(uname)\" = Darwin ] && echo dylib || echo so)} bun run src/main.ts",
     "typecheck": "tsc --noEmit",
+    "typecheck:oracles": "tsc --noEmit -p tsconfig.oracles.json",
     "test": "bun test",
+    "test:oracles": "bun --bun node_modules/vitest/vitest.mjs run",
+    "oracle-gaps": "bun --bun node_modules/@tanstack/oracles/oracle-gaps/index.mjs",
     "build": "bun run scripts/build.ts",
     "lint": "bun run lint:biome && bun run lint:sql",
     "format": "biome format --write .",
@@ -32,8 +35,11 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
+    "@tanstack/oracles": "0.0.8",
     "@types/bun": "1.4.5",
+    "fast-check": "4.11.1",
     "reylo": "0.12.0",
-    "typescript": "7.1.2"
+    "typescript": "7.1.2",
+    "vitest": "4.1.12"
   }
 }

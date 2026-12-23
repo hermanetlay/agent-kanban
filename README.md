@@ -148,6 +148,7 @@ bun run sqlite:build   # build the pinned SQLite into .dev/lib (used by tests an
 bun run typecheck
 bun run lint           # Biome, plus reylo checks of the SQL queries
 bun test
+bun run test:oracles   # design rules checked on generated tickets and files (see AGENTS.md)
 bun run db:generate    # regenerate typed queries after changing a .sql file
 bun run build          # dist/kb, a single executable
 bun run kb             # run from source (prints the version for now)

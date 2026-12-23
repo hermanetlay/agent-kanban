@@ -8,6 +8,8 @@ import {
 } from "../../support/index.ts";
 import { cliHome, errOf, kb } from "./helpers.ts";
 
+const mac = process.platform === "darwin";
+
 describe("CLI errors", () => {
   test("TC-CLI-027 errors go to stderr only", async () => {
     const home = await cliHome(seedF3());
@@ -53,21 +55,25 @@ describe("CLI errors", () => {
     ["unexpected", otherExits.unexpected],
   ];
 
-  test.each(cases)("TC-CLI-028 %s exits %i", async (code, exit) => {
-    const c = await errorCases(code);
-    try {
-      const r = await runCli(c.args, {
-        home: c.home,
-        env: c.env,
-        client: c.client,
-        tty: false,
-      });
-      expect(r.exit).toBe(exit);
-      if (code === "unexpected") expect(r.stderr).not.toMatch(/"code"/);
-      else expect(errOf(r).code).toBe(code);
-    } finally {
-      await c.cleanup?.();
-      await c.home.restore?.();
-    }
-  });
+  for (const [code, exit] of cases) {
+    // Linux uses Bun's built-in SQLite and ignores KB_SQLITE_LIB (RFC-0002 §7).
+    const skipped = code === "sqlite_unsupported" && !mac;
+    test.skipIf(skipped)(`TC-CLI-028 ${code} exits ${exit}`, async () => {
+      const c = await errorCases(code);
+      try {
+        const r = await runCli(c.args, {
+          home: c.home,
+          env: c.env,
+          client: c.client,
+          tty: false,
+        });
+        expect(r.exit).toBe(exit);
+        if (code === "unexpected") expect(r.stderr).not.toMatch(/"code"/);
+        else expect(errOf(r).code).toBe(code);
+      } finally {
+        await c.cleanup?.();
+        await c.home.restore?.();
+      }
+    });
+  }
 });

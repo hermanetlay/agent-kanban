@@ -13,5 +13,5 @@
     ]
   },
   "formatter": { "indentStyle": "space", "indentWidth": 2 },
-  "linter": { "enabled": true }
+  "linter": { "enabled": true, "domains": { "test": "none" } }
 }

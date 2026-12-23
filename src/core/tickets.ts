@@ -42,7 +42,7 @@ import {
 import { Faults } from "./faults.ts";
 import { parseTicketId } from "./ids.ts";
 import { Links } from "./links.ts";
-import { Markdown, type TemplateBoard } from "./markdown.ts";
+import { Markdown, normalizeBody, type TemplateBoard } from "./markdown.ts";
 import { rankBetween } from "./ranks.ts";
 import { normaliseTag } from "./tag-name.ts";
 import { nowIso } from "./time.ts";
@@ -243,13 +243,14 @@ const validateBody = (raw: unknown): Effect.Effect<string, InvalidInput> => {
     return Effect.fail(
       new InvalidInput({ message: "A body must be a string." }),
     );
-  if (new TextEncoder().encode(raw).length > BODY_MAX_BYTES)
+  const body = normalizeBody(raw);
+  if (new TextEncoder().encode(body).length > BODY_MAX_BYTES)
     return Effect.fail(
       new InvalidInput({
         message: "A ticket body can be at most 64 KiB.",
       }),
     );
-  return Effect.succeed(raw);
+  return Effect.succeed(body);
 };
 
 const normalizeTagList = (
@@ -893,24 +894,13 @@ const template: TicketsShape["template"] = (input) =>
         if (Option.isNone(resolved))
           return Markdown.template({ board: Option.none() });
         const boardId = resolved.value;
-        const columns = (yield* boards.listColumns({
-          board: boardId,
-        })) as readonly ColumnInfo[];
-        const relTypes = (yield* boards.listRelTypes({
-          board: boardId,
-        })) as readonly { id: string; inverse?: string }[];
-        const defaultColumn = columns[0]?.id;
+        const columns = yield* boards.listColumns({ board: boardId });
+        const relTypes = yield* boards.listRelTypes({ board: boardId });
         const board: TemplateBoard = {
           id: boardId,
-          columns: columns.map((c) => ({
-            id: c.id,
-            ...(c.name === undefined ? {} : { name: c.name }),
-          })),
-          ...(defaultColumn === undefined ? {} : { defaultColumn }),
-          relTypes: relTypes.map((r) => ({
-            id: r.id,
-            ...(r.inverse === undefined ? {} : { inverse: r.inverse }),
-          })),
+          columns: columns.map((c) => c.id),
+          // A type can be its own inverse.
+          relTypes: [...new Set(relTypes.flatMap((r) => [r.id, r.inverse]))],
         };
         return Markdown.template({ board: Option.some(board) });
       }),

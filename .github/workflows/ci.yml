@@ -38,6 +38,16 @@ jobs:
         run: bun run scripts/check-release-build.ts
       - name: sqlite:build script check
         run: bun run scripts/check-sqlite-build.ts
+  oracles:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck:oracles
+      - run: bun run test:oracles
   sqlite-macos:
     runs-on: macos-latest
     steps:
