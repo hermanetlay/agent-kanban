@@ -30,8 +30,8 @@ interface Change {
 }
 
 const root = resolve(import.meta.dir, "..");
-/** Long enough for the slowest oracle file. A change can also make the code loop forever. */
-const LIMIT_SECONDS = 60;
+/** Long enough for the oracles of one change. A change can also make the code loop forever. */
+const LIMIT_SECONDS = 120;
 
 const report = process.argv[2];
 if (report === undefined) {
@@ -138,8 +138,17 @@ try {
     ...new Set(doubtful.flatMap(({ oracleFiles }) => oracleFiles ?? [])),
   ].map((path) => path.slice(path.lastIndexOf("test/oracles/")));
   // An oracle that fails without a change would call every change caught.
-  if (files.length > 0 && (await runOracles(root, files)) !== "NOT CAUGHT") {
-    console.error("The oracles do not pass without a change. Fix that first.");
+  // One file at a time: the limit is not meant for all of them together.
+  const broken: string[] = [];
+  for (const file of files) {
+    const verdict = await runOracles(root, [file]);
+    if (verdict !== "NOT CAUGHT")
+      broken.push(
+        `${file}: ${verdict === "caught" ? "fails" : verdict} without a change. Fix that first.`,
+      );
+  }
+  if (broken.length > 0) {
+    console.error(broken.join("\n"));
     process.exitCode = 1;
   } else {
     const workers = Math.min(4, Math.ceil(availableParallelism() / 2));
