@@ -7,10 +7,10 @@ import { run } from "./adapters/cli/index.ts";
 const lazyStdin = () => {
   let done = false;
   return {
-    read: (): string | null => {
+    read: (): Uint8Array | null => {
       if (done) return null;
       done = true;
-      return require("node:fs").readFileSync(0, "utf8");
+      return require("node:fs").readFileSync(0);
     },
   };
 };

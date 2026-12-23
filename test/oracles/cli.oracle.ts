@@ -711,7 +711,11 @@ const driver = async (
       },
       tty: plan.tty,
       stdin: {
-        read: () => stdin.shift() ?? null,
+        // Bytes, as the real program gives them.
+        read: () => {
+          const text = stdin.shift() ?? null;
+          return text === null ? null : new TextEncoder().encode(text);
+        },
       },
       env: {
         HOME: dir,
