@@ -3,6 +3,7 @@ import { effect } from "reylo/effect";
 import {
   getColumn,
   listBoards,
+  listColumns,
   listReltypes,
   listTickets,
 } from "../queries/generated.ts";
@@ -143,21 +144,6 @@ const resolveLinkTypes = (
     );
   });
 
-interface CursorPayload {
-  readonly v: 1;
-  readonly board: string;
-  readonly column: string | null;
-  readonly tags: string[] | null;
-  readonly claimed: boolean | null;
-  readonly stale: boolean | null;
-  readonly archived: boolean;
-  readonly has_link: LinkSpec[] | null;
-  readonly no_link: LinkSpec[] | null;
-  readonly position: number;
-  readonly rank: string;
-  readonly id: string;
-}
-
 interface CursorScope {
   readonly board: string;
   readonly column: string | null;
@@ -167,6 +153,21 @@ interface CursorScope {
   readonly archived: boolean;
   readonly has_link: LinkSpec[] | null;
   readonly no_link: LinkSpec[] | null;
+}
+
+/** A column that was read up to this rank and ticket ID. */
+type ReadTo = readonly [column: string, rank: string, id: string];
+
+/** Above every rank: the column has nothing left to show. */
+const READ_TO_END = "~";
+
+/**
+ * How far each column was read, by column ID. A single column position would
+ * point into another column once columns are added, moved or removed.
+ */
+interface CursorPayload extends CursorScope {
+  readonly v: 2;
+  readonly read_to: readonly ReadTo[];
 }
 
 const encodeCursor = (payload: CursorPayload): string =>
@@ -205,12 +206,20 @@ const decodeCursor = (
             typeof (x as LinkSpec).type === "string" &&
             ["from", "to", "both"].includes((x as LinkSpec).side),
         ));
+    const isReadTo = (v: unknown) =>
+      Array.isArray(v) &&
+      v.every(
+        (x) =>
+          Array.isArray(x) &&
+          x.length === 3 &&
+          x.every((part) => typeof part === "string"),
+      );
     const isNullableBool = (v: unknown) => v === null || typeof v === "boolean";
     const isTags = (v: unknown) =>
       v === null ||
       (Array.isArray(v) && v.every((item) => typeof item === "string"));
     if (
-      p.v !== 1 ||
+      p.v !== 2 ||
       typeof p.board !== "string" ||
       !(p.column === null || typeof p.column === "string") ||
       !isTags(p.tags) ||
@@ -219,9 +228,7 @@ const decodeCursor = (
       typeof p.archived !== "boolean" ||
       !isSpecs(p.has_link) ||
       !isSpecs(p.no_link) ||
-      !Number.isInteger(p.position) ||
-      typeof p.rank !== "string" ||
-      typeof p.id !== "string"
+      !isReadTo(p.read_to)
     ) {
       return fail("The cursor is malformed.");
     }
@@ -289,9 +296,7 @@ const list: QueryShape["list"] = (input = {}) =>
           stale: stale === null ? null : stale ? 1 : 0,
           has_link: hasLink === null ? null : JSON.stringify(hasLink),
           no_link: noLink === null ? null : JSON.stringify(noLink),
-          cursor_position: cursor?.position ?? -1,
-          cursor_rank: cursor?.rank ?? "",
-          cursor_id: cursor?.id ?? "",
+          read_to: cursor === null ? null : JSON.stringify(cursor.read_to),
           limit: limit + 1,
         });
         const hasMore = rows.length > limit;
@@ -307,24 +312,21 @@ const list: QueryShape["list"] = (input = {}) =>
           stale: row.stale === 1,
         }));
         const result: QueryListResult = { board: board.id, tickets };
-        if (hasMore) {
-          const last = pageRows[pageRows.length - 1];
-          if (last !== undefined) {
-            const next: QueryListResult = {
-              board: board.id,
-              tickets,
-              next_cursor: encodeCursor({
-                v: 1,
-                ...scope,
-                position: last.column_position,
-                rank: last.rank,
-                id: last.id,
-              }),
-            };
-            return next;
-          }
-        }
-        return result;
+        if (!hasMore) return result;
+        // The page ends inside one column. Those before it are finished; those
+        // after it are where the last page left them, if they were read at all.
+        const last = pageRows[limit - 1] as (typeof pageRows)[number];
+        const columns = yield* effect(listColumns, { board_id: board.id });
+        const readTo = columns.flatMap((c): readonly ReadTo[] => {
+          if (c.position < last.column_position)
+            return [[c.id, READ_TO_END, ""]];
+          if (c.id === last.column_id) return [[c.id, last.rank, last.id]];
+          return cursor?.read_to.filter(([column]) => column === c.id) ?? [];
+        });
+        return {
+          ...result,
+          next_cursor: encodeCursor({ v: 2, ...scope, read_to: readTo }),
+        };
       }),
     );
     // R = never cast: Db (and through it SqlClient) is resolved from the caller's context at call time.

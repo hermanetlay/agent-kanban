@@ -20,10 +20,8 @@ const page = (over: Partial<Parameters<typeof listTickets.run>[1]> = {}) =>
     now: NOW,
     archived: 0,
     limit: 50,
-    // The start cursor sits below every row (RFC-0003 section 4, Query).
-    cursor_position: -1,
-    cursor_rank: "",
-    cursor_id: "",
+    // Null: no column was read yet (RFC-0003 section 4, Query).
+    read_to: null,
     ...over,
   });
 
@@ -38,19 +36,16 @@ describe("list_tickets", () => {
             rank: `r${i}`,
           });
         const seen: string[] = [];
-        let cursor:
-          | { cursor_id: string; cursor_position: number; cursor_rank: string }
-          | undefined;
+        const readTo = new Map<string, [string, string, string]>();
         for (;;) {
-          const rows = yield* page({ limit: 2, ...cursor });
+          const rows = yield* page({
+            limit: 2,
+            read_to: JSON.stringify([...readTo.values()]),
+          });
           for (const r of rows) seen.push(r.id);
-          const last = rows.at(-1);
-          if (rows.length < 2 || !last) break;
-          cursor = {
-            cursor_id: last.id,
-            cursor_position: last.column_position,
-            cursor_rank: last.rank,
-          };
+          if (rows.length < 2) break;
+          for (const r of rows)
+            readTo.set(r.column_id, [r.column_id, r.rank, r.id]);
         }
         return seen;
       }),

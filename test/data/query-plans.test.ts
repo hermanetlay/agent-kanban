@@ -27,9 +27,7 @@ const listParams = {
   has_link: null,
   no_link: null,
   limit: 50,
-  cursor_position: -1,
-  cursor_rank: "",
-  cursor_id: "",
+  read_to: null,
 };
 
 describe("query plans", () => {
@@ -40,9 +38,7 @@ describe("query plans", () => {
         const start = queryText(listTickets, listParams);
         const middle = queryText(listTickets, {
           ...listParams,
-          cursor_position: 1,
-          cursor_rank: "a",
-          cursor_id: "LPF1-2",
+          read_to: JSON.stringify([["todo", "a", "LPF1-2"]]),
         });
         return {
           start: yield* explainPlan(start.sql, start.params),
