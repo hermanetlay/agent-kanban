@@ -53,20 +53,25 @@ export interface QueryListResult {
   readonly next_cursor?: string;
 }
 
+/** What can go wrong with a list. */
+type QueryListError =
+  | InvalidInput
+  | BoardNotFound
+  | BoardRequired
+  | ColumnNotFound
+  | ReltypeNotFound
+  | DbBusy
+  | DbCorrupt;
+
 export interface QueryShape {
+  /** One page, with `next_cursor` when more tickets match. */
   list: (
     input?: QueryListInput,
-  ) => Effect.Effect<
-    QueryListResult,
-    | InvalidInput
-    | BoardNotFound
-    | BoardRequired
-    | ColumnNotFound
-    | ReltypeNotFound
-    | DbBusy
-    | DbCorrupt,
-    never
-  >;
+  ) => Effect.Effect<QueryListResult, QueryListError>;
+  /** Every matching ticket, in one query. With `cursor`, every one after it. */
+  listAll: (
+    input?: Omit<QueryListInput, "limit">,
+  ) => Effect.Effect<Omit<QueryListResult, "next_cursor">, QueryListError>;
 }
 
 /** Query: ticket listing (RFC-0003 §2). */
@@ -197,14 +202,12 @@ const toSummary = (row: SummaryRow): TicketSummary => ({
   stale: row.stale === 1,
 });
 
-const list: QueryShape["list"] = (input = {}) =>
+/** The first `limit` tickets that match, or all of them when it is null. */
+const read = (
+  input: QueryListInput,
+  limit: number | null,
+): ReturnType<QueryShape["list"]> =>
   Effect.gen(function* () {
-    const limit = input.limit ?? DEFAULT_LIMIT;
-    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) {
-      return yield* new InvalidInput({
-        message: `limit must be an integer from 1 to ${MAX_LIMIT}.`,
-      });
-    }
     const db = yield* Db;
     return yield* db.read(
       Effect.gen(function* () {
@@ -241,17 +244,18 @@ const list: QueryShape["list"] = (input = {}) =>
           has_link: filter(hasLink),
           no_link: filter(noLink),
           // One more than asked for shows whether there is a next page.
-          limit: limit + 1,
+          // SQLite takes a negative limit as no limit.
+          limit: limit === null ? -1 : limit + 1,
         };
         /** The last ticket shown, if another page follows it. */
         const lastBeforeNext = <Row>(rows: readonly Row[]): Row | undefined =>
-          rows.length > limit ? rows[limit - 1] : undefined;
+          limit !== null && rows.length > limit ? rows[limit - 1] : undefined;
         const page = (
           rows: readonly SummaryRow[],
           next?: string,
         ): QueryListResult => ({
           board: board.id,
-          tickets: rows.slice(0, limit).map(toSummary),
+          tickets: rows.slice(0, limit ?? undefined).map(toSummary),
           ...(next && { next_cursor: encodeCursor(scope, next) }),
         });
 
@@ -289,6 +293,20 @@ const list: QueryShape["list"] = (input = {}) =>
     // R = never cast: Db (and through it SqlClient) is resolved from the caller's context at call time.
   }) as unknown as ReturnType<QueryShape["list"]>;
 
+const list: QueryShape["list"] = (input = {}) => {
+  const limit = input.limit ?? DEFAULT_LIMIT;
+  return Number.isInteger(limit) && limit >= 1 && limit <= MAX_LIMIT
+    ? read(input, limit)
+    : Effect.fail(
+        new InvalidInput({
+          message: `limit must be an integer from 1 to ${MAX_LIMIT}.`,
+        }),
+      );
+};
+
+const listAll: QueryShape["listAll"] = (input = {}) => read(input, null);
+
 export const QueryLive: Layer.Layer<Query> = Layer.succeed(Query, {
   list,
+  listAll,
 });

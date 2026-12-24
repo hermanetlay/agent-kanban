@@ -29,21 +29,15 @@ export const listTickets = defineTool({
       Effect.gen(function* () {
         const page = yield* client.listTickets(input);
         if (page.next_cursor === undefined) return page;
-        // Count the remaining pages for the summary; keep the count off the
-        // serialized result so structuredContent stays {board, tickets, next_cursor?}.
-        let remaining = 0;
-        let cursor: string | undefined = page.next_cursor;
-        while (cursor !== undefined) {
-          const more: typeof page = yield* client.listTickets({
-            ...input,
-            cursor,
-            limit: 200,
-          });
-          remaining += more.tickets.length;
-          cursor = more.next_cursor;
-        }
+        // Count what follows for the summary; keep the count off the serialized
+        // result so structuredContent stays {board, tickets, next_cursor?}.
+        const { limit: _, ...matching } = input;
+        const rest = yield* client.listAllTickets({
+          ...matching,
+          cursor: page.next_cursor,
+        });
         return Object.defineProperty({ ...page }, "remaining", {
-          value: remaining,
+          value: rest.tickets.length,
           enumerable: false,
         });
       }),

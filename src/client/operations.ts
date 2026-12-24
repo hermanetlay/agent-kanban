@@ -70,6 +70,17 @@ const idInput = Schema.Struct({ id: text });
 const boardInput = Schema.Struct({ board: opt(text) });
 const linkInput = Schema.Struct({ from: text, type: text, to: text });
 
+/** Which tickets a list shows. */
+const listFilters = {
+  column: opt(text),
+  tags: opt(texts),
+  claimed: opt(Schema.Boolean),
+  stale: opt(Schema.Boolean),
+  archived: opt(Schema.Boolean),
+  has_link: opt(texts),
+  no_link: opt(texts),
+};
+
 export const operations = {
   createBoard: {
     input: Schema.Struct({ name: text }),
@@ -175,13 +186,7 @@ export const operations = {
   },
   listTickets: {
     input: Schema.Struct({
-      column: opt(text),
-      tags: opt(texts),
-      claimed: opt(Schema.Boolean),
-      stale: opt(Schema.Boolean),
-      archived: opt(Schema.Boolean),
-      has_link: opt(texts),
-      no_link: opt(texts),
+      ...listFilters,
       limit: opt(Schema.Number),
       cursor: opt(text),
       board: opt(text),
@@ -192,6 +197,19 @@ export const operations = {
       next_cursor: opt(text),
     }),
     surfaces: M_C,
+  },
+  // Not an MCP tool: a whole board could fill an agent's context.
+  listAllTickets: {
+    input: Schema.Struct({
+      ...listFilters,
+      cursor: opt(text),
+      board: opt(text),
+    }),
+    output: Schema.Struct({
+      board: text,
+      tickets: Schema.Array(ticketSummary),
+    }),
+    surfaces: C,
   },
   getTicket: { input: idInput, output: ticketView, surfaces: M_C },
   createTicket: {

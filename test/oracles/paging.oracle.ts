@@ -2,7 +2,7 @@
  * This oracle owns the promise that a list can be read page by page while the
  * board changes: `Query.list` keeps accepting its own cursor, and no ticket is
  * lost or shown twice because something else changed. It owns
- * `list`, `toSummary` and `encodeCursor` in `src/core/query.ts`.
+ * `list`, `read`, `toSummary` and `encodeCursor` in `src/core/query.ts`.
  *
  * ```ts
  * list({ limit }) // → the first page, and `next_cursor` when more tickets match
@@ -508,6 +508,7 @@ oracleProperty({
   id: "paging-changes-between-pages",
   owns: [
     "src/core/query.ts#list",
+    "src/core/query.ts#read",
     "src/core/query.ts#toSummary",
     "src/core/query.ts#encodeCursor",
   ],
@@ -643,6 +644,7 @@ oracleProperty({
   id: "paging-archived-list",
   owns: [
     "src/core/query.ts#list",
+    "src/core/query.ts#read",
     "src/core/query.ts#toSummary",
     "src/core/query.ts#encodeCursor",
   ],

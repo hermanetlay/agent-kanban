@@ -83,6 +83,7 @@ export interface KanbanClientShape {
   readonly addRelType: BoardsShape["addRelType"];
   readonly removeRelType: BoardsShape["removeRelType"];
   readonly listTickets: QueryShape["list"];
+  readonly listAllTickets: QueryShape["listAll"];
   readonly getTicket: TicketsShape["get"];
   readonly createTicket: TicketsShape["create"];
   readonly updateTicket: TicketsShape["update"];
@@ -156,6 +157,7 @@ export class KanbanClient extends Context.Service<
         addRelType: boards.addRelType,
         removeRelType: boards.removeRelType,
         listTickets: query.list,
+        listAllTickets: query.listAll,
         getTicket: tickets.get,
         createTicket: tickets.create,
         updateTicket: tickets.update,
