@@ -1,12 +1,12 @@
 // Ticket read commands (plan Phase 6): list, stale, get.
 import { Effect, Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
+import type { KanbanClientShape } from "../../../client/index.ts";
 import type { AnyCommand, Ctx } from "../context.ts";
 import { InvalidInputError } from "../format/errors.ts";
 import { ticketListText, ticketOneText } from "../format/text.ts";
 import { globals, onBoard } from "../globals.ts";
 import { boardOf, opt, toNumber } from "../input.ts";
-import { everyTicket, type ListInput } from "../paging.ts";
 
 interface ListFlags {
   readonly board: Option.Option<string>;
@@ -44,7 +44,7 @@ const buildListInput = (
   i: ListFlags,
   env: Record<string, string | undefined>,
   forceStale: boolean,
-): ListInput => {
+): NonNullable<Parameters<KanbanClientShape["listTickets"]>[0]> => {
   const board = boardOf(i, env);
   const column = opt(i.column);
   const limit = opt(i.limit);
@@ -83,8 +83,8 @@ const readCommands = (ctx: Ctx) => {
           );
         const base = buildListInput(i, ctx.io.env, forceStale);
         if (i.all) {
-          const all = yield* ctx.use((client) => everyTicket(client, base));
-          ctx.emit(i.json, all, (tickets) => ticketListText(tickets));
+          const all = yield* ctx.use((client) => client.listAllTickets(base));
+          ctx.emit(i.json, all.tickets, (tickets) => ticketListText(tickets));
           return;
         }
         const result = yield* ctx.use((client) => client.listTickets(base));
@@ -94,11 +94,12 @@ const readCommands = (ctx: Ctx) => {
           return;
         }
         const cursor = result.next_cursor;
+        const { limit: _, ...matching } = base;
         const rest = yield* ctx.use((client) =>
-          everyTicket(client, { ...base, cursor, limit: 200 }),
+          client.listAllTickets({ ...matching, cursor }),
         );
         ctx.emit(i.json, result, (v) =>
-          ticketListText(v.tickets, { remaining: rest.length, cursor }),
+          ticketListText(v.tickets, { remaining: rest.tickets.length, cursor }),
         );
       }),
     ).pipe(Command.withDescription(description));

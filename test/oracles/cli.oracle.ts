@@ -156,11 +156,7 @@ const list =
         ? {}
         : { limit: /^\d+$/.test(limit) ? Number(limit) : limit }),
     };
-    const next = { ...input, cursor: NEXT };
-    return [
-      ["listTickets", input],
-      ...(given.all ? [["listTickets", next] as const] : []),
-    ];
+    return [[given.all ? "listAllTickets" : "listTickets", input]];
   };
 
 /** The fake client has one more page after every first page. */
@@ -833,13 +829,8 @@ const model = (plan: Plan): readonly Result[] => {
 
 /** What `board delete` reads to show it; its words are owned by board-delete.oracle.ts. */
 const whatTheBoardHas = (board: string): Calls => [
-  ...[{}, { archived: true }].flatMap((which) => {
-    const input = { board, limit: 200, ...which };
-    return [
-      ["listTickets", input],
-      ["listTickets", { ...input, cursor: NEXT }],
-    ] as const;
-  }),
+  ["listAllTickets", { board }],
+  ["listAllTickets", { board, archived: true }],
   ["listBoards", undefined],
 ];
 
@@ -848,11 +839,10 @@ const works = (plan: Plan, asked: Calls, json: boolean): Result => {
   const { name, args, given } = plan;
   let calls = asked;
   // On a terminal, a list also counts how many more tickets there are.
-  if (calls[0]?.[0] === "listTickets" && !json && !given.all)
-    calls = [
-      ...calls,
-      ["listTickets", { ...calls[0][1], cursor: NEXT, limit: 200 }],
-    ];
+  if (calls[0]?.[0] === "listTickets" && !json) {
+    const { limit: _, ...input } = calls[0][1] as Input;
+    calls = [...calls, ["listAllTickets", { ...input, cursor: NEXT }]];
+  }
   let agreed = true;
   if (ASKS.includes(name) && !given.yes) {
     // The question would end up inside the JSON.
@@ -968,10 +958,15 @@ const STATUS_WORDS = [
 ];
 
 const ANSWERS: Readonly<Record<string, (input: Input) => unknown>> = {
-  listTickets: ({ cursor }) =>
-    cursor === NEXT
-      ? { board: "OB1", tickets: SECOND_PAGE }
-      : { board: "OB1", tickets: FIRST_PAGE, next_cursor: NEXT },
+  listTickets: () => ({
+    board: "OB1",
+    tickets: FIRST_PAGE,
+    next_cursor: NEXT,
+  }),
+  listAllTickets: ({ cursor }) => ({
+    board: "OB1",
+    tickets: [...(cursor === NEXT ? [] : FIRST_PAGE), ...SECOND_PAGE],
+  }),
   getClaimHistory: () => HISTORY,
   claimTicket: () => RECORD,
   releaseTicket: () => RECORD,

@@ -2,7 +2,7 @@
  * This oracle owns four promises about one list of tickets on a board that
  * does not change: it shows only what was asked for, it says about each ticket
  * what opening that ticket says, its pages together are the whole answer,
- * and a cursor only works where it belongs. It owns `list`, `toSummary`,
+ * and a cursor only works where it belongs. It owns `list`, `read`, `toSummary`,
  * `canonicalTags`, `resolveLinkTypes`, `encodeCursor` and `decodeCursor` in
  * `src/core/query.ts`.
  *
@@ -638,6 +638,7 @@ oracleProperty({
   id: "list-filters",
   owns: [
     "src/core/query.ts#list",
+    "src/core/query.ts#read",
     "src/core/query.ts#canonicalTags",
     "src/core/query.ts#resolveLinkTypes",
   ],
@@ -741,7 +742,11 @@ oracleProperty({
 
 oracleProperty({
   id: "list-complete-paging",
-  owns: ["src/core/query.ts#list", "src/core/query.ts#encodeCursor"],
+  owns: [
+    "src/core/query.ts#list",
+    "src/core/query.ts#read",
+    "src/core/query.ts#encodeCursor",
+  ],
   law: {
     statement:
       "For every page size, following the cursors gives every matching ticket once, in board order, and only the last page has no cursor.",

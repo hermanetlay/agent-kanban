@@ -1,7 +1,7 @@
 /**
  * This oracle owns one promise about `kb board delete`: before it asks, you see
  * what you lose. It owns `boardDeleteText` in `src/adapters/cli/format/text.ts`
- * and `src/adapters/cli/paging.ts`.
+ * and `listAll` in `src/core/query.ts`.
  *
  * ```sh
  * kb board delete LP1
@@ -193,7 +193,7 @@ oracleProperty({
   id: "board-delete-shows-all",
   owns: [
     "src/adapters/cli/format/text.ts#boardDeleteText",
-    "src/adapters/cli/paging.ts",
+    "src/core/query.ts#listAll",
   ],
   law: {
     statement:

@@ -50,6 +50,21 @@ describe("TC-CLI-029 paging flags", () => {
     }
   });
 
+  test("--all with a cursor prints everything after it", async () => {
+    const home = await setup();
+    try {
+      const list = async (...flags: string[]) =>
+        json((await kb(home, ["ticket", "list", "--json", ...flags])).stdout);
+      const all = await list("--all");
+      const { next_cursor } = await list();
+      expect(await list("--all", "--cursor", next_cursor)).toEqual(
+        all.slice(50),
+      );
+    } finally {
+      home.restore();
+    }
+  });
+
   test.each(["0", "-1", "201"])(
     "invalid --limit %s is invalid_input",
     async (n) => {

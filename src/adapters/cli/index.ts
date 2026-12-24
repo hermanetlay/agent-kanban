@@ -37,6 +37,7 @@ export const commandOperations: readonly OperationName[] = [
   "getClaimHistory",
   "getTicket",
   "linkTickets",
+  "listAllTickets",
   "listBoards",
   "listColumns",
   "listRelTypes",

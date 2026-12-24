@@ -37,6 +37,7 @@ export const valid: Record<string, ValidInput> = {
   },
   removeRelType: { input: { board: "LPF1", id: "blocks" } },
   listTickets: { input: { board: "LPF1" } },
+  listAllTickets: { input: { board: "LPF1" } },
   getTicket: { input: { id: "LPF1-1" } },
   createTicket: { input: { board: "LPF1", title: "New ticket" } },
   updateTicket: { input: { id: "LPF1-1", title: "Renamed" } },

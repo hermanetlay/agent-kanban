@@ -7,7 +7,6 @@ import type { AnyCommand, Ctx, OpenRun } from "../context.ts";
 import { boardDeleteText, okLine } from "../format/text.ts";
 import { asHolder, globals, onBoard } from "../globals.ts";
 import { holderOf, opt, toNumber } from "../input.ts";
-import { everyTicket } from "../paging.ts";
 
 export const boardCommands = (ctx: Ctx): AnyCommand[] => {
   const use = <A>(
@@ -64,16 +63,20 @@ export const boardCommands = (ctx: Ctx): AnyCommand[] => {
           detail: () =>
             use((client) =>
               Effect.gen(function* () {
-                const input = { board: i.boardArg, limit: 200 };
-                const active = yield* everyTicket(client, input);
-                const archived = yield* everyTicket(client, {
-                  ...input,
+                const board = i.boardArg;
+                const active = yield* client.listAllTickets({ board });
+                const archived = yield* client.listAllTickets({
+                  board,
                   archived: true,
                 });
                 const id = i.boardArg.toUpperCase();
                 const boards = yield* client.listBoards();
                 const name = boards.find((b) => b.id === id)?.name ?? "";
-                return boardDeleteText({ id, name }, active, archived);
+                return boardDeleteText(
+                  { id, name },
+                  active.tickets,
+                  archived.tickets,
+                );
               }),
             ),
         });

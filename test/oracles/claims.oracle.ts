@@ -2,7 +2,7 @@
  * This oracle owns two promises about working on a shared board: everybody can
  * see who holds a ticket and how that came about, and a call that is refused
  * says why and leaves the board as it was. It owns `src/core/claims.ts`, `move`,
- * `moveInTx` and `resolveNeighbour` in `src/core/tickets.ts`, `list`,
+ * `moveInTx` and `resolveNeighbour` in `src/core/tickets.ts`, `list`, `read`,
  * `requireColumn` and `resolveLinkTypes` in `src/core/query.ts`, and
  * `removeColumn` in `src/core/boards.ts`.
  *
@@ -1053,6 +1053,7 @@ oracleProperty({
     "src/core/tickets.ts#moveInTx",
     "src/core/tickets.ts#resolveNeighbour",
     "src/core/query.ts#list",
+    "src/core/query.ts#read",
     "src/core/query.ts#requireColumn",
     "src/core/query.ts#resolveLinkTypes",
   ],
